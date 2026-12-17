@@ -50,7 +50,7 @@ function addClient(req, res, ack) {
   res.write('retry: 2000\n\n');
   clients.set(id, { res, ack });
   log(`Overlay verbunden (${id}${ack ? '' : ', nur Vorschau'}) – ${clients.size} aktiv`);
-  sse(res, 'hello', { id });
+  sse(res, 'hello', { id, version: cfg.VERSION });
   if (connectHook) connectHook((ev, data) => sse(res, ev, data));
   const hb = setInterval(() => res.write(': ping\n\n'), 20000);
   req.on('close', () => {

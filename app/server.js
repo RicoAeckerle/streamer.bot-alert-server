@@ -190,7 +190,7 @@ async function handleApi(req, res, url, p) {
     });
   }
   if (p === '/api/state' && M === 'GET') {
-    return sendJson(res, 200, { ok: true, ...queue.snapshot(), unknown: alerts.listUnknown() });
+    return sendJson(res, 200, { ok: true, version: cfg.VERSION, ...queue.snapshot(), unknown: alerts.listUnknown() });
   }
 
   // --- Alerts

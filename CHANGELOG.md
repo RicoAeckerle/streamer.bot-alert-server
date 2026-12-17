@@ -6,6 +6,9 @@
 - „Vorschau (nur hier)“ spielt einmal mit Ton; „In der Vorschau anzeigen & positionieren“ läuft endlos und stumm
   und hält beim ersten Durchgang zur Hälfte an (Video, Sound und HTML-Alerts)
 - Widget-Vorschau zum Positionieren startet stumm
+- **Behoben:** Nach einem Update lief in OBS weiter das alte Overlay-Script (die Verbindung stellt sich automatisch
+  wieder her, die Seite lädt aber nicht neu) – dadurch wurden z. B. Position und Größe ignoriert. Overlay und
+  Verwaltung laden sich jetzt bei einer neuen Server-Version selbst neu.
 
 ## 0.1.1 – 2026-12-17 (dev)
 

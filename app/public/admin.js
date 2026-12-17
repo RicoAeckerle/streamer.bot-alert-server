@@ -800,9 +800,16 @@
 
   // ================================================================ Warteschlange & Status
   let lastQueueJson = '';
+  let versionWarned = false;
   async function refreshState() {
     try {
       srv = await api('GET', '/api/state');
+      // Server wurde aktualisiert: Seite neu laden (bei ungespeicherten Änderungen nur Hinweis)
+      if (srv.version && info.version && srv.version !== info.version && !versionWarned) {
+        versionWarned = true;
+        if (!dirty) location.reload();
+        else toast(`Der Server wurde auf ${srv.version} aktualisiert – bitte speichern und die Seite neu laden.`, 'warn', 15000);
+      }
     } catch {
       $('#obsPill').className = 'pill bad';
       $('#obsPill').textContent = 'Server nicht erreichbar';

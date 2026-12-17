@@ -463,7 +463,20 @@
 
   // ================================================================ Server-Verbindung
   const es = new EventSource('/events' + (ACK ? '' : '?ack=0'));
-  es.addEventListener('hello', () => status('Verbunden – warte auf Alerts'));
+  // Nach einem Update des Servers (neue Version) lädt sich das Overlay selbst neu – sonst liefe in OBS weiter
+  // das alte Script, weil sich die Verbindung automatisch wiederherstellt, die Seite aber nicht neu lädt.
+  let serverVersion = null;
+  es.addEventListener('hello', (e) => {
+    let v = null;
+    try { v = JSON.parse(e.data).version || null; } catch (_) { /* alt */ }
+    if (serverVersion && v && v !== serverVersion) {
+      status(`Neue Server-Version ${v} – lade neu`);
+      setTimeout(() => location.reload(), 500);
+      return;
+    }
+    serverVersion = serverVersion || v;
+    status('Verbunden – warte auf Alerts');
+  });
   es.addEventListener('alert', (e) => {
     const a = JSON.parse(e.data);
     show(a);
