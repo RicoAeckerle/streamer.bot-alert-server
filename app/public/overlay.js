@@ -75,6 +75,76 @@
 
   // ================================================================ Widgets
   const mounted = new Map(); // id -> { w, frame, preview }
+
+  // ================================================================ Vorschau-Steuerung (nur ?local=1)
+  // Pause/Weiter und Ton aus/an für alles in der Vorschau: Alert-Medium, HTML-Alert und Widgets (gleiche Herkunft)
+  const pv = { muted: false, paused: false, pausedMedia: [], pausedAnims: [] };
+  function frameDocs() {
+    const list = [];
+    const add = (f) => { try { if (f && f.contentDocument) list.push(f.contentDocument); } catch (_) { /* fremd */ } };
+    if (current) add(current.frame);
+    mounted.forEach((m) => add(m.frame));
+    return list;
+  }
+  function allMedia() {
+    const els = [...mediaBox.querySelectorAll('video,audio')];
+    frameDocs().forEach((d) => els.push(...d.querySelectorAll('video,audio')));
+    return els;
+  }
+  function allAnims() {
+    const list = [];
+    frameDocs().forEach((d) => { try { list.push(...d.getAnimations()); } catch (_) { /* alt */ } });
+    return list;
+  }
+  function previewState() {
+    if (!LOCAL || window.parent === window) return;
+    window.parent.postMessage({ __previewState: true, paused: pv.paused, muted: pv.muted, active: !!current || mounted.size > 0 }, location.origin);
+  }
+  function setMuted(m) {
+    pv.muted = !!m;
+    allMedia().forEach((el) => { el.muted = pv.muted; });
+    previewState();
+  }
+  function pausePreview() {
+    if (pv.paused) return;
+    pv.paused = true;
+    pv.pausedMedia = allMedia().filter((el) => !el.paused);
+    pv.pausedMedia.forEach((el) => el.pause());
+    pv.pausedAnims = allAnims().filter((a) => a.playState === 'running');
+    pv.pausedAnims.forEach((a) => a.pause());
+    status('Vorschau pausiert');
+    previewState();
+  }
+  function resumePreview() {
+    if (!pv.paused) return;
+    pv.paused = false;
+    pv.pausedMedia.forEach((el) => el.play().catch(() => {}));
+    pv.pausedAnims.forEach((a) => { try { a.play(); } catch (_) { /* beendet */ } });
+    pv.pausedMedia = [];
+    pv.pausedAnims = [];
+    status('Vorschau läuft');
+    previewState();
+  }
+  function resetPreview(muted) {
+    pv.paused = false;
+    pv.pausedMedia = [];
+    pv.pausedAnims = [];
+    pv.muted = !!muted;
+  }
+  /** Medien in einem Rahmen (HTML-Alert, Widget) folgen Ton- und Pause-Status der Vorschau */
+  function watchDoc(doc) {
+    if (!LOCAL || !doc) return;
+    doc.addEventListener('play', (e) => {
+      const el = e.target;
+      if (!el || !el.tagName || !/^(VIDEO|AUDIO)$/.test(el.tagName)) return;
+      el.muted = pv.muted;
+      if (pv.paused) {
+        el.pause();
+        if (!pv.pausedMedia.includes(el)) pv.pausedMedia.push(el);
+      }
+    }, true);
+    doc.querySelectorAll('video,audio').forEach((el) => { el.muted = pv.muted; });
+  }
   const msg = (frame, data) => {
     try { frame.contentWindow.postMessage({ __alertServer: true, ...data }, location.origin); } catch (_) { /* egal */ }
   };
@@ -89,6 +159,7 @@
     frame.style.zIndex = String(500 + (w.order || 0));
     frame.style.transform = widgetTransform(w.layout);
     frame.src = w.src + (w.src.includes('?') ? '&' : '?') + (preview ? 'preview=1' : `run=${w.runId}`);
+    if (LOCAL) frame.addEventListener('load', () => { try { watchDoc(frame.contentDocument); } catch (_) { /* fremd */ } previewState(); });
     layer.appendChild(frame);
     mounted.set(w.id, { w, frame, preview });
     status(`Widget ${w.id} gestartet`);
@@ -99,7 +170,7 @@
     if (!m) return;
     mounted.delete(id);
     msg(m.frame, { type: 'stop' });
-    setTimeout(() => m.frame.remove(), Math.max(0, (m.w.fadeOut ?? 0.5) * 1000));
+    setTimeout(() => { m.frame.remove(); previewState(); }, Math.max(0, (m.w.fadeOut ?? 0.5) * 1000));
     status(`Widget ${id} gestoppt`);
   }
 
@@ -157,8 +228,14 @@
     }
     // Steuerung aus der Verwaltung (nur lokale Vorschau)
     if (!LOCAL) return;
-    if (d.type === 'play' && d.alert) show(d.alert, { hold: !!d.hold });
-    else if (d.type === 'stop' && current) finish(current, false);
+    if (d.type === 'play' && d.alert) {
+      resetPreview(d.muted);
+      show(d.alert, { hold: !!d.hold, autoPause: !!d.autoPause });
+      previewState();
+    } else if (d.type === 'stop' && current) finish(current, false);
+    else if (d.type === 'pause') pausePreview();
+    else if (d.type === 'resume') resumePreview();
+    else if (d.type === 'mute') setMuted(d.muted);
     else if (d.type === 'alert-layout') {
       applyAlertLayout(d.layout);
       if (current) current.alert.layout = d.layout;
@@ -169,6 +246,7 @@
     }
     else if (d.type === 'css') reloadCss();
     else if (d.type === 'widget-preview' && d.widget) {
+      resetPreview(d.muted);
       [...mounted.keys()].forEach(unmountWidget);
       mountWidget({ ...d.widget, runId: null }, true);
     } else if (d.type === 'widget-stop') {
@@ -201,6 +279,7 @@
       textBox.innerHTML = '';
       box.className = 'alert';
       current = null;
+      previewState();
     }
   }
 
@@ -230,18 +309,54 @@
     frame.allow = 'autoplay';
     frame.setAttribute('scrolling', 'no');
     token.frame = frame;
+    let firstLoad = true;
+    const reload = () => {
+      if (token.done || token.frame !== frame) return;
+      try { frame.contentWindow.location.reload(); } catch (_) { frame.src = a.src; }
+    };
     frame.addEventListener('load', () => {
       if (token.done || token.frame !== frame) return;
+      const first = firstLoad;
+      firstLoad = false;
       reveal();
       let doc = null;
       try { doc = frame.contentDocument; } catch (_) { /* fremde Herkunft */ }
-      if (doc && !hold) {
+      watchDoc(doc);
+      if (doc) {
         // 'ended' blubbert nicht, wird aber in der Capture-Phase am Dokument gesehen
         doc.addEventListener('ended', (e) => {
-          if (e.target && e.target.tagName === 'VIDEO' && !e.target.loop) end();
+          if (!e.target || e.target.tagName !== 'VIDEO' || e.target.loop) return;
+          if (hold) reload(); // Positionieren: endlos wiederholen
+          else end();
         }, true);
       }
-      if (hold) return;
+      if (hold) {
+        const hasVideo = !!(doc && doc.querySelector('video'));
+        // Beim ersten Durchgang zur Hälfte anhalten (Positionieren)
+        if (first && token.autoPause && !token.autoPaused) {
+          if (hasVideo) {
+            doc.addEventListener('timeupdate', (e) => {
+              const v = e.target;
+              if (token.autoPaused || !v || v.tagName !== 'VIDEO' || !(v.duration > 0)) return;
+              if (v.currentTime >= v.duration / 2) {
+                token.autoPaused = true;
+                pausePreview();
+              }
+            }, true);
+          } else {
+            token.timers.push(setTimeout(() => {
+              if (!token.autoPaused) { token.autoPaused = true; pausePreview(); }
+            }, (a.duration || 6000) / 2));
+          }
+        }
+        // Ohne Video: nach der Anzeigedauer neu laden (endlos)
+        if (!hasVideo) {
+          const loop = () => token.timers.push(setTimeout(() => (pv.paused ? loop() : reload()), a.duration || 6000));
+          loop();
+        }
+        return;
+      }
+      if (!first) return;
       // Kein Video und kein SDK -> feste Dauer; sonst auf das Ende-Signal warten (mit Sicherheitsgrenze)
       token.timers.push(setTimeout(() => {
         const hasVideo = !!(doc && doc.querySelector('video'));
@@ -253,27 +368,28 @@
         if (hasVideo && !hasSdk) {
           token.timers.push(setTimeout(() => {
             const vids = [...doc.querySelectorAll('video')];
-            if (!vids.some((v) => !v.paused || v.played.length > 0)) {
+            if (!pv.paused && !vids.some((v) => !v.paused || v.played.length > 0)) {
               status('HTML-Alert: Video startet nicht – beendet');
               end();
             }
           }, 8000));
         }
       }, 500));
-    }, { once: true });
+    });
     token.timers.push(setTimeout(() => { if (!box.classList.contains('visible') && !hold) end(); }, LOAD_TIMEOUT_MS));
     frame.src = a.src;
     mediaBox.appendChild(frame);
   }
 
-  function show(a, { hold = false } = {}) {
+  function show(a, { hold = false, autoPause = false } = {}) {
     if (!SHOW_ALERTS) return;
     if (current) {
       current.done = true;
       cleanup(current);
     }
     // hold = Positionieren in der Vorschau: Alert bleibt stehen, Videos laufen in Schleife
-    const token = { id: a.id, alert: a, timers: [], el: null, frame: null, done: false, hold, sdk: false };
+    // autoPause = beim ersten Durchgang zur Hälfte anhalten (nur Vorschau)
+    const token = { id: a.id, alert: a, timers: [], el: null, frame: null, done: false, hold, autoPause, autoPaused: false, sdk: false };
     current = token;
     const end = () => finish(token);
     const reveal = () => {
@@ -292,7 +408,16 @@
       el.preload = 'auto';
       el.playsInline = true;
       el.loop = hold;
+      el.muted = LOCAL && pv.muted;
       el.volume = Math.max(0, Math.min(1, (a.volume ?? 100) / 100));
+      if (autoPause) {
+        el.addEventListener('timeupdate', () => {
+          if (!token.autoPaused && el.duration > 0 && el.currentTime >= el.duration / 2) {
+            token.autoPaused = true;
+            pausePreview();
+          }
+        });
+      }
       el.addEventListener('ended', end);
       el.addEventListener('error', () => {
         status(`Fehler beim Laden von ${a.src}`);
@@ -306,6 +431,7 @@
         el.play().catch(() => {
           // Normaler Browser blockiert evtl. Autoplay mit Ton -> stumm abspielen (OBS blockiert nicht)
           el.muted = true;
+          if (LOCAL) { pv.muted = true; previewState(); }
           el.play().catch(end);
         });
       };

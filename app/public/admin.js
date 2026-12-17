@@ -88,9 +88,43 @@
   function visiblePreview() {
     return $$('.preview-frame').find((f) => f.offsetParent !== null) || $$('.preview-frame')[0];
   }
-  function previewPlay(alert, hold = false) {
-    visiblePreview().contentWindow.postMessage({ type: 'play', alert, hold }, location.origin);
+  /**
+   * Alert in der Vorschau abspielen.
+   *   normal:      einmal, mit Ton
+   *   positionieren (hold): endlos, stumm, hält beim ersten Durchgang zur Hälfte an
+   */
+  function previewPlay(alert, { hold = false, muted = false, autoPause = false } = {}) {
+    visiblePreview().contentWindow.postMessage({ type: 'play', alert, hold, muted, autoPause }, location.origin);
   }
+
+  // Pause/Weiter und Ton – den Zustand meldet die Vorschau selbst zurück
+  window.addEventListener('message', (e) => {
+    if (e.origin !== location.origin || !e.data || !e.data.__previewState) return;
+    const frame = $$('.preview-frame').find((f) => f.contentWindow === e.source);
+    if (!frame) return;
+    const panel = frame.closest('.preview-panel');
+    const pause = $('.pv-pause', panel);
+    const mute = $('.pv-mute', panel);
+    const d = e.data;
+    if (pause) {
+      pause.disabled = !d.active;
+      pause.textContent = d.paused ? '▶ Weiter' : '⏸ Pause';
+      pause.classList.toggle('on', !!d.paused);
+    }
+    if (mute) {
+      mute.textContent = d.muted ? '🔇 Stumm' : '🔊 Ton an';
+      mute.classList.toggle('on', !!d.muted);
+    }
+    panel.dataset.paused = d.paused ? '1' : '';
+    panel.dataset.muted = d.muted ? '1' : '';
+  });
+  $$('.preview-panel').forEach((panel) => {
+    const frame = $('.preview-frame', panel);
+    const pause = $('.pv-pause', panel);
+    const mute = $('.pv-mute', panel);
+    if (pause) pause.onclick = () => frame.contentWindow.postMessage({ type: panel.dataset.paused ? 'resume' : 'pause' }, location.origin);
+    if (mute) mute.onclick = () => frame.contentWindow.postMessage({ type: 'mute', muted: !panel.dataset.muted }, location.origin);
+  });
   // ================================================================ Positionieren in der Vorschau
   // Rahmen über der skalierten Vorschau: ziehen = verschieben, Ecke = Größe. Koordinaten in Leinwand-Pixeln (1920x1080).
   const LAYOUT_DEFAULT = {
@@ -390,8 +424,8 @@
     try {
       const r = await api('POST', '/api/alerts/render', { alert: readEditor(), vars: testVars() });
       (r.warnings || []).forEach((w) => toast(w, 'warn'));
-      previewPlay(r.alert, true);
-      toast('Vorschau bleibt stehen – Rahmen ziehen oder an der Ecke skalieren. „■ Stopp“ beendet.');
+      previewPlay(r.alert, { hold: true, muted: true, autoPause: true });
+      toast('Läuft endlos und stumm, hält beim ersten Durchgang zur Hälfte an. Rahmen ziehen oder an einer Ecke skalieren – „▶ Weiter“ setzt fort.');
     } catch (e) { fail(e); }
   };
   const htmlSelected = () => $$('#fMedia input:checked').some((i) => (mediaFiles.find((f) => f.name === i.value) || {}).kind === 'html');
@@ -1006,13 +1040,14 @@
       loadWidgets();
     } catch (e) { fail(e); }
   };
-  function widgetPreview() {
+  function widgetPreview(muted = false) {
     const w = widgetsList.find((x) => x.id === selWidget);
     if (!w) return;
     try {
       const startData = parseJson($('#wStartData').value, 'Startdaten');
       widgetFrame().contentWindow.postMessage({
         type: 'widget-preview',
+        muted,
         widget: {
           id: w.id, layer: w.layer, order: w.order, src: w.src, fadeOut: w.fadeOut, layout: widgetLayout,
           startData, settings: { ...w.settings, ...readWidgetFields() },
@@ -1020,9 +1055,9 @@
       }, location.origin);
     } catch (e) { fail(e); }
   }
-  $('#wPreview').onclick = widgetPreview;
+  $('#wPreview').onclick = () => widgetPreview(false);
   $('#wLayoutEdit').onclick = () => {
-    widgetPreview();
+    widgetPreview(true);
     toast('Rahmen in der Vorschau ziehen oder an der Ecke skalieren, dann „Anzeige speichern“.');
   };
   $('#widgetLayout').addEventListener('input', (e) => {

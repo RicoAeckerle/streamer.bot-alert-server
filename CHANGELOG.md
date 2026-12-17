@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.2 – noch nicht gebaut
+
+- Vorschau: Knöpfe **Pause/Weiter** und **Ton an/Stumm** (Alerts und Widgets)
+- „Vorschau (nur hier)“ spielt einmal mit Ton; „In der Vorschau anzeigen & positionieren“ läuft endlos und stumm
+  und hält beim ersten Durchgang zur Hälfte an (Video, Sound und HTML-Alerts)
+- Widget-Vorschau zum Positionieren startet stumm
+
 ## 0.1.1 – 2026-12-17 (dev)
 
 - **Position und Größe per Maus:** Medium und Text jedes Alerts sowie jedes Widget lassen sich in der Vorschau
