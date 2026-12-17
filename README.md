@@ -25,6 +25,10 @@ Streamer.bot ── Alert + Variablen ──► Alert-Server :8787 ◄── SSE
 ## Funktionen
 
 - **Verwaltung mit Passwort:** Alerts anlegen, Videos per Drag & Drop hochladen und verwalten
+- **Position und Größe per Maus:** Medium und Text jedes Alerts (und jedes Widget) in der Vorschau auf der
+  1920 × 1080-Leinwand verschieben und skalieren
+- **HTML-Alerts:** eigene HTML-Animationen (z. B. Video mit live eingeblendetem Namen und Zähler) einfach unter
+  *Medien* hochladen und wie ein Video im Alert anhaken – sie laufen in der normalen Warteschlange
 - **Text-Vorlagen mit Variablen** aus Streamer.bot: `Danke **{user}** für {bits} Bits!`
 - Die Verwaltung zeigt, **welche Variablen Streamer.bot tatsächlich geschickt hat**. Per Klick kommen sie in die Vorlage oder in die Testfelder.
 - Neue Alert-Namen erscheinen automatisch unter „Empfangen, aber nicht angelegt“ und lassen sich mit einem Klick anlegen
@@ -180,6 +184,17 @@ Sternchen in Variablen (z. B. aus Chat-Nachrichten) werden nicht als Formatierun
 ### Ohne C# / Direktmodus
 - `http://UNRAID-IP:8787/alert?alert=follow&user=%user%` (Fetch URL). Alle weiteren Parameter werden zu Variablen.
 - Ist kein Alert angelegt, gehen auch `video` + `text` direkt: `/alert?video=datei.webm&text=Hallo`
+  (optional `duration` in Sekunden, `volume`, `style`)
+
+### HTML-Alerts (eigene Animationen)
+Eine HTML-Datei, die z. B. ein Video abspielt und Name und Zählerstand darüber zeichnet:
+1. HTML-Datei (und ggf. das zugehörige Video) unter **Medien** hochladen.
+2. Im Alert die **HTML-Datei** anhaken. Darunter erscheint **HTML-Parameter**, z. B. `name={user}&count={count}` –
+   die Werte aus Streamer.bot werden so an die Datei übergeben (wie `Datei.html?name=…&count=…`).
+3. Mit **▶** neben der Datei oder **Vorschau** testen, Position und Größe in der Vorschau einstellen.
+
+Der Alert endet, wenn das Video im HTML zu Ende ist (wird automatisch erkannt) oder das HTML `AlertServer.done()`
+aufruft. Ohne Video gilt die eingestellte Dauer. Details: [docs/overlay-typen.md](docs/overlay-typen.md#html-alert).
 
 ### Stream Deck / Hotkeys (ohne Passwort)
 `http://UNRAID-IP:8787/skip` (aktuellen Alert überspringen) · `http://UNRAID-IP:8787/clear` (Warteschlange leeren)
@@ -239,11 +254,11 @@ Dokumentation:
 | `SESSION_MAX_EVENTS` | `5000` | Maximale Einträge im Stream-Protokoll |
 | `SESSION_DAYS` | `30` | So lange bleibst du angemeldet |
 | `PORT` | `8787` | Port im Container |
-| `DEFAULT_DURATION` | `6000` | Anzeigedauer (ms) für Alerts ohne Video |
+| `DEFAULT_DURATION_S` | `6` | Standard-Anzeigedauer in Sekunden (Text, Bild, HTML ohne Video) |
 | `DEFAULT_VOLUME` | `100` | Standardlautstärke |
-| `GAP_MS` | `500` | Pause zwischen zwei Alerts |
-| `MAX_ALERT_MS` | `60000` | Sicherheitslimit pro Alert |
-| `QUEUE_MAX_AGE` | `300000` | Wartende Alerts verfallen nach dieser Zeit, z. B. wenn OBS aus ist (nicht während einer Pause) |
+| `GAP_S` | `0.5` | Pause zwischen zwei Alerts in Sekunden |
+| `MAX_ALERT_S` | `60` | Sicherheitslimit pro Alert in Sekunden |
+| `QUEUE_MAX_AGE_S` | `300` | Wartende Alerts verfallen nach so vielen Sekunden, z. B. wenn OBS aus ist (nicht während einer Pause) |
 | `QUEUE_MAX` | `100` | Maximale Länge der Warteschlange |
 | `HISTORY_MAX` | `50` | Einträge im Verlauf |
 

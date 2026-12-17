@@ -11,6 +11,10 @@
   var ID = m ? decodeURIComponent(m[1]) : '';
   var params = new URLSearchParams(location.search);
   var inFrame = window.parent !== window;
+  // Ohne Widget-Ordner im Pfad: HTML-Alert aus den Medien (/media/…)
+  var IS_ALERT = !ID;
+  var urlVars = {};
+  params.forEach(function (v, k) { urlVars[k] = v; });
   var ctx = null;
   var readyCbs = [];
   var handlers = {};
@@ -37,7 +41,10 @@
     if (!msg || msg.__alertServer !== true) return;
     switch (msg.type) {
       case 'init':
-        setContext({ id: msg.id, runId: msg.runId, startData: msg.startData || {}, settings: msg.settings || {}, preview: !!msg.preview, layer: msg.layer });
+        setContext({
+          id: msg.id, runId: msg.runId, startData: msg.startData || {}, settings: msg.settings || {}, preview: !!msg.preview,
+          layer: msg.layer, kind: msg.kind || 'widget', vars: msg.vars || {}, alert: msg.alert || null,
+        });
         break;
       case 'settings':
         if (ctx) ctx.settings = msg.settings || {};
@@ -70,6 +77,17 @@
       if (e.origin === location.origin) handle(e.data);
     });
     window.parent.postMessage({ __alertServerWidget: true, type: 'hello', id: ID }, location.origin);
+    if (IS_ALERT) {
+      // Ohne Antwort (z.B. als eigene Browserquelle eingebettet): Variablen aus der Adresse
+      setTimeout(function () {
+        if (!ctx) setContext({ id: '', kind: 'alert', runId: null, startData: urlVars, vars: urlVars, settings: {}, preview: false, layer: 'alerts', alert: null });
+      }, 1000);
+    }
+  } else if (IS_ALERT) {
+    // HTML-Alert direkt im Browser geöffnet: Variablen aus der Adresse (?user=Test&count=3)
+    setTimeout(function () {
+      setContext({ id: '', kind: 'alert', runId: null, startData: urlVars, vars: urlVars, settings: {}, preview: true, layer: 'alerts', alert: null });
+    }, 0);
   } else {
     // Direkt im Browser geöffnet (Entwicklung): eigene Verbindung zum Server
     json('GET', '/widget-api/' + encodeURIComponent(ID) + '/context').then(function (c) {
@@ -88,6 +106,8 @@
   }
 
   var isPreview = function () { return !ctx || ctx.preview; };
+  // Speicher nur im Arbeitsspeicher: Vorschau und HTML-Alerts (haben keinen eigenen Speicher)
+  var memOnly = function () { return isPreview() || IS_ALERT; };
 
   window.AlertServer = {
     /** Name (Ordner) des Widgets */
@@ -96,6 +116,10 @@
     get context() { return ctx; },
     get settings() { return ctx ? ctx.settings : {}; },
     get startData() { return ctx ? ctx.startData : {}; },
+    /** 'widget' oder 'alert' (HTML-Alert aus den Medien) */
+    get kind() { return ctx ? ctx.kind || 'widget' : (IS_ALERT ? 'alert' : 'widget'); },
+    /** HTML-Alert: Variablen aus Streamer.bot (z.B. vars.user) */
+    get vars() { return ctx ? ctx.vars || {} : urlVars; },
     get preview() { return isPreview(); },
 
     /** Aufruf, sobald das Widget seine Startdaten hat */
@@ -123,23 +147,23 @@
     media: function (name) { return '/media/' + encodeURIComponent(name); },
     asset: function (rel) { return '/widgets/' + encodeURIComponent(ID) + '/' + String(rel).replace(/^\/+/, ''); },
 
-    /** Kleiner dauerhafter Speicher pro Widget (max. 1 MB JSON). In der Vorschau nur im Arbeitsspeicher. */
+    /** Kleiner dauerhafter Speicher pro Widget (max. 1 MB JSON). In der Vorschau und in HTML-Alerts nur im Arbeitsspeicher. */
     storage: {
       get: function (key) {
-        var p = isPreview() ? Promise.resolve(previewStore)
+        var p = memOnly() ? Promise.resolve(previewStore)
           : json('GET', '/widget-api/' + encodeURIComponent(ID) + '/storage').then(function (d) { return d.data; });
         return p.then(function (all) { return key === undefined ? all : all[key]; });
       },
       set: function (key, value) {
-        if (isPreview()) { previewStore[key] = value; return Promise.resolve(); }
+        if (memOnly()) { previewStore[key] = value; return Promise.resolve(); }
         return json('POST', '/widget-api/' + encodeURIComponent(ID) + '/storage', { key: key, value: value });
       },
       setAll: function (obj) {
-        if (isPreview()) { previewStore = obj || {}; return Promise.resolve(); }
+        if (memOnly()) { previewStore = obj || {}; return Promise.resolve(); }
         return json('PUT', '/widget-api/' + encodeURIComponent(ID) + '/storage', obj || {});
       },
       clear: function () {
-        if (isPreview()) { previewStore = {}; return Promise.resolve(); }
+        if (memOnly()) { previewStore = {}; return Promise.resolve(); }
         return json('DELETE', '/widget-api/' + encodeURIComponent(ID) + '/storage');
       },
     },

@@ -7,6 +7,7 @@ const { HttpError, safeFileName } = require('./util');
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
+  '.htm': 'text/html; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
@@ -36,12 +37,15 @@ const MIME = {
 const VIDEO_EXT = new Set(['.webm', '.mp4', '.m4v', '.mov', '.ogv']);
 const AUDIO_EXT = new Set(['.mp3', '.ogg', '.oga', '.wav', '.m4a']);
 const IMAGE_EXT = new Set(['.png', '.gif', '.jpg', '.jpeg', '.webp', '.svg']);
+const HTML_EXT = new Set(['.html', '.htm']); // HTML-Alerts (eigene Animationen mit Video, Canvas …)
+const HTML_BIG = 3 * 1024 * 1024;
 
 function kindOf(name) {
   const ext = path.extname(name).toLowerCase();
   if (VIDEO_EXT.has(ext)) return 'video';
   if (AUDIO_EXT.has(ext)) return 'audio';
   if (IMAGE_EXT.has(ext)) return 'image';
+  if (HTML_EXT.has(ext)) return 'html';
   return null;
 }
 
@@ -80,6 +84,11 @@ const warnCache = new Map();
 /** Liest die Codec-Kennungen (stsd-Box) aus MP4/MOV, um HEVC/ProRes zu erkennen */
 function codecWarning(full, st) {
   const ext = path.extname(full).toLowerCase();
+  if (HTML_EXT.has(ext)) {
+    return st.size > HTML_BIG
+      ? `Große HTML-Datei (${(st.size / 1048576).toFixed(1)} MB) – vermutlich mit eingebettetem Video. Das verzögert jeden Start; besser das Video als eigene Datei in die Medien legen und relativ einbinden.`
+      : null;
+  }
   if (!['.mp4', '.m4v', '.mov'].includes(ext)) return null;
   const key = `${full}:${st.size}:${st.mtimeMs}`;
   if (warnCache.has(key)) return warnCache.get(key);

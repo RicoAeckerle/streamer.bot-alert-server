@@ -3,6 +3,9 @@
  * Bearbeiten in der Verwaltung unter "Aussehen" – nach dem Speichern laden
  * alle OBS-Overlays das CSS automatisch neu.
  *
+ * Position und Größe von Medium und Text stellst du pro Alert in der Vorschau ein
+ * (ziehen bzw. an der Ecke skalieren). Hier geht es um Schrift, Farben und Effekte.
+ *
  * Eigene Schriften/Bilder in config/assets/ ablegen und so einbinden:
  *   @font-face { font-family: "MeineSchrift"; src: url("/config-assets/MeineSchrift.woff2"); }
  */
@@ -12,22 +15,8 @@
   --alert-font-size: 56px;
   --alert-color: #ffffff;
   --alert-highlight: #9146ff;   /* Farbe für **hervorgehobenen** Text */
-  --alert-media-max-height: 65vh;
-  --alert-fade: 400ms;
+  --alert-fade: 0.4s;           /* Ein-/Ausblenden */
 }
-
-/* Beispiel: Text ÜBER dem Video statt darunter
-.alert { flex-direction: column-reverse; }
-*/
-
-/* Beispiel: Alerts oben mittig statt in der Bildmitte
-#stage { align-items: flex-start; padding-top: 60px; }
-*/
-
-/* Beispiel: Text liegt direkt im Video (unteres Drittel)
-.alert { position: relative; }
-.alert-text { position: absolute; left: 50%; bottom: 8%; transform: translateX(-50%); }
-*/
 
 /* Beispiel: eigener Look pro Alert-Typ (im Alert-Feld "Style" z.B. sub eintragen)
 .style-sub   { --alert-highlight: #ffcc00; }
@@ -36,6 +25,10 @@
 */
 
 /* Beispiel: Text erscheint etwas später als das Video
-.alert-text { opacity: 0; animation: textIn 500ms ease 700ms forwards; }
+.alert-text { opacity: 0; animation: textIn 0.5s ease 0.7s forwards; }
 @keyframes textIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: none; } }
+*/
+
+/* Beispiel: Text mit Hintergrund-Box
+.alert-text { background: rgba(20, 10, 40, 0.75); padding: 12px 28px; border-radius: 16px; }
 */

@@ -6,6 +6,11 @@ const envInt = (k, d) => {
   const n = parseInt(env(k, ''), 10);
   return Number.isFinite(n) ? n : d;
 };
+// Zeitangaben werden in Sekunden eingestellt (Kommazahlen erlaubt), intern in Millisekunden genutzt
+const envSec = (k, d) => {
+  const n = parseFloat(String(env(k, '')).replace(',', '.'));
+  return Math.round((Number.isFinite(n) && n >= 0 ? n : d) * 1000);
+};
 
 const ROOT = path.join(__dirname, '..');
 
@@ -35,11 +40,12 @@ module.exports = {
   ADMIN_PASSWORD: env('ADMIN_PASSWORD', ''),
   SESSION_DAYS: envInt('SESSION_DAYS', 30),
 
-  DEFAULT_DURATION: envInt('DEFAULT_DURATION', 6000), // ms, für Alerts ohne Video
+  // Einstellung in Sekunden (z.B. DEFAULT_DURATION_S=6), Werte hier in ms
+  DEFAULT_DURATION: envSec('DEFAULT_DURATION_S', 6), // Anzeigedauer für Text-, Bild- und HTML-Alerts ohne Ende-Signal
   DEFAULT_VOLUME: envInt('DEFAULT_VOLUME', 100), // 0-100
-  MAX_ALERT_MS: envInt('MAX_ALERT_MS', 60000), // Sicherheitsnetz pro Alert
-  GAP_MS: envInt('GAP_MS', 500), // Pause zwischen zwei Alerts
-  QUEUE_MAX_AGE: envInt('QUEUE_MAX_AGE', 300000), // wartende Alerts verfallen danach
+  MAX_ALERT_MS: envSec('MAX_ALERT_S', 60), // Sicherheitsnetz pro Alert
+  GAP_MS: envSec('GAP_S', 0.5), // Pause zwischen zwei Alerts
+  QUEUE_MAX_AGE: envSec('QUEUE_MAX_AGE_S', 300), // wartende Alerts verfallen danach
   QUEUE_MAX: envInt('QUEUE_MAX', 100),
   HISTORY_MAX: envInt('HISTORY_MAX', 50),
   MAX_UPLOAD_MB: envInt('MAX_UPLOAD_MB', 500),

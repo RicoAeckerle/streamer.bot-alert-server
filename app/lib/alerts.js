@@ -6,7 +6,7 @@ const media = require('./media');
 const { HttpError, log, clampInt, slugName, readJson, debouncedSaver } = require('./util');
 
 const FILE = path.join(cfg.CONFIG_DIR, 'alerts.json');
-const FORMAT = 1; // Formatversion von alerts.json – bei Änderungen hochzählen und unten migrieren
+const FORMAT = 2; // Formatversion von alerts.json – bei Änderungen hochzählen und unten migrieren
 let data = { alerts: [] };
 let saver = null;
 const unknown = new Map(); // empfangene, aber nicht angelegte Alert-Namen
@@ -29,6 +29,12 @@ function migrate() {
   }
   if (from === FORMAT) return;
   // Format 0 -> 1: nur Versionsfeld ergänzt
+  // Format 1 -> 2: Dauer in Sekunden statt Millisekunden
+  if (from < 2) {
+    for (const a of data.alerts) {
+      if (Number.isFinite(Number(a.duration))) a.duration = Math.round(Number(a.duration) / 100) / 10;
+    }
+  }
   data.version = FORMAT;
   saver.now();
   log(`alerts.json auf Format ${FORMAT} aktualisiert`);
@@ -54,6 +60,40 @@ function renderTemplate(tpl, vars = {}) {
     return String(v).replace(/\*/g, '\\*');
   });
 }
+
+/** Parameter-Vorlage für HTML-Alerts: "name={user}&count={count}" -> "name=Max&count=12" (URL-kodiert) */
+function renderParams(tpl, vars = {}) {
+  const lower = {};
+  for (const k of Object.keys(vars)) lower[k.toLowerCase()] = vars[k];
+  const val = (t) => String(t || '').replace(PH_RE, (_, key, def) => {
+    let v = vars[key];
+    if (v === undefined) v = lower[key.toLowerCase()];
+    return v === undefined || v === null || v === '' ? def ?? '' : String(v);
+  });
+  return String(tpl || '').split('&').map((part) => part.trim()).filter(Boolean).map((part) => {
+    const i = part.indexOf('=');
+    const key = (i === -1 ? part : part.slice(0, i)).trim();
+    return key ? `${encodeURIComponent(key)}=${encodeURIComponent(i === -1 ? '' : val(part.slice(i + 1)))}` : '';
+  }).filter(Boolean).join('&');
+}
+
+// ------------------------------------------------------------ Position auf der 1920x1080-Leinwand
+const DEFAULT_LAYOUT = { media: { x: 960, y: 540, scale: 100 }, text: { x: 960, y: 900, scale: 100 } };
+const num = (v, min, max, d) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n * 10) / 10)) : d;
+};
+/** x/y = Mittelpunkt in Pixeln (1920x1080), scale in Prozent */
+function normalizePos(p, d) {
+  const o = p && typeof p === 'object' ? p : {};
+  return { x: num(o.x, -1920, 3840, d.x), y: num(o.y, -1080, 2160, d.y), scale: num(o.scale, 5, 400, d.scale) };
+}
+function normalizeLayout(l) {
+  const o = l && typeof l === 'object' ? l : {};
+  return { media: normalizePos(o.media, DEFAULT_LAYOUT.media), text: normalizePos(o.text, DEFAULT_LAYOUT.text) };
+}
+/** Dauer in Sekunden (0,5 … MAX_ALERT) */
+const durationSec = (v) => num(String(v ?? '').replace(',', '.'), 0.5, cfg.MAX_ALERT_MS / 1000, cfg.DEFAULT_DURATION / 1000);
 
 function cleanVars(input) {
   const out = {};
@@ -87,8 +127,10 @@ function normalize(input, existing, { requireName = true } = {}) {
     media: [...new Set(mediaList.map(String).filter(Boolean))].slice(0, 20),
     text: String(input.text || '').replace(/\r\n/g, '\n').slice(0, 500),
     volume: clampInt(input.volume, 0, 100, cfg.DEFAULT_VOLUME),
-    duration: clampInt(input.duration, 500, cfg.MAX_ALERT_MS, cfg.DEFAULT_DURATION),
+    duration: durationSec(input.duration),
     style: String(input.style || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40),
+    htmlParams: String(input.htmlParams || '').replace(/[\r\n]/g, '').slice(0, 500),
+    layout: normalizeLayout(input.layout),
     testVars,
     // Nur vom Server gepflegt:
     lastVars: existing ? existing.lastVars || null : null,
@@ -191,15 +233,23 @@ function buildPlayable(def, vars = {}, key = def.name || '') {
       ? 'Mediendatei(en) nicht gefunden und kein Text vorhanden'
       : 'Der Alert hat weder ein Medium noch einen Text');
   }
+  const play = {
+    kind: pick ? pick.kind : 'text',
+    src: pick ? pick.src : null,
+    text,
+    volume: clampInt(def.volume, 0, 100, cfg.DEFAULT_VOLUME),
+    duration: Math.round(durationSec(def.duration) * 1000), // ms (nur intern fürs Overlay)
+    style: String(def.style || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40),
+    layout: normalizeLayout(def.layout),
+  };
+  if (pick && pick.kind === 'html') {
+    const q = renderParams(def.htmlParams, vars);
+    if (q) play.src += (play.src.includes('?') ? '&' : '?') + q;
+    play.vars = vars; // für das Widget-SDK im HTML-Alert
+    play.maxDuration = cfg.MAX_ALERT_MS;
+  }
   return {
-    play: {
-      kind: pick ? pick.kind : 'text',
-      src: pick ? pick.src : null,
-      text,
-      volume: clampInt(def.volume, 0, 100, cfg.DEFAULT_VOLUME),
-      duration: clampInt(def.duration, 500, cfg.MAX_ALERT_MS, cfg.DEFAULT_DURATION),
-      style: String(def.style || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40),
-    },
+    play,
     media: pick ? pick.file : null,
     warnings,
   };
@@ -208,7 +258,7 @@ function buildPlayable(def, vars = {}, key = def.name || '') {
 const flush = () => saver && saver.flush();
 
 module.exports = {
-  init, flush, placeholders, renderTemplate, cleanVars, normalize, list, get, save, remove,
+  init, flush, placeholders, renderTemplate, renderParams, cleanVars, normalize, list, get, save, remove, DEFAULT_LAYOUT,
   recordReceived, recordUnknown, listUnknown, dismissUnknown,
   mediaUsage, renameMediaRefs, removeMediaRefs, buildPlayable,
 };

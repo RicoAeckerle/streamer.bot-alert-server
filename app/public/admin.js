@@ -8,7 +8,7 @@
   const PH_RE = /\{([A-Za-z0-9_.-]+)(?:\|([^}]*))?\}/g;
   const placeholders = (t) => [...new Set([...String(t || '').matchAll(PH_RE)].map((m) => m[1]))];
   const clone = (o) => JSON.parse(JSON.stringify(o));
-  const KIND_ICON = { video: '🎬', audio: '🔊', image: '🖼️' };
+  const KIND_ICON = { video: '🎬', audio: '🔊', image: '🖼️', html: '🧩' };
 
   function fmtSize(b) {
     if (b > 1048576) return (b / 1048576).toFixed(1) + ' MB';
@@ -70,14 +70,159 @@
     });
   }
   window.addEventListener('resize', scalePreviews);
+  // Vorschau groß (über der Seite) – zum genauen Positionieren
+  $$('.big-toggle').forEach((b) => (b.onclick = () => {
+    const panel = b.closest('.preview-panel');
+    const big = !panel.classList.contains('big');
+    $$('.preview-panel.big').forEach((x) => x.classList.remove('big'));
+    panel.classList.toggle('big', big);
+    $$('.big-toggle').forEach((x) => (x.textContent = '⤢ Groß'));
+    b.textContent = big ? '✕ Klein' : '⤢ Groß';
+    requestAnimationFrame(scalePreviews);
+  }));
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') $$('.preview-panel.big .big-toggle').forEach((b) => b.click());
+  });
   new ResizeObserver(scalePreviews).observe(document.body);
 
   function visiblePreview() {
     return $$('.preview-frame').find((f) => f.offsetParent !== null) || $$('.preview-frame')[0];
   }
-  function previewPlay(alert) {
-    visiblePreview().contentWindow.postMessage({ type: 'play', alert }, location.origin);
+  function previewPlay(alert, hold = false) {
+    visiblePreview().contentWindow.postMessage({ type: 'play', alert, hold }, location.origin);
   }
+  // ================================================================ Positionieren in der Vorschau
+  // Rahmen über der skalierten Vorschau: ziehen = verschieben, Ecke = Größe. Koordinaten in Leinwand-Pixeln (1920x1080).
+  const LAYOUT_DEFAULT = {
+    media: { x: 960, y: 540, scale: 100 },
+    text: { x: 960, y: 900, scale: 100 },
+    widget: { x: 960, y: 540, scale: 100 },
+  };
+  const layoutEd = (() => {
+    let cfg = null; // { frame, targets: [{ key, label, find(doc), get(), set(pos) }] }
+    let layer = null;
+    let raf = 0;
+    let drag = null;
+
+    function attach(c) {
+      detach();
+      cfg = c;
+      const wrap = c.frame.parentElement;
+      layer = document.createElement('div');
+      layer.className = 'layout-layer';
+      layer.innerHTML = c.targets.map((t) => `
+        <div class="layout-handle t-${t.key}" data-key="${t.key}" hidden>
+          <span class="lh-label"></span>${['nw', 'ne', 'sw', 'se'].map((c) => `<span class="lh-corner c-${c}" title="Größe ändern (oder Mausrad)"></span>`).join('')}
+        </div>`).join('');
+      wrap.appendChild(layer);
+      layer.addEventListener('pointerdown', down);
+      layer.addEventListener('wheel', wheel, { passive: false });
+      loop();
+    }
+    function detach() {
+      cancelAnimationFrame(raf);
+      if (layer) layer.remove();
+      layer = null;
+      cfg = null;
+      drag = null;
+    }
+    const scaleOf = () => cfg.frame.parentElement.clientWidth / 1920;
+
+    function loop() {
+      raf = requestAnimationFrame(loop);
+      if (!cfg || !layer || cfg.frame.offsetParent === null) return;
+      let doc = null;
+      try { doc = cfg.frame.contentDocument; } catch (_) { return; }
+      if (!doc) return;
+      const sc = scaleOf();
+      for (const t of cfg.targets) {
+        const h = layer.querySelector(`[data-key="${t.key}"]`);
+        const el = t.find(doc);
+        const r = el && el.getBoundingClientRect();
+        const visible = r && r.width > 2 && r.height > 2;
+        h.hidden = !visible;
+        if (!visible) continue;
+        h.style.left = r.left * sc + 'px';
+        h.style.top = r.top * sc + 'px';
+        h.style.width = r.width * sc + 'px';
+        h.style.height = r.height * sc + 'px';
+        const p = t.get();
+        h.querySelector('.lh-label').textContent = `${t.label} · ${Math.round(p.x)}, ${Math.round(p.y)} · ${Math.round(p.scale)} %`;
+      }
+    }
+
+    function down(e) {
+      const h = e.target.closest('.layout-handle');
+      if (!h || !cfg) return;
+      const t = cfg.targets.find((x) => x.key === h.dataset.key);
+      if (!t) return;
+      e.preventDefault();
+      const box = h.getBoundingClientRect();
+      drag = {
+        t,
+        mode: e.target.closest('.lh-corner') ? 'scale' : 'move',
+        sx: e.clientX, sy: e.clientY,
+        start: { ...t.get() },
+        cx: box.left + box.width / 2, cy: box.top + box.height / 2,
+      };
+      drag.dist = Math.max(4, Math.hypot(e.clientX - drag.cx, e.clientY - drag.cy));
+      h.setPointerCapture(e.pointerId);
+      h.addEventListener('pointermove', move);
+      h.addEventListener('pointerup', up, { once: true });
+      h.addEventListener('pointercancel', up, { once: true });
+    }
+    // Mausrad über einem Rahmen = Größe ändern (Shift = feiner)
+    function wheel(e) {
+      const h = e.target.closest('.layout-handle');
+      if (!h || !cfg) return;
+      const t = cfg.targets.find((x) => x.key === h.dataset.key);
+      if (!t) return;
+      e.preventDefault();
+      const p = { ...t.get() };
+      const step = e.shiftKey ? 1 : 5;
+      p.scale = Math.min(400, Math.max(5, Math.round(p.scale + (e.deltaY < 0 ? step : -step))));
+      t.set(p);
+    }
+    function move(e) {
+      if (!drag) return;
+      const sc = scaleOf();
+      const p = { ...drag.start };
+      if (drag.mode === 'move') {
+        p.x = Math.round(drag.start.x + (e.clientX - drag.sx) / sc);
+        p.y = Math.round(drag.start.y + (e.clientY - drag.sy) / sc);
+        if (!e.shiftKey) { // an der Bildmitte einrasten (Shift = frei)
+          if (Math.abs(p.x - 960) < 10) p.x = 960;
+          if (Math.abs(p.y - 540) < 10) p.y = 540;
+        }
+      } else {
+        const d = Math.hypot(e.clientX - drag.cx, e.clientY - drag.cy);
+        p.scale = Math.min(400, Math.max(5, Math.round(drag.start.scale * (d / drag.dist))));
+      }
+      drag.t.set(p);
+    }
+    function up(e) {
+      e.currentTarget.removeEventListener('pointermove', move);
+      drag = null;
+    }
+    return { attach, detach };
+  })();
+
+  /** Zahlenfelder einer Positionszeile <-> Werte */
+  function fillLayoutRow(row, p) {
+    $$('input[data-k]', row).forEach((i) => {
+      if (document.activeElement !== i) i.value = Math.round(p[i.dataset.k] * 10) / 10;
+    });
+  }
+  function readLayoutRow(row, fallback) {
+    const p = { ...fallback };
+    $$('input[data-k]', row).forEach((i) => {
+      const n = parseFloat(i.value);
+      if (Number.isFinite(n)) p[i.dataset.k] = n;
+    });
+    p.scale = Math.min(400, Math.max(5, p.scale));
+    return p;
+  }
+
   function previewStop() {
     $$('.preview-frame').forEach((f) => {
       f.contentWindow.postMessage({ type: 'stop' }, location.origin);
@@ -92,6 +237,9 @@
     TABS.forEach((t) => ($(`#tab-${t}`).hidden = t !== name));
     $$('.tabs a').forEach((a) => a.classList.toggle('active', a.dataset.tab === name));
     previewStop();
+    layoutEd.detach();
+    if (name === 'alerts' && draft) attachAlertLayout();
+    if (name === 'widgets') widgetFormFor = null;
     if (name === 'media') loadMedia();
     if (name === 'style') loadCss();
     if (name === 'queue') { renderQueue(true); loadSession(); }
@@ -162,8 +310,9 @@
     if (!confirmDiscard()) return;
     selected = '__new';
     draft = {
-      name: '', enabled: true, media: [], text: '', volume: 100, duration: info.defaultDuration || 6000,
-      style: '', testVars: {}, lastVars: null, lastVarsAt: null, ...prefill,
+      name: '', enabled: true, media: [], text: '', volume: 100, duration: info.defaultDuration || 6,
+      style: '', htmlParams: '', layout: { media: { ...LAYOUT_DEFAULT.media }, text: { ...LAYOUT_DEFAULT.text } },
+      testVars: {}, lastVars: null, lastVarsAt: null, ...prefill,
     };
     setDirty(!!prefill.name);
     fillEditor();
@@ -185,12 +334,75 @@
     $('#fVolume').value = draft.volume;
     $('#volVal').textContent = draft.volume + ' %';
     $('#fDuration').value = draft.duration;
+    $('#fHtmlParams').value = draft.htmlParams || '';
+    if (!draft.layout) draft.layout = clone(LAYOUT_DEFAULT);
+    fillLayoutRow($('#alertLayout [data-target=media]'), draft.layout.media);
+    fillLayoutRow($('#alertLayout [data-target=text]'), draft.layout.text);
     $('#delBtn').hidden = selected === '__new';
     $('#dupBtn').hidden = selected === '__new';
     renderMediaPick();
     renderTestFields();
     renderLastVars();
+    attachAlertLayout();
   }
+
+  // ---------------- Position & Größe des Alerts
+  const alertFrame = () => $('#tab-alerts .preview-frame');
+  function postAlertLayout() {
+    alertFrame().contentWindow.postMessage({ type: 'alert-layout', layout: draft.layout }, location.origin);
+  }
+  function setAlertPos(key, p) {
+    draft.layout[key] = p;
+    fillLayoutRow($(`#alertLayout [data-target=${key}]`), p);
+    postAlertLayout();
+    setDirty(true);
+  }
+  function attachAlertLayout() {
+    if (!draft || $('#tab-alerts').hidden) return;
+    const has = (doc, id) => { const el = doc.getElementById(id); return el && el.childNodes.length > 0; };
+    layoutEd.attach({
+      frame: alertFrame(),
+      targets: [
+        { key: 'media', label: 'Medium', find: (d) => (has(d, 'media') ? d.getElementById('media-pos') : null),
+          get: () => draft.layout.media, set: (p) => setAlertPos('media', p) },
+        { key: 'text', label: 'Text', find: (d) => (has(d, 'text') ? d.getElementById('text-pos') : null),
+          get: () => draft.layout.text, set: (p) => setAlertPos('text', p) },
+      ],
+    });
+  }
+  $('#alertLayout').addEventListener('input', (e) => {
+    const row = e.target.closest('.layout-row');
+    if (!row || !draft) return;
+    e.stopPropagation();
+    const key = row.dataset.target;
+    draft.layout[key] = readLayoutRow(row, draft.layout[key]);
+    postAlertLayout();
+    setDirty(true);
+  });
+  $('#alertLayout').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-act]');
+    if (!b || !draft) return;
+    const key = b.closest('.layout-row').dataset.target;
+    if (b.dataset.act === 'hcenter') setAlertPos(key, { ...draft.layout[key], x: 960 });
+    else setAlertPos(key, { ...LAYOUT_DEFAULT[key] });
+  });
+  $('#layoutEditBtn').onclick = async () => {
+    try {
+      const r = await api('POST', '/api/alerts/render', { alert: readEditor(), vars: testVars() });
+      (r.warnings || []).forEach((w) => toast(w, 'warn'));
+      previewPlay(r.alert, true);
+      toast('Vorschau bleibt stehen – Rahmen ziehen oder an der Ecke skalieren. „■ Stopp“ beendet.');
+    } catch (e) { fail(e); }
+  };
+  const htmlSelected = () => $$('#fMedia input:checked').some((i) => (mediaFiles.find((f) => f.name === i.value) || {}).kind === 'html');
+  function updateHtmlRow() {
+    $('#htmlParamsRow').hidden = !(htmlSelected() || (draft && draft.htmlParams));
+  }
+  $('#fMedia').addEventListener('change', updateHtmlRow);
+  // Variablen-Klick fügt in das zuletzt benutzte Feld ein (Text-Vorlage oder HTML-Parameter)
+  let insertTarget = 'fText';
+  ['fText', 'fHtmlParams'].forEach((id) => $('#' + id).addEventListener('focus', () => (insertTarget = id)));
+  const templateKeys = () => [...new Set([...placeholders(draft.text), ...placeholders(draft.htmlParams)])];
 
   function readEditor() {
     draft.name = $('#fName').value.trim();
@@ -198,7 +410,8 @@
     draft.style = $('#fStyle').value.trim();
     draft.text = $('#fText').value;
     draft.volume = parseInt($('#fVolume').value, 10);
-    draft.duration = parseInt($('#fDuration').value, 10) || 6000;
+    draft.duration = parseFloat(String($('#fDuration').value).replace(',', '.')) || info.defaultDuration || 6;
+    draft.htmlParams = $('#fHtmlParams').value.trim();
     draft.media = $$('#fMedia input:checked').map((i) => i.value);
     $$('#testFields input').forEach((i) => (draft.testVars[i.dataset.key] = i.value));
     return draft;
@@ -208,7 +421,7 @@
     if (!draft) return;
     setDirty(true);
     if (e.target.id === 'fVolume') $('#volVal').textContent = e.target.value + ' %';
-    if (e.target.id === 'fText') {
+    if (e.target.id === 'fText' || e.target.id === 'fHtmlParams') {
       readEditor();
       renderTestFields();
       markUsedVars();
@@ -229,22 +442,29 @@
         <span class="kind">${KIND_ICON[f.kind] || ''}</span>
         <span class="nm">${esc(f.name)}</span>
         ${f.warning ? `<span class="warn-icon" title="${esc(f.warning)}">⚠️</span>` : ''}
-        <button type="button" class="play" data-src="${esc(f.src)}" data-kind="${f.kind}" title="Datei in der Vorschau abspielen">▶</button>
+        <button type="button" class="play" data-name="${esc(f.name)}" data-src="${esc(f.src)}" data-kind="${f.kind}" title="Datei in der Vorschau abspielen">▶</button>
       </label>`).join('') + missing.map((m) => `
       <label class="missing" title="Datei existiert nicht mehr">
         <input type="checkbox" value="${esc(m)}" checked>
         <span class="kind">?</span><span class="nm">${esc(m)} (fehlt)</span>
       </label>`).join('');
+    updateHtmlRow();
   }
   $('#fMedia').addEventListener('click', (e) => {
     const b = e.target.closest('.play');
     if (!b) return;
     e.preventDefault();
-    previewPlay({ id: 'datei-' + Date.now(), kind: b.dataset.kind, src: b.dataset.src, text: '', volume: draft.volume, duration: 4000, style: draft.style });
+    if (b.dataset.kind === 'html') {
+      // HTML braucht seine Parameter (Testwerte) – über den Server aufbauen, nur mit dieser Datei
+      api('POST', '/api/alerts/render', { alert: { ...readEditor(), media: [b.dataset.name], text: '' }, vars: testVars() })
+        .then((r) => previewPlay(r.alert)).catch(fail);
+      return;
+    }
+    previewPlay({ id: 'datei-' + Date.now(), kind: b.dataset.kind, src: b.dataset.src, text: '', volume: draft.volume, duration: 4000, style: draft.style, layout: draft.layout });
   });
 
   function renderTestFields() {
-    const keys = placeholders(draft.text);
+    const keys = templateKeys();
     const box = $('#testFields');
     const last = draft.lastVars || {};
     box.innerHTML = keys.map((k) => {
@@ -253,7 +473,7 @@
     }).join('');
     $('#testHint').textContent = keys.length
       ? 'Testwerte werden mit dem Alert gespeichert.'
-      : 'Die Text-Vorlage enthält keine Variablen – füge z.B. {user} ein, dann erscheinen hier Testfelder.';
+      : 'Text-Vorlage und HTML-Parameter enthalten keine Variablen – füge z.B. {user} ein, dann erscheinen hier Testfelder.';
     $('#useLastBtn').hidden = !(keys.length && draft.lastVars && keys.some((k) => k in last));
   }
 
@@ -271,14 +491,14 @@
     markUsedVars();
   }
   function markUsedVars() {
-    const used = new Set(placeholders($('#fText').value));
+    const used = new Set([...placeholders($('#fText').value), ...placeholders($('#fHtmlParams').value)]);
     $$('#lastVarsTable tr').forEach((tr) => tr.classList.toggle('used', used.has(tr.dataset.key)));
   }
   $('#varFilter').addEventListener('input', renderLastVars);
   $('#lastVarsTable').addEventListener('click', (e) => {
     const tr = e.target.closest('tr[data-key]');
     if (!tr || !e.target.closest('.var-btn')) return;
-    const ta = $('#fText');
+    const ta = $('#' + insertTarget);
     const ins = `{${tr.dataset.key}}`;
     const s = ta.selectionStart ?? ta.value.length;
     ta.value = ta.value.slice(0, s) + ins + ta.value.slice(ta.selectionEnd ?? s);
@@ -289,7 +509,7 @@
 
   $('#useLastBtn').onclick = () => {
     readEditor();
-    for (const k of placeholders(draft.text)) if (draft.lastVars && k in draft.lastVars) draft.testVars[k] = draft.lastVars[k];
+    for (const k of templateKeys()) if (draft.lastVars && k in draft.lastVars) draft.testVars[k] = draft.lastVars[k];
     renderTestFields();
     setDirty(true);
   };
@@ -297,7 +517,7 @@
   function testVars() {
     readEditor();
     const vars = {};
-    for (const k of placeholders(draft.text)) vars[k] = draft.testVars[k] ?? '';
+    for (const k of templateKeys()) vars[k] = draft.testVars[k] ?? '';
     return { ...(draft.lastVars || {}), ...vars };
   }
 
@@ -401,13 +621,13 @@
 
   // ================================================================ Medien
   function renderMediaTable() {
-    $('#uploadLimit').textContent = `Video, Sound oder Bild · max. ${info.maxUploadMb} MB pro Datei · für Transparenz: WebM (VP9 mit Alpha)`;
+    $('#uploadLimit').textContent = `Video, Sound, Bild oder HTML · max. ${info.maxUploadMb} MB pro Datei · für Transparenz: WebM (VP9 mit Alpha)`;
     $('#mediaEmpty').hidden = mediaFiles.length > 0;
     $('#mediaTable').innerHTML = mediaFiles.map((f) => {
       let thumb;
       if (f.kind === 'video') thumb = `<video class="thumb checker" src="${esc(f.src)}#t=0.5" preload="metadata" muted></video>`;
       else if (f.kind === 'image') thumb = `<img class="thumb checker" src="${esc(f.src)}" loading="lazy" alt="">`;
-      else thumb = '<div class="thumb audio">🔊</div>';
+      else thumb = `<div class="thumb audio">${f.kind === 'html' ? '🧩' : '🔊'}</div>`;
       return `<tr data-name="${esc(f.name)}">
         <td data-act="view">${thumb}</td>
         <td><b>${esc(f.name)}</b>${f.warning ? `<br><span class="warn-icon">⚠️ ${esc(f.warning)}</span>` : ''}</td>
@@ -460,6 +680,11 @@
     $('#mediaDialogTitle').textContent = f.name;
     if (f.kind === 'video') body.innerHTML = `<video src="${esc(f.src)}" controls autoplay></video>`;
     else if (f.kind === 'audio') body.innerHTML = `<audio src="${esc(f.src)}" controls autoplay></audio>`;
+    else if (f.kind === 'html') {
+      body.innerHTML = `<div class="dlg-html"><iframe src="${esc(f.src)}" allow="autoplay"></iframe></div>
+        <p class="hint">HTML-Alert ohne Parameter – viele zeigen dann nichts an. Mit Testwerten ansehen: im Alert über ▶ neben der Datei.
+        <a href="${esc(f.src)}" target="_blank" rel="noopener">In neuem Tab öffnen</a></p>`;
+    }
     else body.innerHTML = `<img src="${esc(f.src)}" alt="">`;
     $('#mediaDialog').showModal();
   }
@@ -628,6 +853,13 @@
   let widgetsList = [];
   let selWidget = null; // id
   let widgetFormFor = null; // für welches Widget das Formular gefüllt ist
+  let widgetLayout = { ...LAYOUT_DEFAULT.widget }; // Position im Formular (noch nicht gespeichert)
+  const widgetFrame = () => $('#tab-widgets .preview-frame');
+  function setWidgetPos(p) {
+    widgetLayout = p;
+    fillLayoutRow($('#widgetLayout .layout-row'), p);
+    widgetFrame().contentWindow.postMessage({ type: 'widget-layout', id: selWidget, layout: p }, location.origin);
+  }
 
   async function loadWidgets() {
     try {
@@ -729,6 +961,18 @@
     $('#wLayer').value = w.layer;
     $('#wOrder').value = w.order;
     $('#wShowInMain').checked = w.showInMain;
+    widgetLayout = { ...LAYOUT_DEFAULT.widget, ...(w.layout || {}) };
+    fillLayoutRow($('#widgetLayout .layout-row'), widgetLayout);
+    if (!$('#tab-widgets').hidden) {
+      layoutEd.attach({
+        frame: widgetFrame(),
+        targets: [{
+          key: 'widget', label: w.name,
+          find: (d) => d.querySelector(`iframe.widget-frame[data-widget="${CSS.escape(w.id)}"]`),
+          get: () => widgetLayout, set: setWidgetPos,
+        }],
+      });
+    }
     const o = location.origin;
     $('#wUrls').innerHTML = ['start', 'stop', 'toggle', 'view'].map((a, i) => `
       <div class="copy-row"><code id="wUrl${i}">${esc(`${o}/widget/${w.id}/${a}`)}</code><button class="btn small sec" data-copy="wUrl${i}">Kopieren</button>
@@ -762,17 +1006,36 @@
       loadWidgets();
     } catch (e) { fail(e); }
   };
-  $('#wPreview').onclick = () => {
+  function widgetPreview() {
     const w = widgetsList.find((x) => x.id === selWidget);
     if (!w) return;
     try {
       const startData = parseJson($('#wStartData').value, 'Startdaten');
-      visiblePreview().contentWindow.postMessage({
+      widgetFrame().contentWindow.postMessage({
         type: 'widget-preview',
-        widget: { id: w.id, layer: w.layer, order: w.order, src: w.src, stopDelay: w.stopDelay, startData, settings: { ...w.settings, ...readWidgetFields() } },
+        widget: {
+          id: w.id, layer: w.layer, order: w.order, src: w.src, fadeOut: w.fadeOut, layout: widgetLayout,
+          startData, settings: { ...w.settings, ...readWidgetFields() },
+        },
       }, location.origin);
     } catch (e) { fail(e); }
+  }
+  $('#wPreview').onclick = widgetPreview;
+  $('#wLayoutEdit').onclick = () => {
+    widgetPreview();
+    toast('Rahmen in der Vorschau ziehen oder an der Ecke skalieren, dann „Anzeige speichern“.');
   };
+  $('#widgetLayout').addEventListener('input', (e) => {
+    if (!e.target.dataset.k) return;
+    setWidgetPos(readLayoutRow($('#widgetLayout .layout-row'), widgetLayout));
+  });
+  $('#widgetLayout').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-act]');
+    if (!b) return;
+    e.preventDefault();
+    if (b.dataset.act === 'hcenter') setWidgetPos({ ...widgetLayout, x: 960 });
+    else setWidgetPos({ ...LAYOUT_DEFAULT.widget });
+  });
   $('#wStopPreview').onclick = () => visiblePreview().contentWindow.postMessage({ type: 'widget-stop' }, location.origin);
   $('#wSendEvent').onclick = () => {
     try {
@@ -797,7 +1060,7 @@
     try {
       await api('POST', '/api/widgets/options', {
         id: selWidget,
-        options: { layer: $('#wLayer').value, order: $('#wOrder').value, showInMain: $('#wShowInMain').checked },
+        options: { layer: $('#wLayer').value, order: $('#wOrder').value, showInMain: $('#wShowInMain').checked, layout: widgetLayout },
       });
       toast('Anzeige gespeichert');
       widgetFormFor = null;

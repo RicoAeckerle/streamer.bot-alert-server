@@ -7,9 +7,10 @@
   --alert-font-size: 56px;
   --alert-color: #ffffff;
   --alert-highlight: #9146ff;
-  --alert-media-max-height: 65vh;
-  --alert-media-max-width: 80vw;
-  --alert-fade: 400ms;
+  --alert-media-max-height: 100vh;
+  --alert-media-max-width: 100vw;
+  --alert-text-max-width: 80vw;
+  --alert-fade: 0.4s;
 }
 
 html, body {
@@ -34,21 +35,17 @@ html, body {
   border: 0;
   background: transparent;
   color-scheme: normal;
+  transform-origin: 50% 50%;
 }
 
 #stage {
   position: absolute;
   inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 
 .alert {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 16px;
+  position: absolute;
+  inset: 0;
   opacity: 0;
   transform: scale(0.96);
   transition: opacity var(--alert-fade) ease, transform var(--alert-fade) ease;
@@ -57,6 +54,19 @@ html, body {
   opacity: 1;
   transform: scale(1);
 }
+.alert.kind-html { transform: none; } /* HTML-Alerts bringen ihre eigene Animation mit */
+
+/* Position: --x/--y = Mittelpunkt in Pixeln auf 1920x1080, --s = Größe (1 = 100 %) */
+.pos {
+  position: absolute;
+  left: calc(var(--x) / 1920 * 100%);
+  top: calc(var(--y) / 1080 * 100%);
+  width: max-content;
+  transform: translate(-50%, -50%) scale(var(--s));
+  transform-origin: 50% 50%;
+}
+#media-pos { --x: 960; --y: 540; --s: 1; }
+#text-pos { --x: 960; --y: 900; --s: 1; }
 
 .alert-media:empty { display: none; }
 .alert-media video,
@@ -66,9 +76,17 @@ html, body {
   max-width: var(--alert-media-max-width);
 }
 .alert-media audio { display: none; }
+.alert-media iframe {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  border: 0;
+  background: transparent;
+  color-scheme: normal;
+}
 
 .alert-text {
-  max-width: 80vw;
+  max-width: var(--alert-text-max-width);
   font-family: var(--alert-font);
   font-size: var(--alert-font-size);
   font-weight: 800;

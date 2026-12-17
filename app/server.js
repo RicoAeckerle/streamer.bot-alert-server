@@ -13,6 +13,7 @@ const runAs = require('./lib/privileges').dropPrivileges(); // muss zuerst passi
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const cfg = require('./lib/config');
 const { HttpError, log, sendJson, readBody, readRaw, slugName } = require('./lib/util');
 const media = require('./lib/media');
@@ -32,6 +33,16 @@ for (const dir of [cfg.CONFIG_DIR, cfg.MEDIA_DIR]) {
   }
 }
 const CSS_FILE = path.join(cfg.CONFIG_DIR, 'custom.css');
+// Unveränderte Standard-Vorlagen älterer Versionen durch die aktuelle ersetzen (eigene Anpassungen bleiben unberührt)
+const OLD_CSS_DEFAULTS = new Set(['f918a3ac892a7aa6caaab01fdca05b9675a2d77a63c889e014590d516dfd81f0']);
+try {
+  if (fs.existsSync(CSS_FILE) && OLD_CSS_DEFAULTS.has(crypto.createHash('sha256').update(fs.readFileSync(CSS_FILE)).digest('hex'))) {
+    fs.copyFileSync(path.join(cfg.DEFAULTS_DIR, 'custom.css'), CSS_FILE);
+    log('custom.css: unveränderte Vorlage auf die neue Version aktualisiert');
+  }
+} catch (e) {
+  log(`custom.css konnte nicht aktualisiert werden: ${e.message}`);
+}
 if (!fs.existsSync(CSS_FILE)) {
   try {
     fs.copyFileSync(path.join(cfg.DEFAULTS_DIR, 'custom.css'), CSS_FILE);
@@ -49,10 +60,10 @@ if (!fs.existsSync(INIT_MARK)) {
     if (firstRun) {
       fs.copyFileSync(path.join(cfg.DEFAULTS_DIR, 'beispiel.webm'), path.join(cfg.MEDIA_DIR, 'beispiel.webm'));
       fs.writeFileSync(path.join(cfg.CONFIG_DIR, 'alerts.json'), JSON.stringify({
-        version: 1,
+        version: 2,
         alerts: [{
           name: 'beispiel', enabled: true, media: ['beispiel.webm'], text: 'Danke für den Follow, **{user|TestUser}**!',
-          volume: 80, duration: cfg.DEFAULT_DURATION, style: '', testVars: { user: 'TestUser' },
+          volume: 80, duration: cfg.DEFAULT_DURATION / 1000, style: '', testVars: { user: 'TestUser' },
           lastVars: null, lastVarsAt: null, lastTriggered: null, count: 0,
         }],
       }, null, 2));
@@ -125,8 +136,10 @@ async function handleAlert(req, res, url) {
       text: directText,
       media: directFile ? [directFile] : [],
       volume: p.volume !== undefined ? p.volume : vars.alertVolume,
-      duration: p.duration !== undefined ? p.duration : vars.alertDuration,
+      duration: p.duration !== undefined ? p.duration : vars.alertDuration, // Sekunden
       style: p.style !== undefined ? p.style : vars.alertStyle,
+      // HTML-Datei im Direktmodus: alle Variablen als URL-Parameter
+      htmlParams: Object.keys(vars).slice(0, 50).map((k) => `${k}={${k}}`).join('&'),
     }, vars, '__direkt');
     const r = queue.enqueue({ play: built.play, name: null, source: 'direkt', media: built.media, vars });
     return sendJson(res, 200, { ok: true, played: true, ...r });
@@ -171,7 +184,10 @@ async function handleApi(req, res, url, p) {
   const M = req.method;
 
   if (p === '/api/info' && M === 'GET') {
-    return sendJson(res, 200, { ok: true, version: cfg.VERSION, maxUploadMb: cfg.MAX_UPLOAD_MB, defaultDuration: cfg.DEFAULT_DURATION });
+    return sendJson(res, 200, {
+      ok: true, version: cfg.VERSION, maxUploadMb: cfg.MAX_UPLOAD_MB,
+      defaultDuration: cfg.DEFAULT_DURATION / 1000, maxDuration: cfg.MAX_ALERT_MS / 1000, defaultLayout: alerts.DEFAULT_LAYOUT,
+    });
   }
   if (p === '/api/state' && M === 'GET') {
     return sendJson(res, 200, { ok: true, ...queue.snapshot(), unknown: alerts.listUnknown() });

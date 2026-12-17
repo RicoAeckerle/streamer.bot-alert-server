@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.1 – noch nicht veröffentlicht
+
+- **Position und Größe per Maus:** Medium und Text jedes Alerts sowie jedes Widget lassen sich in der Vorschau
+  auf der 1920 × 1080-Leinwand verschieben und skalieren (vier Eckgriffe, Mausrad, Einrasten in der Mitte,
+  Zahlenfelder, große Vorschau)
+- **HTML-Alerts:** HTML-Dateien unter *Medien* hochladen und im Alert wie ein Video anhaken; Werte über
+  „HTML-Parameter“ (z. B. `name={user}&count={count}`) oder das SDK (`AlertServer.vars`); Ende automatisch am
+  Video-Ende oder per `AlertServer.done()`; Warnung bei großen HTML-Dateien mit eingebettetem Video
+- **Alle Zeitangaben in Sekunden:** Alert-Dauer, `fadeOut` in `widget.json` (statt `stopDelay`) und die
+  Umgebungsvariablen `DEFAULT_DURATION_S`, `GAP_S`, `MAX_ALERT_S`, `QUEUE_MAX_AGE_S`; bestehende Alerts werden
+  automatisch umgerechnet (alerts.json Format 2)
+- Standard-Layout: Medien dürfen die volle Leinwand nutzen, Text standardmäßig unten (eine unveränderte
+  `custom.css`-Vorlage wird automatisch auf die neue Version gebracht)
+
 ## 0.1.0 – noch nicht veröffentlicht
 
 Erste Version als Docker-Image.

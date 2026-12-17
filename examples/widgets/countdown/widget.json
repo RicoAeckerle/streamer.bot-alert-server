@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "layer": "background",
   "order": 0,
-  "stopDelay": 800,
+  "fadeOut": 0.8,
   "startData": { "minuten": 5 },
   "fields": {
     "titel": { "type": "text", "label": "Titel", "default": "Gleich geht's los" },

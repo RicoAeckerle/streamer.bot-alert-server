@@ -13,7 +13,7 @@
 | **Keine Verschlüsselung (HTTP)** | Der Server spricht reines HTTP. Das Admin-Passwort und das Anmelde-Cookie gehen unverschlüsselt durchs Netz. |
 | **Ein einziges Admin-Passwort** | Es gibt keine Benutzerverwaltung, keine Zwei-Faktor-Anmeldung und nur einen einfachen Schutz gegen Durchprobieren. |
 | **Datei-Uploads** | Wer in der Verwaltung angemeldet ist, kann Dateien bis zur eingestellten Größe auf deinen Server laden. |
-| **Widgets führen JavaScript aus** | Ein Widget ist eine Webseite mit beliebigem Code. Es läuft in OBS und in der Verwaltung (Vorschau) und kann alle Adressen dieses Servers aufrufen. Installiere nur Widgets aus Quellen, denen du vertraust, und sieh dir fremden oder KI-generierten Code vorher an. |
+| **Widgets und HTML-Medien führen JavaScript aus** | Ein Widget bzw. eine HTML-Datei unter *Medien* (HTML-Alert) ist eine Webseite mit beliebigem Code. Es läuft in OBS und in der Verwaltung (Vorschau) und kann alle Adressen dieses Servers aufrufen. Installiere nur Widgets aus Quellen, denen du vertraust, und sieh dir fremden oder KI-generierten Code vorher an. |
 
 ## Pflicht-Empfehlungen
 
@@ -23,7 +23,7 @@
 4. Den eingebauten Netzwerkfilter **`ALLOWED_NETWORKS`** aktiv lassen. Standardmäßig sind nur private Netze erlaubt.
    Du kannst ihn weiter einschränken, z. B. auf `192.168.178.0/24`.
    `ALLOWED_NETWORKS=all` schaltet den Filter ab und ist **nicht empfohlen**.
-5. Nur **vertrauenswürdige Widgets** installieren.
+5. Nur **vertrauenswürdige Widgets und HTML-Dateien** installieren bzw. hochladen.
 6. Den Ordner `/data` regelmäßig **sichern**.
 
 ## Zugriff von unterwegs

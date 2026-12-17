@@ -111,11 +111,25 @@ function manifest(id) {
     author: String(m.author || '').slice(0, 80),
     layer: LAYERS.includes(m.layer) ? m.layer : 'background',
     order: clampInt(m.order, -1000, 1000, 0),
-    stopDelay: clampInt(m.stopDelay, 0, 30000, 500),
+    // Ausblendzeit nach "stop" in Sekunden (fadeOut); stopDelay (ms) aus frühen Entwürfen wird noch verstanden
+    fadeOut: fadeOutSec(m),
     fields: normalizeFields(m.fields),
     startData: m.startData && typeof m.startData === 'object' && !Array.isArray(m.startData) ? m.startData : {},
     mtime: Math.round(mtime),
   };
+}
+
+function fadeOutSec(m) {
+  let n = parseFloat(String(m.fadeOut ?? '').replace(',', '.'));
+  if (!Number.isFinite(n) && Number.isFinite(Number(m.stopDelay))) n = Number(m.stopDelay) / 1000;
+  return Number.isFinite(n) ? Math.min(30, Math.max(0, Math.round(n * 10) / 10)) : 0.5;
+}
+
+/** Position auf der 1920x1080-Leinwand: Mittelpunkt x/y in Pixeln, Größe in Prozent */
+function normalizeLayout(l) {
+  const o = l && typeof l === 'object' ? l : {};
+  const n = (v, min, max, d) => (Number.isFinite(Number(v)) ? Math.min(max, Math.max(min, Math.round(Number(v) * 10) / 10)) : d);
+  return { x: n(o.x, -1920, 3840, 960), y: n(o.y, -1080, 2160, 540), scale: n(o.scale, 5, 400, 100) };
 }
 
 function settingsFor(id, man = manifest(id)) {
@@ -136,6 +150,7 @@ function describe(id) {
     defaultLayer: man.layer,
     defaultOrder: man.order,
     showInMain: s.showInMain !== false,
+    layout: normalizeLayout(s.layout),
     running: !!s.running,
     runId: s.runId || null,
     startedAt: s.startedAt || null,
@@ -161,8 +176,8 @@ function list() {
 function runningList() {
   return list()
     .filter((w) => w.running)
-    .map(({ id, name, layer, order, runId, startData, lastStartData, settings, showInMain, src, stopDelay }) => ({
-      id, name, layer, order, runId, startData: lastStartData || startData || {}, settings, showInMain, src, stopDelay,
+    .map(({ id, name, layer, order, runId, startData, lastStartData, settings, showInMain, src, fadeOut, layout }) => ({
+      id, name, layer, order, runId, startData: lastStartData || startData || {}, settings, showInMain, src, fadeOut, layout,
     }));
 }
 
@@ -227,6 +242,7 @@ function setOptions(id, opts = {}) {
   if ('showInMain' in opts) s.showInMain = !!opts.showInMain;
   if ('layer' in opts) s.layer = LAYERS.includes(opts.layer) ? opts.layer : undefined;
   if ('order' in opts) s.order = opts.order === '' || opts.order === null ? undefined : clampInt(opts.order, -1000, 1000, 0);
+  if ('layout' in opts) s.layout = normalizeLayout(opts.layout);
   changed();
   return describe(wid);
 }

@@ -17,6 +17,8 @@
   const box = document.getElementById('alert');
   const mediaBox = document.getElementById('media');
   const textBox = document.getElementById('text');
+  const mediaPos = document.getElementById('media-pos');
+  const textPos = document.getElementById('text-pos');
   const dbg = document.getElementById('debug');
   if (DEBUG) document.body.classList.add('debug');
   if (!SHOW_ALERTS) document.getElementById('layer-alerts').hidden = true;
@@ -43,6 +45,29 @@
       .replace(/\u0001/g, '*')
       .replace(/\n/g, '<br>');
 
+  // ================================================================ Position (1920x1080-Leinwand)
+  const num = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
+  function setPos(el, p) {
+    if (!p) {
+      ['--x', '--y', '--s'].forEach((k) => el.style.removeProperty(k));
+      return;
+    }
+    el.style.setProperty('--x', num(p.x, 960));
+    el.style.setProperty('--y', num(p.y, 540));
+    el.style.setProperty('--s', num(p.scale, 100) / 100);
+  }
+  function applyAlertLayout(layout) {
+    setPos(mediaPos, layout && layout.media);
+    setPos(textPos, layout && layout.text);
+  }
+  // Widgets füllen die ganze Fläche; verschoben wird um den Abstand zur Bildmitte
+  function widgetTransform(l) {
+    if (!l) return '';
+    const x = num(l.x, 960), y = num(l.y, 540), s = num(l.scale, 100) / 100;
+    if (x === 960 && y === 540 && s === 1) return '';
+    return `translate(${((x - 960) / 19.2).toFixed(4)}vw, ${((y - 540) / 10.8).toFixed(4)}vh) scale(${s})`;
+  }
+
   function reloadCss() {
     const link = document.querySelector('link[href^="/custom.css"]');
     if (link) link.href = '/custom.css?t=' + Date.now();
@@ -62,6 +87,7 @@
     frame.dataset.widget = w.id;
     frame.allow = 'autoplay';
     frame.style.zIndex = String(500 + (w.order || 0));
+    frame.style.transform = widgetTransform(w.layout);
     frame.src = w.src + (w.src.includes('?') ? '&' : '?') + (preview ? 'preview=1' : `run=${w.runId}`);
     layer.appendChild(frame);
     mounted.set(w.id, { w, frame, preview });
@@ -73,7 +99,7 @@
     if (!m) return;
     mounted.delete(id);
     msg(m.frame, { type: 'stop' });
-    setTimeout(() => m.frame.remove(), Math.max(0, m.w.stopDelay ?? 500));
+    setTimeout(() => m.frame.remove(), Math.max(0, (m.w.fadeOut ?? 0.5) * 1000));
     status(`Widget ${id} gestoppt`);
   }
 
@@ -87,6 +113,7 @@
       } else {
         if (JSON.stringify(w.settings) !== JSON.stringify(m.w.settings)) msg(m.frame, { type: 'settings', settings: w.settings });
         if (w.order !== m.w.order) m.frame.style.zIndex = String(500 + (w.order || 0));
+        m.frame.style.transform = widgetTransform(w.layout);
         m.w = w;
       }
     }
@@ -97,6 +124,20 @@
   window.addEventListener('message', (e) => {
     if (e.origin !== location.origin) return;
     const d = e.data || {};
+    // HTML-Alert mit Widget-SDK
+    if (d.__alertServerWidget && current && current.frame && e.source === current.frame.contentWindow) {
+      const a = current.alert;
+      if (d.type === 'hello') {
+        current.sdk = true;
+        msg(current.frame, {
+          type: 'init', id: '', kind: 'alert', runId: a.id, startData: a.vars || {}, vars: a.vars || {}, settings: {},
+          preview: LOCAL, layer: 'alerts', alert: { id: a.id, name: a.name || null, text: a.text || '' },
+        });
+      } else if (d.type === 'done' && !current.hold) {
+        finish(current);
+      }
+      return;
+    }
     if (d.__alertServerWidget) {
       const m = [...mounted.values()].find((x) => x.frame.contentWindow === e.source);
       if (!m) return;
@@ -116,8 +157,16 @@
     }
     // Steuerung aus der Verwaltung (nur lokale Vorschau)
     if (!LOCAL) return;
-    if (d.type === 'play' && d.alert) show(d.alert);
+    if (d.type === 'play' && d.alert) show(d.alert, { hold: !!d.hold });
     else if (d.type === 'stop' && current) finish(current, false);
+    else if (d.type === 'alert-layout') {
+      applyAlertLayout(d.layout);
+      if (current) current.alert.layout = d.layout;
+    } else if (d.type === 'widget-layout' && mounted.has(d.id)) {
+      const m = mounted.get(d.id);
+      m.w.layout = d.layout;
+      m.frame.style.transform = widgetTransform(d.layout);
+    }
     else if (d.type === 'css') reloadCss();
     else if (d.type === 'widget-preview' && d.widget) {
       [...mounted.keys()].forEach(unmountWidget);
@@ -142,6 +191,10 @@
         token.el.load();
       } catch (_) { /* egal */ }
       token.el = null;
+    }
+    if (token.frame) {
+      try { token.frame.src = 'about:blank'; } catch (_) { /* egal */ }
+      token.frame = null;
     }
     if (current === token) {
       mediaBox.innerHTML = '';
@@ -168,13 +221,59 @@
     }, fadeMs());
   }
 
-  function show(a) {
+  /**
+   * HTML-Alert: eigene Seite (z.B. Video + Canvas) im Rahmen.
+   * Ende: Video im HTML zu Ende, AlertServer.done() aus dem SDK – sonst nach der eingestellten Dauer.
+   */
+  function showHtml(a, token, end, reveal, hold) {
+    const frame = document.createElement('iframe');
+    frame.allow = 'autoplay';
+    frame.setAttribute('scrolling', 'no');
+    token.frame = frame;
+    frame.addEventListener('load', () => {
+      if (token.done || token.frame !== frame) return;
+      reveal();
+      let doc = null;
+      try { doc = frame.contentDocument; } catch (_) { /* fremde Herkunft */ }
+      if (doc && !hold) {
+        // 'ended' blubbert nicht, wird aber in der Capture-Phase am Dokument gesehen
+        doc.addEventListener('ended', (e) => {
+          if (e.target && e.target.tagName === 'VIDEO' && !e.target.loop) end();
+        }, true);
+      }
+      if (hold) return;
+      // Kein Video und kein SDK -> feste Dauer; sonst auf das Ende-Signal warten (mit Sicherheitsgrenze)
+      token.timers.push(setTimeout(() => {
+        const hasVideo = !!(doc && doc.querySelector('video'));
+        let hasSdk = token.sdk;
+        try { hasSdk = hasSdk || !!frame.contentWindow.AlertServer; } catch (_) { /* egal */ }
+        const wait = hasVideo || hasSdk ? (a.maxDuration || 60000) : Math.max(0, (a.duration || 6000) - 500);
+        token.timers.push(setTimeout(end, wait));
+        // Video vorhanden, startet aber nie (z.B. Parameter fehlen) -> nicht die Warteschlange blockieren
+        if (hasVideo && !hasSdk) {
+          token.timers.push(setTimeout(() => {
+            const vids = [...doc.querySelectorAll('video')];
+            if (!vids.some((v) => !v.paused || v.played.length > 0)) {
+              status('HTML-Alert: Video startet nicht – beendet');
+              end();
+            }
+          }, 8000));
+        }
+      }, 500));
+    }, { once: true });
+    token.timers.push(setTimeout(() => { if (!box.classList.contains('visible') && !hold) end(); }, LOAD_TIMEOUT_MS));
+    frame.src = a.src;
+    mediaBox.appendChild(frame);
+  }
+
+  function show(a, { hold = false } = {}) {
     if (!SHOW_ALERTS) return;
     if (current) {
       current.done = true;
       cleanup(current);
     }
-    const token = { id: a.id, timers: [], el: null, done: false };
+    // hold = Positionieren in der Vorschau: Alert bleibt stehen, Videos laufen in Schleife
+    const token = { id: a.id, alert: a, timers: [], el: null, frame: null, done: false, hold, sdk: false };
     current = token;
     const end = () => finish(token);
     const reveal = () => {
@@ -182,6 +281,7 @@
     };
 
     box.className = `alert kind-${a.kind}` + (a.style ? ` style-${a.style}` : '');
+    applyAlertLayout(a.layout);
     textBox.innerHTML = a.text ? renderText(a.text) : '';
     mediaBox.innerHTML = '';
     status(`Spiele ${a.id} (${a.kind})`);
@@ -191,6 +291,7 @@
       token.el = el;
       el.preload = 'auto';
       el.playsInline = true;
+      el.loop = hold;
       el.volume = Math.max(0, Math.min(1, (a.volume ?? 100) / 100));
       el.addEventListener('ended', end);
       el.addEventListener('error', () => {
@@ -212,18 +313,20 @@
       token.timers.push(setTimeout(() => { if (!started) end(); }, LOAD_TIMEOUT_MS));
       el.src = a.src;
       mediaBox.appendChild(el);
+    } else if (a.kind === 'html') {
+      showHtml(a, token, end, reveal, hold);
     } else if (a.kind === 'image') {
       const img = new Image();
       img.onload = () => {
         reveal();
-        token.timers.push(setTimeout(end, a.duration));
+        if (!hold) token.timers.push(setTimeout(end, a.duration));
       };
       img.onerror = end;
       img.src = a.src;
       mediaBox.appendChild(img);
     } else {
       requestAnimationFrame(reveal);
-      token.timers.push(setTimeout(end, a.duration));
+      if (!hold) token.timers.push(setTimeout(end, a.duration));
     }
   }
 

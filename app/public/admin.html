@@ -71,13 +71,40 @@
             <label>Lautstärke: <b id="volVal"></b>
               <input type="range" id="fVolume" min="0" max="100">
             </label>
-            <label>Dauer ohne Video (ms) <small>für Text-, Bild- und Sound-Alerts</small>
-              <input type="number" id="fDuration" min="500" max="60000" step="500">
+            <label>Dauer (Sekunden) <small>für Text, Bild und HTML ohne Video – Video und Sound laufen bis zum Ende</small>
+              <input type="number" id="fDuration" min="0.5" max="60" step="0.5">
             </label>
           </div>
           <div class="field">
             <div class="label">Medien <small>mehrere angehakt = zufällige Auswahl bei jedem Alert</small></div>
             <div id="fMedia" class="media-pick"></div>
+          </div>
+          <label id="htmlParamsRow" hidden>HTML-Parameter
+            <small>werden an die HTML-Datei angehängt, Variablen wie in der Text-Vorlage – z.B. <code>name={user}&amp;count={count}</code></small>
+            <input id="fHtmlParams" class="mono" placeholder="name={user}&amp;count={count}" spellcheck="false">
+          </label>
+
+          <div class="sub-box layout-box">
+            <h3>Position &amp; Größe <small>Leinwand 1920 × 1080 · X/Y = Mittelpunkt · in der Vorschau ziehen, an der Ecke skalieren</small></h3>
+            <div id="alertLayout">
+              <div class="layout-row" data-target="media">
+                <b>Medium</b>
+                <label>X <input type="number" data-k="x" step="1"></label>
+                <label>Y <input type="number" data-k="y" step="1"></label>
+                <label>Größe % <input type="number" data-k="scale" min="5" max="400" step="1"></label>
+                <button type="button" class="btn small sec" data-act="hcenter" title="Waagerecht in die Mitte">↔ Mitte</button>
+                <button type="button" class="btn small sec" data-act="reset" title="Zurücksetzen">↺</button>
+              </div>
+              <div class="layout-row" data-target="text">
+                <b>Text</b>
+                <label>X <input type="number" data-k="x" step="1"></label>
+                <label>Y <input type="number" data-k="y" step="1"></label>
+                <label>Größe % <input type="number" data-k="scale" min="5" max="400" step="1"></label>
+                <button type="button" class="btn small sec" data-act="hcenter" title="Waagerecht in die Mitte">↔ Mitte</button>
+                <button type="button" class="btn small sec" data-act="reset" title="Zurücksetzen">↺</button>
+              </div>
+            </div>
+            <button type="button" id="layoutEditBtn" class="btn small">📐 In der Vorschau anzeigen &amp; positionieren</button>
           </div>
 
           <div class="test-box">
@@ -110,6 +137,8 @@
         <div class="panel preview-panel">
           <div class="panel-head">
             <h2>Vorschau</h2>
+            <span class="spacer"></span>
+            <button class="btn small sec big-toggle" title="Vorschau groß anzeigen (zum genauen Positionieren)">⤢ Groß</button>
             <button id="stopPreviewBtn" class="btn small sec">■ Stopp</button>
           </div>
           <div class="preview-wrap"><iframe class="preview-frame" src="/overlay?local=1" allow="autoplay"></iframe></div>
@@ -123,7 +152,7 @@
     <div class="panel">
       <div id="dropzone" class="dropzone">
         <div><b>Dateien hierher ziehen</b> oder
-          <label class="link">auswählen<input type="file" id="fileInput" multiple accept="video/*,audio/*,image/*,.webm,.mov" hidden></label>
+          <label class="link">auswählen<input type="file" id="fileInput" multiple accept="video/*,audio/*,image/*,.webm,.mov,.html,.htm" hidden></label>
         </div>
         <small id="uploadLimit" class="hint"></small>
       </div>
@@ -193,8 +222,22 @@
               </label>
               <label class="switch-row"><input type="checkbox" id="wShowInMain"> im Haupt-Overlay anzeigen</label>
             </div>
-            <button id="wSaveOptions" class="btn small sec">Anzeige speichern</button>
-            <p class="hint">Alerts liegen immer über allen Widgets.</p>
+            <div id="widgetLayout" class="layout-box">
+              <div class="layout-row" data-target="widget">
+                <b>Position</b>
+                <label>X <input type="number" data-k="x" step="1"></label>
+                <label>Y <input type="number" data-k="y" step="1"></label>
+                <label>Größe % <input type="number" data-k="scale" min="5" max="400" step="1"></label>
+                <button type="button" class="btn small sec" data-act="hcenter" title="Waagerecht in die Mitte">↔ Mitte</button>
+                <button type="button" class="btn small sec" data-act="reset" title="Zurücksetzen">↺</button>
+              </div>
+            </div>
+            <div class="btn-row">
+              <button id="wLayoutEdit" class="btn small">📐 In der Vorschau positionieren</button>
+              <button id="wSaveOptions" class="btn small sec">Anzeige speichern</button>
+            </div>
+            <p class="hint">Position: Mittelpunkt auf der 1920 × 1080-Leinwand, in der Vorschau ziehen bzw. an der Ecke skalieren.
+              „Anzeige speichern“ übernimmt sie sofort auch im laufenden Stream. Alerts liegen immer über allen Widgets.</p>
           </div>
 
           <div class="sub-box">
@@ -224,6 +267,8 @@
         <div class="panel preview-panel">
           <div class="panel-head">
             <h2>Vorschau</h2>
+            <span class="spacer"></span>
+            <button class="btn small sec big-toggle" title="Vorschau groß anzeigen (zum genauen Positionieren)">⤢ Groß</button>
             <button id="wStopPreview" class="btn small sec">■ Stopp</button>
           </div>
           <div class="preview-wrap"><iframe class="preview-frame" src="/overlay?local=1" allow="autoplay"></iframe></div>

@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "layer": "persistent",
   "order": 0,
-  "stopDelay": 500,
+  "fadeOut": 0.5,
   "fields": {
     "farbe": { "type": "color", "label": "Farbe", "default": "#9146ff" },
     "breite": { "type": "range", "label": "Breite (px)", "min": 1, "max": 40, "step": 1, "default": 6 },

@@ -203,3 +203,41 @@ details.vars-detail pre { font-size: 11.5px; max-height: 200px; overflow: auto; 
 .field-desc { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
 .test-fields input[type=color] { height: 36px; padding: 2px; width: 100%; }
 @media (max-width: 1000px) { .grid3 { grid-template-columns: 1fr; } }
+
+/* Positionieren in der Vorschau */
+.layout-layer { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.layout-handle {
+  position: absolute; box-sizing: border-box; pointer-events: auto; cursor: move; touch-action: none;
+  border: 2px dashed #b38cff; background: rgba(145, 70, 255, 0.06);
+}
+.layout-handle.t-text { border-color: #4fd1c5; background: rgba(79, 209, 197, 0.08); }
+.layout-handle.t-widget { border-color: #f6ad55; background: rgba(246, 173, 85, 0.06); }
+.layout-handle:hover { background: rgba(145, 70, 255, 0.14); }
+.lh-label {
+  position: absolute; left: 0; top: 0; white-space: nowrap; pointer-events: none;
+  font: 600 11px/1.2 system-ui, sans-serif; color: #fff; background: rgba(20, 12, 36, 0.85); padding: 2px 6px; border-radius: 0 0 4px 0;
+}
+.layout-handle.t-text .lh-label { top: auto; bottom: 0; border-radius: 0 4px 0 0; }
+.lh-corner {
+  position: absolute; width: 14px; height: 14px; box-sizing: border-box; border-radius: 3px;
+  background: #fff; border: 2px solid #9146ff;
+}
+.lh-corner.c-se { right: 0; bottom: 0; cursor: nwse-resize; }
+.lh-corner.c-nw { left: 0; top: 0; cursor: nwse-resize; }
+.lh-corner.c-ne { right: 0; top: 0; cursor: nesw-resize; }
+.lh-corner.c-sw { left: 0; bottom: 0; cursor: nesw-resize; }
+.layout-handle .lh-label { left: 16px; }
+.layout-box h3 small { font-weight: normal; }
+.layout-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 6px 0; }
+.layout-row > b { min-width: 70px; }
+.layout-row label { display: flex; align-items: center; gap: 6px; margin: 0; }
+.layout-row input[type=number] { width: 74px; }
+.dlg-html { width: 960px; max-width: 80vw; aspect-ratio: 16 / 9; overflow: hidden; position: relative; }
+.dlg-html iframe { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; border: 0; transform: scale(0.5); transform-origin: 0 0; color-scheme: normal; }
+.preview-panel .panel-head { gap: 8px; }
+.editor-col > .preview-panel.big, .preview-panel.big {
+  position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 60;
+  width: min(94vw, calc((100vh - 120px) * 16 / 9)); max-width: none; margin: 0;
+  box-shadow: 0 20px 80px rgba(0, 0, 0, 0.7);
+}
+.panel-head .spacer { flex: 1; }

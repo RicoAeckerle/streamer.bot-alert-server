@@ -78,7 +78,7 @@ Das SDK stellt window.AlertServer bereit:
   AlertServer.session.events(filter)
                                    Promise -> Array der Ereignisse dieses Streams.
                                    filter (alles optional): { kind: 'alert'|'event',
-                                   type: 'first-words,follow' (kommagetrennt), since: <ms-Zeitstempel>, limit: <n> }
+                                   type: 'first-words,follow' (kommagetrennt), since: <Zeitstempel wie im Feld "at">, limit: <n> }
 
   Ereignisse für AlertServer.on():
     'start'           (ctx)   einmal nach dem Laden
@@ -88,7 +88,7 @@ Das SDK stellt window.AlertServer bereit:
     'alert-playing'   ({ id, name, text, kind }) ein Alert wird gerade über dem Widget angezeigt
     'alert-finished'  ({ id }) der Alert ist vorbei
     'session-reset'   ({}) das Stream-Protokoll wurde geleert (neuer Stream)
-    'stop'            ({}) das Widget wird gleich entfernt -> jetzt ausblenden (Zeit: stopDelay ms)
+    'stop'            ({}) das Widget wird gleich entfernt -> jetzt ausblenden (Zeit: fadeOut Sekunden)
 
   Aufbau eines Ereignis-Eintrags:
     { "id": "a1b2c3d4e5", "at": 1765978123456, "kind": "event" | "alert",
@@ -108,7 +108,7 @@ Das SDK stellt window.AlertServer bereit:
       if (!ende) { ende = Date.now() + 5 * 60000; await AlertServer.storage.setAll({ runId: ctx.runId, ende }); }
     });
 - Zeiten immer aus Date.now() berechnen, nicht hochzählen.
-- Auf 'stop' sanft ausblenden (passend zu stopDelay in widget.json).
+- Auf 'stop' sanft ausblenden (passend zu fadeOut in widget.json).
 - Wenn das Widget von selbst endet: AlertServer.done() aufrufen.
 - Auf 'settings' reagieren, ohne neu zu starten.
 - Vorhandene Ereignisse beim Start über AlertServer.session.events() laden, neue über on('event').
@@ -120,7 +120,7 @@ Das SDK stellt window.AlertServer bereit:
   "version": "1.0.0",
   "layer": "background",          // "background" (Intro, Abspann) oder "persistent" (Rahmen, Leisten)
   "order": 0,                     // höher = weiter oben innerhalb der Ebene
-  "stopDelay": 800,               // ms zum Ausblenden nach 'stop'
+  "fadeOut": 0.8,                 // Sekunden zum Ausblenden nach 'stop'
   "startData": { "minuten": 5 },  // Standard-Startdaten
   "fields": {                     // Einstellungen, die in der Verwaltung als Formular erscheinen
     "titel":   { "type": "text",     "label": "Titel", "default": "Gleich geht's los" },
@@ -151,4 +151,28 @@ Beschreibe am Ende in 3-5 Sätzen, wie man das Widget startet und welche Startda
 - In der Vorschau (AlertServer.preview === true) sinnvolle Beispielinhalte anzeigen, falls noch keine
   Ereignisse vorhanden sind, damit man das Aussehen beurteilen kann.
 - Code übersichtlich und kommentiert, Einstellungsnamen und Texte auf Deutsch.
+````
+
+---
+
+## Variante: HTML-Alert (einmal pro Ereignis, in der Warteschlange)
+
+Soll das Overlay **bei jedem Ereignis einmal** ablaufen (z. B. „Check-in“ mit Name und Zähler) statt dauerhaft zu
+laufen, ersetze im Prompt die Abschnitte 1, 4 und 5 durch diesen Block:
+
+````text
+1) Dateien
+- Eine einzelne index.html (beliebiger Dateiname, z. B. checkin.html). Sie wird in die Medienverwaltung
+  hochgeladen; zugehörige Videos/Bilder liegen im selben Ordner und werden RELATIV eingebunden
+  (z. B. video.src = "checkin.webm"). Keine Base64-Videos in die HTML-Datei einbetten.
+- Keine widget.json.
+
+4) Ablauf als Alert
+- Die Seite wird pro Ereignis neu geladen und muss sofort von selbst starten.
+- Werte kommen über AlertServer.vars (z. B. AlertServer.vars.user, AlertServer.vars.count) in
+  AlertServer.ready(...). Zusätzlich die URL-Parameter (new URLSearchParams(location.search)) als Fallback lesen.
+- Am Ende AlertServer.done() aufrufen. Alternativ endet der Alert automatisch, wenn ein <video> zu Ende ist.
+- storage, settings und startData werden nicht gebraucht.
+
+5) (entfällt)
 ````

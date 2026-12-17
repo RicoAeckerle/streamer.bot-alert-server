@@ -61,7 +61,7 @@
     });
 
     AlertServer.on('settings', anwenden);
-    AlertServer.on('stop', () => $('box').classList.remove('on')); // ausblenden (stopDelay im widget.json)
+    AlertServer.on('stop', () => $('box').classList.remove('on')); // ausblenden (fadeOut im widget.json, Sekunden)
   </script>
 </body>
 </html>

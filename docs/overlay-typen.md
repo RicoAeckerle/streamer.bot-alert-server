@@ -17,8 +17,15 @@ oben    ┌───────────────────────
 unten   └─────────────────────────────┘
 ```
 
-Ein Alert besteht aus **einem Medium** (Video, Audio oder Bild, optional) und **einem Text** (optional).
-Alles, was darüber hinausgeht (eigene Animationen, Listen, Logik), ist ein **Widget**.
+Ein Alert besteht aus **einem Medium** (Video, Audio, Bild oder HTML, optional) und **einem Text** (optional).
+Position und Größe von Medium und Text stellst du pro Alert in der Vorschau ein (ziehen, an der Ecke skalieren).
+Was dauerhaft oder im Hintergrund läuft (Rahmen, Countdown, Abspann), ist ein **Widget**.
+
+| Ich habe … | Als … | |
+|---|---|---|
+| ein Video/Bild/Sound pro Ereignis | Alert mit Medium | Text aus Streamer.bot darunter oder darüber |
+| eine HTML-Animation pro Ereignis (z. B. Video + Name + Zähler) | Alert mit **HTML-Medium** | läuft in der Warteschlange |
+| etwas, das gestartet wird und länger läuft | **Widget** | Hintergrund oder dauerhaft, blockiert nichts |
 
 ---
 
@@ -33,7 +40,7 @@ Alles, was darüber hinausgeht (eigene Animationen, Listen, Logik), ist ein **Wi
   Die Verwaltung warnt mit ⚠️.
 - Auflösung: am besten so groß wie die OBS-Canvas (z. B. 1920 × 1080). Kleinere Videos werden zentriert;
   Größe und Position lassen sich unter *Aussehen* per CSS ändern.
-- Die Anzeigedauer richtet sich nach der Videolänge. Max. 60 s (`MAX_ALERT_MS`).
+- Die Anzeigedauer richtet sich nach der Videolänge. Max. 60 s (`MAX_ALERT_S`).
 - Erlaubte Endungen: `.webm`, `.mp4`, `.m4v`, `.mov`, `.ogv`
 
 ## Audio
@@ -60,6 +67,30 @@ Alles, was darüber hinausgeht (eigene Animationen, Listen, Logik), ist ein **Wi
 - Aussehen (Schrift, Farbe, Position, Animation) per CSS unter *Aussehen*. Eigene Schriften/Bilder können in
   `config/assets/` abgelegt und im CSS mit `/config-assets/datei.woff2` eingebunden werden.
 - HTML im Text wird **nicht** ausgeführt (Schutz gegen Chat-Nachrichten mit Code).
+
+## HTML-Alert
+
+Eine HTML-Datei, die bei **jedem Ereignis einmal** abgespielt wird, z. B. ein Video mit live eingeblendetem Namen
+und animiertem Zähler. Sie läuft in der normalen **Warteschlange** – überschneidet sich also nie mit anderen Alerts.
+
+1. Datei unter **Medien** hochladen (`.html`). Gehört ein Video dazu, dieses ebenfalls hochladen und im HTML
+   **relativ** einbinden (`video.src = "mein-video.webm"`) – nicht als riesiges Base64 in die HTML-Datei packen,
+   das verzögert jeden Start (die Verwaltung warnt ab 3 MB).
+2. Im Alert die HTML-Datei anhaken und bei **HTML-Parameter** festlegen, was übergeben wird:
+   `name={user}&count={count}` → die Datei wird als `datei.html?name=Max&count=12` geladen.
+3. Testen mit **▶** neben der Datei (nutzt die Testwerte) und Position/Größe in der Vorschau einstellen.
+
+**Anforderungen an die Datei:**
+- Transparenter Hintergrund, ausgelegt auf 1920 × 1080 (die Datei füllt die ganze Fläche; verkleinern/verschieben
+  geht in der Verwaltung).
+- Startet **von selbst** beim Laden und liest ihre Werte aus der Adresse (`new URLSearchParams(location.search)`)
+  oder über das SDK (`AlertServer.vars`, siehe [widgets.md](widgets.md#html-alerts-mit-dem-sdk)).
+- **Ende:** Der Alert endet automatisch, wenn ein `<video>` im HTML zu Ende ist (nicht bei `loop`), oder wenn
+  das HTML `AlertServer.done()` aufruft. Ohne Video und ohne SDK gilt die eingestellte **Dauer** des Alerts.
+  Startet ein vorhandenes Video nicht (z. B. weil Parameter fehlen), wird der Alert nach ca. 8 s beendet.
+- Weitere Dateien (Bilder, Schriften) ebenfalls in die Medien legen und relativ einbinden.
+
+> ⚠️ Auch HTML-Alerts führen JavaScript aus – nur Dateien aus vertrauenswürdigen Quellen verwenden.
 
 ## HTML/JS (Widget)
 

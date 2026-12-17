@@ -127,7 +127,7 @@ function pump() {
   log(`Spiele ${current.id} (noch ${queue.length} wartend)`);
   broadcast('alert', { id: current.id, name: current.name || null, ...current.play });
 
-  const limit = current.play.kind === 'video' || current.play.kind === 'audio'
+  const limit = ['video', 'audio', 'html'].includes(current.play.kind)
     ? cfg.MAX_ALERT_MS
     : current.play.duration + 5000;
   const id = current.id;

@@ -25,7 +25,9 @@ Einen fertigen Prompt, um ein Widget mit einer KI (ChatGPT, Claude …) bauen zu
 | **Hintergrund** | `background` | Intro-Timer, Abspann, „Pause“-Bildschirm | ganz unten |
 
 Innerhalb einer Ebene entscheidet `order` (höher = weiter oben). Ebene, Reihenfolge und ob das Widget in der
-Haupt-Browserquelle erscheint, lassen sich in der Verwaltung pro Widget überschreiben.
+Haupt-Browserquelle erscheint, lassen sich in der Verwaltung pro Widget überschreiben – ebenso **Position und
+Größe**: unter *Anzeige* → „In der Vorschau positionieren“, dann den Rahmen ziehen bzw. an einer Ecke (oder mit
+dem Mausrad) skalieren und „Anzeige speichern“. Das gilt sofort auch im laufenden Stream.
 
 Mehrere Widgets können gleichzeitig laufen. Jedes Widget läuft in einem eigenen, randlosen `<iframe>` über
 die ganze Fläche der Browserquelle.
@@ -78,7 +80,7 @@ Mindestanforderungen an `index.html`:
   "author": "Du",
   "layer": "background",
   "order": 0,
-  "stopDelay": 800,
+  "fadeOut": 0.8,
   "startData": { "minuten": 5 },
   "fields": {
     "titel":    { "type": "text",     "label": "Titel", "default": "Gleich geht's los" },
@@ -98,7 +100,7 @@ Mindestanforderungen an `index.html`:
 | `id` | gewünschte ID beim ZIP-Upload | Name des Hauptordners im ZIP |
 | `layer` | `background` oder `persistent` | `background` |
 | `order` | Reihenfolge innerhalb der Ebene (−1000 … 1000) | `0` |
-| `stopDelay` | ms zwischen `stop`-Ereignis und Entfernen (Zeit fürs Ausblenden) | `500` |
+| `fadeOut` | Sekunden zwischen `stop`-Ereignis und Entfernen (Zeit fürs Ausblenden) | `0.5` |
 | `startData` | Startdaten, wenn beim Start keine mitgegeben werden | `{}` |
 | `fields` | Einstellungen, die in der Verwaltung als Formular erscheinen | `{}` |
 
@@ -192,7 +194,7 @@ Einbinden mit `<script src="/widget-sdk.js"></script>`.
 | `alert-playing` | `{ id, name, text, kind }` | ein Alert wird gerade angezeigt |
 | `alert-finished` | `{ id }` | der Alert ist vorbei |
 | `session-reset` | `{}` | das Stream-Protokoll wurde zurückgesetzt |
-| `stop` | `{}` | das Widget wird gleich entfernt (`stopDelay` ms Zeit zum Ausblenden) |
+| `stop` | `{}` | das Widget wird gleich entfernt (`fadeOut` Sekunden Zeit zum Ausblenden) |
 
 Ein **Protokolleintrag** sieht so aus:
 
@@ -248,7 +250,7 @@ In der Verwaltung: *Warteschlange & Verlauf → Stream-Protokoll*.
      // … ab hier mit "ende" rechnen
    });
    ```
-3. **Stop** (`/widget/<id>/stop`, Verwaltung oder `AlertServer.done()`): `stop` feuert, nach `stopDelay` ms wird
+3. **Stop** (`/widget/<id>/stop`, Verwaltung oder `AlertServer.done()`): `stop` feuert, nach `fadeOut` Sekunden wird
    das Widget entfernt.
 
 ## Entwickeln und testen
@@ -292,3 +294,23 @@ Listet alle Chatter, Follower, Subs usw. dieses Streams und lässt sie nach oben
 ```
 
 Namen immer mit `textContent` einsetzen (nicht `innerHTML`), denn sie stammen aus dem Chat.
+
+## HTML-Alerts mit dem SDK
+
+Eine HTML-Datei unter *Medien* kann als Alert laufen (siehe [overlay-typen.md](overlay-typen.md#html-alert)).
+Bindet sie `/widget-sdk.js` ein, bekommt sie die Variablen direkt – ganz ohne Parameter-Vorlage:
+
+```html
+<script src="/widget-sdk.js"></script>
+<script>
+  AlertServer.ready((ctx) => {
+    // ctx.kind === 'alert', ctx.vars = alle Variablen aus Streamer.bot, ctx.alert = { id, name, text }
+    document.getElementById('name').textContent = AlertServer.vars.user || 'Jemand';
+    animation().then(() => AlertServer.done()); // Alert beenden -> der nächste kommt dran
+  });
+</script>
+```
+
+Ohne `done()` endet der Alert spätestens nach `MAX_ALERT_S` (60 s). Speicher (`storage`) gibt es in HTML-Alerts
+nur im Arbeitsspeicher; das Stream-Protokoll (`session.events`) funktioniert. Direkt im Browser geöffnet
+(`/media/datei.html?user=Test`) liest das SDK die Variablen aus der Adresse.
