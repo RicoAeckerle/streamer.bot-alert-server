@@ -7,6 +7,7 @@
   und hält beim ersten Durchgang zur Hälfte an (Video, Sound und HTML-Alerts)
 - Widget-Vorschau zum Positionieren startet stumm
 - Verwaltung: Kopfleiste und Reiter bleiben beim Scrollen oben fixiert; die große Vorschau liegt darunter
+- Streamer.bot: Hinweis auf die nötige Referenz `System.dll` (Fehler CS0234) in `SendAlert.cs`, `SendEvent.cs`, Einrichtung und README
 - **Behoben:** Nach einem Update lief in OBS weiter das alte Overlay-Script (die Verbindung stellt sich automatisch
   wieder her, die Seite lädt aber nicht neu) – dadurch wurden z. B. Position und Größe ignoriert. Overlay und
   Verwaltung laden sich jetzt bei einer neuen Server-Version selbst neu.

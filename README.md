@@ -154,9 +154,14 @@ Oben in der Verwaltung zeigt die Anzeige **„OBS verbunden“**, ob alles läuf
 2. Sub-Action **Core → C# → Execute C# Code**
 3. Code einfügen: In der Verwaltung unter **Einrichtung → „SendAlert.cs herunterladen“**. Dort ist die
    Server-Adresse schon eingetragen. Alternativ [`app/defaults/SendAlert.cs`](app/defaults/SendAlert.cs) nehmen und `AlertUrl` anpassen.
-4. **Compile** → **Save and Compile**
+4. **Referenz hinzufügen:** unten im C#-Fenster Reiter **References** → Rechtsklick in die Liste →
+   **Add reference from file…** → `C:\Windows\Microsoft.NET\Framework64\v4.0.30319\System.dll`
+5. **Compile** → **Save and Compile**
 
 Der Code schickt den Alert-Namen und **alle Variablen des Triggers** mit.
+
+> Fehler `CS0234: The type or namespace name 'Net' does not exist in the namespace 'System'` (und Folgefehler zu
+> `WebRequest`, `HttpWebRequest`, `WebException`) bedeutet: Schritt 4 fehlt. Dasselbe gilt für `SendEvent.cs`.
 
 ### Alerts verknüpfen
 - **Variante A – am einfachsten:** Die Trigger (Follow, Cheer, Raid, Sub …) direkt an die Aktion „Alert senden“ hängen.

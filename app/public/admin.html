@@ -359,6 +359,9 @@
         <li>Code einfügen: <a class="btn small" href="/api/streamerbot.cs">⬇ SendAlert.cs herunterladen</a> – die Adresse dieses Servers ist bereits eingetragen:
           <div class="copy-row"><code id="alertUrl"></code></div>
         </li>
+        <li>Unten im C#-Fenster den Reiter <i>References</i> öffnen → Rechtsklick in die Liste → <i>Add reference from file…</i> →
+          <code>C:\Windows\Microsoft.NET\Framework64\v4.0.30319\System.dll</code> auswählen.
+          <small class="hint">Ohne diese Referenz meldet Streamer.bot <code>CS0234: The type or namespace name 'Net' does not exist…</code></small></li>
         <li><i>Compile</i> → <i>Save and Compile</i>.</li>
       </ol>
 
@@ -374,7 +377,7 @@
       <h2>4. Ereignisse ohne Anzeige (für Widgets)</h2>
       <p>Ereignisse werden nicht angezeigt, sondern landen im Stream-Protokoll und gehen an alle Widgets – z.B. die erste Chatnachricht jedes Zuschauers für einen Abspann.</p>
       <ol>
-        <li>Neue Aktion <b>„Event senden“</b> → <i>Execute C# Code</i> mit <a class="btn small" href="/api/streamerbot-event.cs">⬇ SendEvent.cs herunterladen</a></li>
+        <li>Neue Aktion <b>„Event senden“</b> → <i>Execute C# Code</i> mit <a class="btn small" href="/api/streamerbot-event.cs">⬇ SendEvent.cs herunterladen</a> – Referenz <code>System.dll</code> wie oben hinzufügen, dann <i>Compile</i>.</li>
         <li>Trigger hinzufügen, z.B. <i>Twitch → Chat → First Words</i>. Der Ereignistyp ist der Trigger-Name (<code>first-words</code>) oder das Argument <code>eventType</code>.</li>
         <li>Optional beim Stream-Start das Protokoll leeren: <i>Fetch URL</i> auf <code id="sessionResetUrl"></code></li>
       </ol>

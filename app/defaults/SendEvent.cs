@@ -7,6 +7,10 @@
 // Ereignistyp:
 //   1. Argument "eventType" (per Set Argument gesetzt), sonst
 //   2. Name des Triggers (z.B. "First Words" -> Ereignis "first-words")
+//
+// WICHTIG – Referenz "System.dll" (sonst Fehler CS0234 "Net does not exist in the namespace System"):
+//   Im C#-Fenster unten auf den Reiter "References" -> Rechtsklick in die Liste -> "Add reference from file..."
+//   -> C:\Windows\Microsoft.NET\Framework64\v4.0.30319\System.dll  -> danach "Compile".
 
 using System;
 using System.Globalization;
