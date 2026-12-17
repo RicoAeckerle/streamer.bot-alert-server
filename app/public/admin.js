@@ -70,6 +70,10 @@
     });
   }
   window.addEventListener('resize', scalePreviews);
+  // Höhe der fixierten Kopfleiste für die "klebenden" Spalten darunter
+  new ResizeObserver(() => {
+    document.documentElement.style.setProperty('--topbar-h', $('#topbar').offsetHeight + 'px');
+  }).observe($('#topbar'));
   // Vorschau groß (über der Seite) – zum genauen Positionieren
   $$('.big-toggle').forEach((b) => (b.onclick = () => {
     const panel = b.closest('.preview-panel');
