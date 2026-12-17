@@ -1,0 +1,32 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>streamerbot-alert-server</Name>
+  <Repository>ghcr.io/ricoaeckerle/streamer.bot-alert-server:latest</Repository>
+  <Registry>https://github.com/RicoAeckerle/streamer.bot-alert-server/pkgs/container/streamer.bot-alert-server</Registry>
+  <Network>bridge</Network>
+  <MyIP/>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/RicoAeckerle/streamer.bot-alert-server</Support>
+  <Project>https://github.com/RicoAeckerle/streamer.bot-alert-server</Project>
+  <Overview>Selbst gehosteter Alert-Server für Streamer.bot und OBS: Video und Text als Alert, eine einzige Browserquelle in OBS, Verwaltung im Browser.[br][br][b]WICHTIG:[/b] Nur für das lokale Netz gedacht. Port NICHT im Router freigeben und den Container nicht öffentlich erreichbar machen.</Overview>
+  <Category>Tools: MediaApp:Video</Category>
+  <WebUI>http://[IP]:[PORT:8787]/admin</WebUI>
+  <TemplateURL/>
+  <Icon/>
+  <ExtraParams/>
+  <PostArgs/>
+  <CPUset/>
+  <DateInstalled/>
+  <DonateText/>
+  <DonateLink/>
+  <Requires/>
+  <Config Name="WebUI-Port" Target="8787" Default="8787" Mode="tcp" Description="Port für Verwaltung, OBS-Overlay und Streamer.bot" Type="Port" Display="always" Required="true" Mask="false">8787</Config>
+  <Config Name="Daten (persistent)" Target="/data" Default="/mnt/user/appdata/streamerbot-alert-server" Mode="rw" Description="ALLE Benutzerdaten: Videos (media/), Alerts, Aussehen, Verlauf (config/). Diesen Ordner sichern." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/streamerbot-alert-server</Config>
+  <Config Name="Admin-Passwort" Target="ADMIN_PASSWORD" Default="" Mode="" Description="Pflicht: Passwort für die Verwaltung (/admin). Ohne Passwort ist die Verwaltung gesperrt." Type="Variable" Display="always" Required="true" Mask="true"/>
+  <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="Benutzer-ID für die Dateien in /data (Unraid: 99 = nobody)" Type="Variable" Display="always" Required="false" Mask="false">99</Config>
+  <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Gruppen-ID für die Dateien in /data (Unraid: 100 = users)" Type="Variable" Display="always" Required="false" Mask="false">100</Config>
+  <Config Name="Zeitzone" Target="TZ" Default="Europe/Berlin" Mode="" Description="Zeitzone" Type="Variable" Display="always" Required="false" Mask="false">Europe/Berlin</Config>
+  <Config Name="Max. Upload (MB)" Target="MAX_UPLOAD_MB" Default="500" Mode="" Description="Maximale Dateigröße beim Hochladen" Type="Variable" Display="advanced" Required="false" Mask="false">500</Config>
+  <Config Name="Erlaubte Netze" Target="ALLOWED_NETWORKS" Default="" Mode="" Description="Leer = nur private Netze (Heimnetz, localhost, VPN). Sonst kommagetrennte Liste, z.B. 192.168.178.0/24,100.64.0.0/10" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+</Container>

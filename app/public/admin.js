@@ -1,0 +1,691 @@
+(() => {
+  'use strict';
+
+  // ================================================================ Helfer
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const PH_RE = /\{([A-Za-z0-9_.-]+)(?:\|([^}]*))?\}/g;
+  const placeholders = (t) => [...new Set([...String(t || '').matchAll(PH_RE)].map((m) => m[1]))];
+  const clone = (o) => JSON.parse(JSON.stringify(o));
+  const KIND_ICON = { video: '🎬', audio: '🔊', image: '🖼️' };
+
+  function fmtSize(b) {
+    if (b > 1048576) return (b / 1048576).toFixed(1) + ' MB';
+    if (b > 1024) return Math.round(b / 1024) + ' KB';
+    return b + ' B';
+  }
+  function fmtAgo(ts) {
+    if (!ts) return '';
+    const s = Math.round((Date.now() - ts) / 1000);
+    if (s < 60) return 'gerade eben';
+    if (s < 3600) return `vor ${Math.round(s / 60)} min`;
+    if (s < 86400) return `vor ${Math.round(s / 3600)} h`;
+    return new Date(ts).toLocaleDateString('de-DE');
+  }
+  const fmtTime = (ts) => new Date(ts).toLocaleTimeString('de-DE');
+  // Text so darstellen, wie das Overlay ihn zeigt (ohne Formatierung)
+  const plainText = (t) => String(t || '').replace(/\\\*/g, '\u0001').replace(/\*\*(.+?)\*\*/gs, '$1').replace(/\u0001/g, '*');
+
+  function toast(msg, type = 'ok', ms = 3500) {
+    const el = document.createElement('div');
+    el.className = `toast ${type}`;
+    el.textContent = msg;
+    $('#toasts').appendChild(el);
+    setTimeout(() => el.remove(), ms);
+  }
+
+  async function api(method, url, body, { raw = false } = {}) {
+    const opts = { method, headers: { 'X-Admin': '1' } };
+    if (body !== undefined) {
+      if (raw) {
+        opts.body = body;
+        opts.headers['Content-Type'] = 'text/plain; charset=utf-8';
+      } else {
+        opts.body = JSON.stringify(body);
+        opts.headers['Content-Type'] = 'application/json';
+      }
+    }
+    const r = await fetch(url, opts);
+    if (r.status === 401) {
+      location.href = '/login';
+      throw new Error('Nicht angemeldet');
+    }
+    const data = (r.headers.get('content-type') || '').includes('json') ? await r.json() : await r.text();
+    if (!r.ok || data.ok === false) {
+      const err = new Error((data && data.error) || r.statusText);
+      err.status = r.status;
+      err.data = data;
+      throw err;
+    }
+    return data;
+  }
+  const fail = (e) => toast(e.message, 'err', 6000);
+
+  // ================================================================ Vorschau (skaliertes 1920x1080-Overlay)
+  function scalePreviews() {
+    $$('.preview-wrap').forEach((wrap) => {
+      const f = $('iframe', wrap);
+      f.style.transform = `scale(${wrap.clientWidth / 1920})`;
+    });
+  }
+  window.addEventListener('resize', scalePreviews);
+  new ResizeObserver(scalePreviews).observe(document.body);
+
+  function visiblePreview() {
+    return $$('.preview-frame').find((f) => f.offsetParent !== null) || $$('.preview-frame')[0];
+  }
+  function previewPlay(alert) {
+    visiblePreview().contentWindow.postMessage({ type: 'play', alert }, location.origin);
+  }
+  function previewStop() {
+    $$('.preview-frame').forEach((f) => f.contentWindow.postMessage({ type: 'stop' }, location.origin));
+  }
+
+  // ================================================================ Tabs
+  const TABS = ['alerts', 'media', 'queue', 'style', 'setup'];
+  function showTab(name) {
+    if (!TABS.includes(name)) name = 'alerts';
+    TABS.forEach((t) => ($(`#tab-${t}`).hidden = t !== name));
+    $$('.tabs a').forEach((a) => a.classList.toggle('active', a.dataset.tab === name));
+    previewStop();
+    if (name === 'media') loadMedia();
+    if (name === 'style') loadCss();
+    if (name === 'queue') renderQueue(true);
+    requestAnimationFrame(scalePreviews);
+  }
+  window.addEventListener('hashchange', () => showTab(location.hash.slice(1)));
+
+  // ================================================================ Daten
+  let alerts = [];
+  let mediaFiles = [];
+  let selected = null; // Name des gewählten Alerts, '__new' für neu
+  let draft = null;
+  let dirty = false;
+  let srv = null;
+  let info = { maxUploadMb: 500 };
+
+  async function loadAlerts() {
+    alerts = (await api('GET', '/api/alerts')).alerts;
+    renderAlertList();
+  }
+  async function loadMedia() {
+    const r = await api('GET', '/api/media');
+    mediaFiles = r.files;
+    renderMediaTable();
+    if (draft) renderMediaPick();
+  }
+
+  // ================================================================ Alerts: Liste
+  function renderAlertList() {
+    const ul = $('#alertList');
+    if (!alerts.length) {
+      ul.innerHTML = '<li class="hint" style="cursor:default">Noch keine Alerts angelegt.</li>';
+      return;
+    }
+    ul.innerHTML = alerts.map((a) => `
+      <li data-name="${esc(a.name)}" class="${a.name === selected ? 'active' : ''}">
+        <span class="dot ${a.enabled ? '' : 'off'}" title="${a.enabled ? 'aktiv' : 'deaktiviert'}"></span>
+        <span class="nm">${esc(a.name)}</span>
+        <span class="meta" title="Zuletzt ausgelöst">${esc(fmtAgo(a.lastTriggered))}</span>
+      </li>`).join('');
+  }
+  $('#alertList').addEventListener('click', (e) => {
+    const li = e.target.closest('li[data-name]');
+    if (li) selectAlert(li.dataset.name);
+  });
+
+  function confirmDiscard() {
+    return !dirty || confirm('Ungespeicherte Änderungen verwerfen?');
+  }
+  function setDirty(v) {
+    dirty = v;
+    $('#dirtyHint').hidden = !v;
+  }
+
+  function selectAlert(name) {
+    if (name === selected || !confirmDiscard()) return;
+    const a = alerts.find((x) => x.name === name);
+    if (!a) return;
+    selected = name;
+    draft = clone(a);
+    setDirty(false);
+    fillEditor();
+    renderAlertList();
+  }
+
+  function newAlert(prefill = {}) {
+    if (!confirmDiscard()) return;
+    selected = '__new';
+    draft = {
+      name: '', enabled: true, media: [], text: '', volume: 100, duration: info.defaultDuration || 6000,
+      style: '', testVars: {}, lastVars: null, lastVarsAt: null, ...prefill,
+    };
+    setDirty(!!prefill.name);
+    fillEditor();
+    renderAlertList();
+    $('#fName').focus();
+  }
+  $('#newAlertBtn').onclick = () => newAlert();
+
+  // ================================================================ Alerts: Editor
+  function fillEditor() {
+    $('#editorEmpty').hidden = !!draft;
+    $('#editor').hidden = !draft;
+    if (!draft) return;
+    $('#editorTitle').textContent = selected === '__new' ? 'Neuer Alert' : draft.name;
+    $('#fName').value = draft.name;
+    $('#fEnabled').checked = draft.enabled;
+    $('#fStyle').value = draft.style || '';
+    $('#fText').value = draft.text || '';
+    $('#fVolume').value = draft.volume;
+    $('#volVal').textContent = draft.volume + ' %';
+    $('#fDuration').value = draft.duration;
+    $('#delBtn').hidden = selected === '__new';
+    $('#dupBtn').hidden = selected === '__new';
+    renderMediaPick();
+    renderTestFields();
+    renderLastVars();
+  }
+
+  function readEditor() {
+    draft.name = $('#fName').value.trim();
+    draft.enabled = $('#fEnabled').checked;
+    draft.style = $('#fStyle').value.trim();
+    draft.text = $('#fText').value;
+    draft.volume = parseInt($('#fVolume').value, 10);
+    draft.duration = parseInt($('#fDuration').value, 10) || 6000;
+    draft.media = $$('#fMedia input:checked').map((i) => i.value);
+    $$('#testFields input').forEach((i) => (draft.testVars[i.dataset.key] = i.value));
+    return draft;
+  }
+
+  $('#editor').addEventListener('input', (e) => {
+    if (!draft) return;
+    setDirty(true);
+    if (e.target.id === 'fVolume') $('#volVal').textContent = e.target.value + ' %';
+    if (e.target.id === 'fText') {
+      readEditor();
+      renderTestFields();
+      markUsedVars();
+    }
+  });
+
+  function renderMediaPick() {
+    const box = $('#fMedia');
+    const names = new Set(mediaFiles.map((f) => f.name));
+    const missing = (draft.media || []).filter((m) => !names.has(m));
+    if (!mediaFiles.length && !missing.length) {
+      box.innerHTML = '<span class="hint">Noch keine Medien – im Tab <a href="#media">Medien</a> hochladen.</span>';
+      return;
+    }
+    box.innerHTML = mediaFiles.map((f) => `
+      <label>
+        <input type="checkbox" value="${esc(f.name)}" ${draft.media.includes(f.name) ? 'checked' : ''}>
+        <span class="kind">${KIND_ICON[f.kind] || ''}</span>
+        <span class="nm">${esc(f.name)}</span>
+        ${f.warning ? `<span class="warn-icon" title="${esc(f.warning)}">⚠️</span>` : ''}
+        <button type="button" class="play" data-src="${esc(f.src)}" data-kind="${f.kind}" title="Datei in der Vorschau abspielen">▶</button>
+      </label>`).join('') + missing.map((m) => `
+      <label class="missing" title="Datei existiert nicht mehr">
+        <input type="checkbox" value="${esc(m)}" checked>
+        <span class="kind">?</span><span class="nm">${esc(m)} (fehlt)</span>
+      </label>`).join('');
+  }
+  $('#fMedia').addEventListener('click', (e) => {
+    const b = e.target.closest('.play');
+    if (!b) return;
+    e.preventDefault();
+    previewPlay({ id: 'datei-' + Date.now(), kind: b.dataset.kind, src: b.dataset.src, text: '', volume: draft.volume, duration: 4000, style: draft.style });
+  });
+
+  function renderTestFields() {
+    const keys = placeholders(draft.text);
+    const box = $('#testFields');
+    const last = draft.lastVars || {};
+    box.innerHTML = keys.map((k) => {
+      const v = draft.testVars[k] ?? last[k] ?? '';
+      return `<label><code>{${esc(k)}}</code><input data-key="${esc(k)}" value="${esc(v)}"></label>`;
+    }).join('');
+    $('#testHint').textContent = keys.length
+      ? 'Testwerte werden mit dem Alert gespeichert.'
+      : 'Die Text-Vorlage enthält keine Variablen – füge z.B. {user} ein, dann erscheinen hier Testfelder.';
+    $('#useLastBtn').hidden = !(keys.length && draft.lastVars && keys.some((k) => k in last));
+  }
+
+  function renderLastVars() {
+    const lv = draft.lastVars;
+    $('#lastVarsBox').hidden = !lv;
+    if (!lv) return;
+    $('#lastVarsAt').textContent = draft.lastVarsAt ? `(${fmtAgo(draft.lastVarsAt)})` : '';
+    const f = $('#varFilter').value.trim().toLowerCase();
+    $('#lastVarsTable').innerHTML = Object.keys(lv)
+      .sort((a, b) => a.localeCompare(b))
+      .filter((k) => !f || k.toLowerCase().includes(f) || String(lv[k]).toLowerCase().includes(f))
+      .map((k) => `<tr data-key="${esc(k)}"><td><button type="button" class="var-btn">{${esc(k)}}</button></td><td>${esc(lv[k])}</td></tr>`)
+      .join('');
+    markUsedVars();
+  }
+  function markUsedVars() {
+    const used = new Set(placeholders($('#fText').value));
+    $$('#lastVarsTable tr').forEach((tr) => tr.classList.toggle('used', used.has(tr.dataset.key)));
+  }
+  $('#varFilter').addEventListener('input', renderLastVars);
+  $('#lastVarsTable').addEventListener('click', (e) => {
+    const tr = e.target.closest('tr[data-key]');
+    if (!tr || !e.target.closest('.var-btn')) return;
+    const ta = $('#fText');
+    const ins = `{${tr.dataset.key}}`;
+    const s = ta.selectionStart ?? ta.value.length;
+    ta.value = ta.value.slice(0, s) + ins + ta.value.slice(ta.selectionEnd ?? s);
+    ta.focus();
+    ta.selectionStart = ta.selectionEnd = s + ins.length;
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+
+  $('#useLastBtn').onclick = () => {
+    readEditor();
+    for (const k of placeholders(draft.text)) if (draft.lastVars && k in draft.lastVars) draft.testVars[k] = draft.lastVars[k];
+    renderTestFields();
+    setDirty(true);
+  };
+
+  function testVars() {
+    readEditor();
+    const vars = {};
+    for (const k of placeholders(draft.text)) vars[k] = draft.testVars[k] ?? '';
+    return { ...(draft.lastVars || {}), ...vars };
+  }
+
+  $('#previewBtn').onclick = async () => {
+    try {
+      const r = await api('POST', '/api/alerts/render', { alert: readEditor(), vars: testVars() });
+      (r.warnings || []).forEach((w) => toast(w, 'warn'));
+      previewPlay(r.alert);
+    } catch (e) { fail(e); }
+  };
+  $('#liveBtn').onclick = async () => {
+    try {
+      const r = await api('POST', '/api/alerts/live', { alert: readEditor(), vars: testVars() });
+      (r.warnings || []).forEach((w) => toast(w, 'warn'));
+      if (r.paused) toast('Eingereiht – Alerts sind aber pausiert.', 'warn');
+      else if (!r.overlays) toast('Eingereiht – aber kein OBS-Overlay verbunden!', 'warn');
+      else toast(r.position > 1 ? `An OBS gesendet (Position ${r.position} in der Warteschlange)` : 'An OBS gesendet');
+    } catch (e) { fail(e); }
+  };
+  $('#stopPreviewBtn').onclick = previewStop;
+
+  $('#editor').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    readEditor();
+    const isNew = selected === '__new';
+    if (!isNew && draft.name !== selected &&
+        !confirm(`Alert von „${selected}“ in „${draft.name}“ umbenennen?\nStreamer.bot muss dann den neuen Namen senden.`)) return;
+    try {
+      const r = await api('POST', '/api/alerts/save', { originalName: isNew ? null : selected, alert: draft });
+      setDirty(false);
+      toast(`„${r.alert.name}“ gespeichert`);
+      selected = r.alert.name;
+      draft = clone(r.alert);
+      await loadAlerts();
+      fillEditor();
+      refreshState();
+    } catch (e2) { fail(e2); }
+  });
+
+  $('#delBtn').onclick = async () => {
+    if (!confirm(`Alert „${selected}“ wirklich löschen?`)) return;
+    try {
+      await api('POST', '/api/alerts/delete', { name: selected });
+      toast(`„${selected}“ gelöscht`);
+      selected = null;
+      draft = null;
+      setDirty(false);
+      fillEditor();
+      await loadAlerts();
+    } catch (e) { fail(e); }
+  };
+
+  $('#dupBtn').onclick = () => {
+    readEditor();
+    const copy = { ...clone(draft), name: `${draft.name}-kopie`, lastVars: draft.lastVars, lastVarsAt: draft.lastVarsAt };
+    dirty = false;
+    newAlert(copy);
+  };
+
+  window.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+      if (!$('#tab-alerts').hidden && draft) {
+        e.preventDefault();
+        $('#editor').requestSubmit();
+      } else if (!$('#tab-style').hidden) {
+        e.preventDefault();
+        saveCss();
+      }
+    }
+  });
+  window.addEventListener('beforeunload', (e) => {
+    if (dirty) e.preventDefault();
+  });
+
+  // ---------------- Empfangen, aber nicht angelegt
+  function renderUnknown(list) {
+    $('#unknownBox').hidden = !list.length;
+    $('#unknownList').innerHTML = list.map((u) => `
+      <li data-name="${esc(u.name)}">
+        <span class="nm"><b>${esc(u.name)}</b><br><small>${esc(fmtAgo(u.at))} · ${u.count}× · ${Object.keys(u.vars || {}).length} Variablen</small></span>
+        <button class="btn small" data-act="create">Anlegen</button>
+        <button class="btn small sec" data-act="dismiss" title="Ausblenden">✕</button>
+      </li>`).join('');
+  }
+  $('#unknownList').addEventListener('click', async (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const name = b.closest('li').dataset.name;
+    const u = (srv.unknown || []).find((x) => x.name === name);
+    if (b.dataset.act === 'dismiss') {
+      await api('POST', '/api/unknown/dismiss', { name }).catch(fail);
+      return refreshState();
+    }
+    const vars = (u && u.vars) || {};
+    const text = 'user' in vars ? '**{user}**' : '';
+    location.hash = 'alerts';
+    newAlert({ name, text, lastVars: vars, lastVarsAt: u ? u.at : null });
+    const box = $('#lastVarsBox');
+    if (!box.hidden) box.open = true;
+  });
+
+  // ================================================================ Medien
+  function renderMediaTable() {
+    $('#uploadLimit').textContent = `Video, Sound oder Bild · max. ${info.maxUploadMb} MB pro Datei · für Transparenz: WebM (VP9 mit Alpha)`;
+    $('#mediaEmpty').hidden = mediaFiles.length > 0;
+    $('#mediaTable').innerHTML = mediaFiles.map((f) => {
+      let thumb;
+      if (f.kind === 'video') thumb = `<video class="thumb checker" src="${esc(f.src)}#t=0.5" preload="metadata" muted></video>`;
+      else if (f.kind === 'image') thumb = `<img class="thumb checker" src="${esc(f.src)}" loading="lazy" alt="">`;
+      else thumb = '<div class="thumb audio">🔊</div>';
+      return `<tr data-name="${esc(f.name)}">
+        <td data-act="view">${thumb}</td>
+        <td><b>${esc(f.name)}</b>${f.warning ? `<br><span class="warn-icon">⚠️ ${esc(f.warning)}</span>` : ''}</td>
+        <td>${fmtSize(f.size)}</td>
+        <td>${f.usedBy.length ? f.usedBy.map((n) => `<span class="chip">${esc(n)}</span>`).join(' ') : '<span class="hint">–</span>'}</td>
+        <td class="actions">
+          <button class="btn small sec" data-act="view">▶</button>
+          <button class="btn small sec" data-act="rename">Umbenennen</button>
+          <button class="btn small danger" data-act="delete">Löschen</button>
+        </td>
+      </tr>`;
+    }).join('');
+  }
+
+  $('#mediaTable').addEventListener('click', async (e) => {
+    const el = e.target.closest('[data-act]');
+    if (!el) return;
+    const name = el.closest('tr').dataset.name;
+    const f = mediaFiles.find((x) => x.name === name);
+    if (!f) return;
+    const act = el.dataset.act;
+    if (act === 'view') return openMediaDialog(f);
+    try {
+      if (act === 'rename') {
+        const to = prompt('Neuer Dateiname:', f.name);
+        if (!to || to === f.name) return;
+        const r = await api('POST', '/api/media/rename', { from: f.name, to });
+        toast(`Umbenannt in „${r.name}“${f.usedBy.length ? ' – Alerts wurden angepasst' : ''}`);
+      } else if (act === 'delete') {
+        const msg = f.usedBy.length
+          ? `„${f.name}“ wird verwendet in: ${f.usedBy.join(', ')}.\nTrotzdem löschen? Die Datei wird aus diesen Alerts entfernt.`
+          : `„${f.name}“ wirklich löschen?`;
+        if (!confirm(msg)) return;
+        await api('POST', '/api/media/delete', { name: f.name });
+        toast(`„${f.name}“ gelöscht`);
+      }
+      await Promise.all([loadMedia(), loadAlerts()]);
+      if (draft && selected !== '__new') {
+        const fresh = alerts.find((a) => a.name === selected);
+        if (fresh && !dirty) {
+          draft = clone(fresh);
+          fillEditor();
+        }
+      }
+    } catch (err) { fail(err); }
+  });
+
+  function openMediaDialog(f) {
+    const body = $('#mediaDialogBody');
+    $('#mediaDialogTitle').textContent = f.name;
+    if (f.kind === 'video') body.innerHTML = `<video src="${esc(f.src)}" controls autoplay></video>`;
+    else if (f.kind === 'audio') body.innerHTML = `<audio src="${esc(f.src)}" controls autoplay></audio>`;
+    else body.innerHTML = `<img src="${esc(f.src)}" alt="">`;
+    $('#mediaDialog').showModal();
+  }
+  const closeDialog = () => {
+    $('#mediaDialogBody').innerHTML = '';
+    $('#mediaDialog').close();
+  };
+  $('#mediaDialogClose').onclick = closeDialog;
+  $('#mediaDialog').addEventListener('click', (e) => { if (e.target.id === 'mediaDialog') closeDialog(); });
+  $('#mediaDialog').addEventListener('close', () => ($('#mediaDialogBody').innerHTML = ''));
+
+  // ---------------- Upload
+  const dz = $('#dropzone');
+  ['dragenter', 'dragover'].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove('over'); }));
+  dz.addEventListener('drop', (e) => uploadFiles([...e.dataTransfer.files]));
+  $('#fileInput').addEventListener('change', (e) => {
+    uploadFiles([...e.target.files]);
+    e.target.value = '';
+  });
+  // Dateien versehentlich irgendwo anders fallen lassen -> nicht im Browser öffnen
+  window.addEventListener('dragover', (e) => e.preventDefault());
+  window.addEventListener('drop', (e) => e.preventDefault());
+
+  function xhrUpload(file, name, overwrite, onProgress) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('PUT', `/api/media/upload?name=${encodeURIComponent(name)}${overwrite ? '&overwrite=1' : ''}`);
+      xhr.setRequestHeader('X-Admin', '1');
+      xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+      xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+      xhr.onload = () => {
+        let data = {};
+        try { data = JSON.parse(xhr.responseText); } catch { /* egal */ }
+        if (xhr.status === 401) location.href = '/login';
+        if (xhr.status >= 200 && xhr.status < 300 && data.ok) resolve(data);
+        else reject(new Error(data.error || `Fehler ${xhr.status}`));
+      };
+      xhr.onerror = () => reject(new Error('Netzwerkfehler'));
+      xhr.send(file);
+    });
+  }
+
+  async function uploadFiles(files) {
+    const list = $('#uploadList');
+    const uploaded = [];
+    for (const file of files) {
+      const li = document.createElement('li');
+      li.innerHTML = `<span>${esc(file.name)} <small>(${fmtSize(file.size)})</small></span><progress max="1" value="0"></progress><span class="st">wartet</span>`;
+      list.prepend(li);
+      const st = $('.st', li);
+      const bar = $('progress', li);
+      const setSt = (t, cls = '') => { st.textContent = t; st.className = `st ${cls}`; };
+      try {
+        if (file.size > info.maxUploadMb * 1048576) throw new Error(`zu groß (max. ${info.maxUploadMb} MB)`);
+        const chk = await api('GET', `/api/media/check?name=${encodeURIComponent(file.name)}`);
+        let overwrite = false;
+        if (chk.exists) {
+          if (!confirm(`„${chk.name}“ existiert bereits. Überschreiben?`)) {
+            setSt('übersprungen');
+            continue;
+          }
+          overwrite = true;
+        }
+        setSt('lädt…');
+        const r = await xhrUpload(file, chk.name, overwrite, (p) => { bar.value = p; setSt(Math.round(p * 100) + ' %'); });
+        bar.value = 1;
+        uploaded.push(r.name);
+        setSt(r.replaced ? 'ersetzt ✓' : 'fertig ✓', 'ok');
+      } catch (e) {
+        setSt(e.message, 'err');
+        toast(`${file.name}: ${e.message}`, 'err', 6000);
+      }
+    }
+    await loadMedia();
+    const warned = mediaFiles.filter((f) => f.warning && uploaded.includes(f.name));
+    warned.forEach((f) => toast(`${f.name}: ${f.warning}`, 'warn', 9000));
+  }
+
+  // ================================================================ Warteschlange & Status
+  let lastQueueJson = '';
+  async function refreshState() {
+    try {
+      srv = await api('GET', '/api/state');
+    } catch {
+      $('#obsPill').className = 'pill bad';
+      $('#obsPill').textContent = 'Server nicht erreichbar';
+      return;
+    }
+    const obs = $('#obsPill');
+    obs.className = 'pill ' + (srv.overlays ? 'ok' : 'bad');
+    obs.textContent = srv.overlays ? `OBS verbunden${srv.overlays > 1 ? ` (${srv.overlays}×)` : ''}` : 'OBS nicht verbunden';
+    $('#queuePill').textContent = `${srv.current ? '▶ ' + (srv.current.name || srv.current.source) : 'frei'} · ${srv.queue.length} wartend`;
+    const pb = $('#pauseBtn');
+    pb.textContent = srv.paused ? '▶ Fortsetzen' : '⏸ Pausieren';
+    pb.classList.toggle('active', srv.paused);
+    $('#pausedBanner').hidden = !srv.paused;
+    renderUnknown(srv.unknown || []);
+    if (!$('#tab-queue').hidden) renderQueue();
+  }
+
+  function renderQueue(force = false) {
+    if (!srv) return;
+    const json = JSON.stringify([srv.current, srv.queue, srv.history]);
+    if (!force && json === lastQueueJson) return;
+    lastQueueJson = json;
+
+    const c = srv.current;
+    $('#currentBox').innerHTML = c
+      ? `<b>${esc(c.name || c.source)}</b> <span class="src-tag">${esc(c.source)}</span><br>${esc(plainText(c.text)) || '<span class="hint">(kein Text)</span>'}<br><small>${esc(c.media || '')}</small>`
+      : '<span class="hint">Gerade läuft kein Alert.</span>';
+    $('#queueCount').textContent = srv.queue.length ? `(${srv.queue.length})` : '';
+    $('#queueList').innerHTML = srv.queue.length
+      ? srv.queue.map((q, i) => `<li data-id="${esc(q.id)}"><b>${i + 1}.</b><span class="tx"><b>${esc(q.name || q.source)}</b> ${esc(plainText(q.text))}</span><button class="btn small sec" data-act="remove" title="Entfernen">✕</button></li>`).join('')
+      : '<li class="hint">Leer</li>';
+    $('#historyTable').innerHTML = srv.history.length
+      ? srv.history.map((h) => `
+        <tr data-id="${esc(h.id)}">
+          <td>${fmtTime(h.at)}<br><small>${new Date(h.at).toLocaleDateString('de-DE')}</small></td>
+          <td><b>${esc(h.name || '–')}</b><br><span class="src-tag">${esc(h.source)}</span></td>
+          <td class="tx">${esc(plainText(h.text))}
+            ${h.vars && Object.keys(h.vars).length ? `<details class="vars-detail"><summary>${Object.keys(h.vars).length} Variablen</summary><pre>${esc(JSON.stringify(h.vars, null, 1))}</pre></details>` : ''}</td>
+          <td><small>${esc(h.media || '')}</small></td>
+          <td><span class="status ${esc(h.status)}">${esc(h.status)}</span></td>
+          <td class="actions"><button class="btn small sec" data-act="replay" title="Erneut abspielen (live)">↻</button></td>
+        </tr>`).join('')
+      : '<tr><td colspan="6" class="hint">Noch keine Alerts.</td></tr>';
+  }
+
+  $('#queueList').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-act=remove]');
+    if (!b) return;
+    await api('POST', '/api/queue/remove', { id: b.closest('li').dataset.id }).catch(fail);
+    refreshState();
+  });
+  $('#historyTable').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-act=replay]');
+    if (!b) return;
+    try {
+      await api('POST', '/api/history/replay', { id: b.closest('tr').dataset.id });
+      toast('Erneut an OBS gesendet');
+    } catch (err) { fail(err); }
+    refreshState();
+  });
+  const skip = async () => { await api('POST', '/api/queue/skip').catch(fail); refreshState(); };
+  $('#skipBtn').onclick = skip;
+  $('#skipBtn2').onclick = skip;
+  $('#clearBtn').onclick = async () => {
+    if (!confirm('Alle wartenden Alerts entfernen und den aktuellen abbrechen?')) return;
+    await api('POST', '/api/queue/clear').catch(fail);
+    refreshState();
+  };
+  $('#clearHistoryBtn').onclick = async () => {
+    if (!confirm('Verlauf leeren?')) return;
+    await api('POST', '/api/history/clear').catch(fail);
+    refreshState();
+  };
+  $('#pauseBtn').onclick = async () => {
+    await api('POST', '/api/queue/pause', { paused: !(srv && srv.paused) }).catch(fail);
+    refreshState();
+  };
+
+  // ================================================================ Aussehen
+  let cssLoaded = false;
+  async function loadCss(force = false) {
+    if (cssLoaded && !force) return;
+    try {
+      $('#cssEditor').value = (await api('GET', '/api/css')).css;
+      cssLoaded = true;
+    } catch (e) { fail(e); }
+  }
+  async function saveCss() {
+    try {
+      await api('PUT', '/api/css', $('#cssEditor').value, { raw: true });
+      $$('.preview-frame').forEach((f) => f.contentWindow.postMessage({ type: 'css' }, location.origin));
+      toast('Gespeichert – OBS-Overlays laden das CSS automatisch neu');
+    } catch (e) { fail(e); }
+  }
+  $('#cssSaveBtn').onclick = saveCss;
+  $('#cssEditor').addEventListener('keydown', (e) => {
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      const ta = e.target;
+      const s = ta.selectionStart;
+      ta.value = ta.value.slice(0, s) + '  ' + ta.value.slice(ta.selectionEnd);
+      ta.selectionStart = ta.selectionEnd = s + 2;
+    }
+  });
+  $('#cssSampleBtn').onclick = async () => {
+    const a = alerts.find((x) => x.media.length) || alerts[0];
+    const def = a ? { ...a } : { text: 'Danke für den Follow, **TestUser**!', media: mediaFiles.filter((f) => f.kind === 'video').slice(0, 1).map((f) => f.name) };
+    const vars = a ? { ...(a.lastVars || {}), ...(a.testVars || {}) } : {};
+    try {
+      const r = await api('POST', '/api/alerts/render', { alert: def, vars });
+      previewPlay(r.alert);
+    } catch (e) { fail(e); }
+  };
+
+  // ================================================================ Einrichtung
+  function fillSetup() {
+    const o = location.origin;
+    $('#overlayUrl').textContent = `${o}/overlay`;
+    $('#alertUrl').textContent = `${o}/alert`;
+    $('#getExample').textContent = `${o}/alert?alert=follow&user=%user%`;
+    $('#skipUrl').textContent = `${o}/skip`;
+    $('#clearUrl').textContent = `${o}/clear`;
+  }
+  document.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-copy]');
+    if (!b) return;
+    const text = $('#' + b.dataset.copy).textContent;
+    try {
+      await navigator.clipboard.writeText(text);
+      toast('Kopiert');
+    } catch {
+      prompt('Kopieren:', text);
+    }
+  });
+
+  // ================================================================ Start
+  (async () => {
+    try {
+      info = await api('GET', '/api/info');
+      $('#version').textContent = 'v' + info.version;
+    } catch (e) { fail(e); }
+    fillSetup();
+    await Promise.all([loadAlerts().catch(fail), loadMedia().catch(fail)]);
+    await refreshState();
+    setInterval(refreshState, 2000);
+    setInterval(() => loadAlerts().catch(() => {}), 10000);
+    showTab(location.hash.slice(1));
+  })();
+})();

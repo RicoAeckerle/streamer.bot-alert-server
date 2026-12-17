@@ -1,0 +1,219 @@
+'use strict';
+/* Warteschlange, Overlay-Verbindungen (Server-Sent Events), Pause und Verlauf */
+const path = require('path');
+const crypto = require('crypto');
+const cfg = require('./config');
+const { HttpError, log, readJson, debouncedSaver } = require('./util');
+
+const FILE = path.join(cfg.CONFIG_DIR, 'state.json');
+const FORMAT = 1;
+const clients = new Map(); // id -> { res, ack }
+let queue = [];
+let current = null;
+let currentTimer = null;
+let seq = 0;
+let state = { paused: false, history: [] };
+let saver = null;
+
+function init() {
+  state = readJson(FILE, { version: FORMAT, paused: false, history: [] });
+  if (!Array.isArray(state.history)) state.history = [];
+  if (!state.version || state.version < FORMAT) state.version = FORMAT;
+  // Einträge, die beim letzten Beenden noch liefen/warteten, sind nun verfallen
+  for (const h of state.history) if (h.status === 'wartet' || h.status === 'läuft') h.status = 'abgebrochen';
+  saver = debouncedSaver(FILE, () => state, 1000);
+  if (state.paused) log('Alerts sind PAUSIERT (in der Verwaltung fortsetzen)');
+}
+
+// ------------------------------------------------------------ Overlays
+function sse(res, event, data) {
+  res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+}
+function broadcast(event, data) {
+  for (const c of clients.values()) sse(c.res, event, data);
+}
+function overlayCount() {
+  let n = 0;
+  for (const c of clients.values()) if (c.ack) n++;
+  return n;
+}
+
+function addClient(req, res, ack) {
+  const id = crypto.randomBytes(4).toString('hex');
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-cache, no-transform',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no',
+  });
+  res.write('retry: 2000\n\n');
+  clients.set(id, { res, ack });
+  log(`Overlay verbunden (${id}${ack ? '' : ', nur Vorschau'}) – ${clients.size} aktiv`);
+  sse(res, 'hello', { id });
+  const hb = setInterval(() => res.write(': ping\n\n'), 20000);
+  req.on('close', () => {
+    clearInterval(hb);
+    clients.delete(id);
+    log(`Overlay getrennt (${id}) – ${clients.size} aktiv`);
+  });
+  setTimeout(pump, 300);
+}
+
+// ------------------------------------------------------------ Verlauf
+function historyAdd(item) {
+  state.history.unshift({
+    id: item.id,
+    at: item.created,
+    name: item.name || null,
+    source: item.source,
+    text: item.play.text,
+    media: item.media || null,
+    vars: item.vars || null,
+    play: item.play,
+    status: 'wartet',
+  });
+  state.history.length = Math.min(state.history.length, cfg.HISTORY_MAX);
+  saver.later();
+}
+function historyStatus(id, status) {
+  const h = state.history.find((x) => x.id === id);
+  if (h) {
+    h.status = status;
+    saver.later();
+  }
+}
+
+// ------------------------------------------------------------ Warteschlange
+function summary(item) {
+  if (!item) return null;
+  return { id: item.id, name: item.name, source: item.source, kind: item.play.kind, text: item.play.text, media: item.media, created: item.created };
+}
+
+/**
+ * item = { play: {kind, src, text, volume, duration, style}, name, source, media, vars }
+ * source: 'streamerbot' | 'direkt' | 'test' | 'wiederholt'
+ */
+function enqueue(item) {
+  if (queue.length >= cfg.QUEUE_MAX) throw new HttpError(429, 'Warteschlange voll');
+  item.id = `${++seq}-${crypto.randomBytes(3).toString('hex')}`;
+  item.created = Date.now();
+  queue.push(item);
+  historyAdd(item);
+  log(`Alert ${item.id} eingereiht [${item.source}${item.name ? ': ' + item.name : ''}] ${item.media || ''} "${item.play.text}"`);
+  pump();
+  return {
+    id: item.id,
+    position: current && current.id === item.id ? 0 : queue.indexOf(item) + 1,
+    overlays: overlayCount(),
+    paused: state.paused,
+  };
+}
+
+function pump() {
+  if (current || state.paused) return;
+  const now = Date.now();
+  queue = queue.filter((a) => {
+    if (now - a.created <= cfg.QUEUE_MAX_AGE) return true;
+    historyStatus(a.id, 'verfallen');
+    log(`Alert ${a.id} verfallen (zu lange gewartet)`);
+    return false;
+  });
+  if (!queue.length || overlayCount() === 0) return;
+
+  current = queue.shift();
+  historyStatus(current.id, 'läuft');
+  log(`Spiele ${current.id} (noch ${queue.length} wartend)`);
+  broadcast('alert', { id: current.id, ...current.play });
+
+  const limit = current.play.kind === 'video' || current.play.kind === 'audio'
+    ? cfg.MAX_ALERT_MS
+    : current.play.duration + 5000;
+  const id = current.id;
+  currentTimer = setTimeout(() => {
+    log(`Alert ${id} hat sich nicht zurückgemeldet – Timeout`);
+    finish(id, 'timeout');
+  }, limit);
+}
+
+function finish(id, status = 'gespielt') {
+  if (!current || (id && current.id !== id)) return false;
+  clearTimeout(currentTimer);
+  currentTimer = null;
+  historyStatus(current.id, status);
+  broadcast('end', { id: current.id });
+  current = null;
+  setTimeout(pump, cfg.GAP_MS);
+  return true;
+}
+
+function skip() {
+  if (!current) return null;
+  const id = current.id;
+  log(`Alert ${id} übersprungen`);
+  finish(id, 'übersprungen');
+  return id;
+}
+
+function clear() {
+  const n = queue.length;
+  for (const a of queue) historyStatus(a.id, 'entfernt');
+  queue = [];
+  skip();
+  log(`Warteschlange geleert (${n} entfernt)`);
+  return n;
+}
+
+function removeQueued(id) {
+  const i = queue.findIndex((a) => a.id === id);
+  if (i === -1) return false;
+  historyStatus(id, 'entfernt');
+  queue.splice(i, 1);
+  return true;
+}
+
+function setPaused(p) {
+  state.paused = !!p;
+  saver.now();
+  log(state.paused ? 'Alerts pausiert' : 'Alerts fortgesetzt');
+  if (!state.paused) {
+    const now = Date.now();
+    for (const a of queue) a.created = now; // während der Pause nicht verfallen lassen
+    pump();
+  }
+}
+
+function replay(historyId) {
+  const h = state.history.find((x) => x.id === historyId);
+  if (!h || !h.play) throw new HttpError(404, 'Eintrag nicht im Verlauf');
+  return enqueue({ play: { ...h.play }, name: h.name, source: 'wiederholt', media: h.media, vars: h.vars });
+}
+
+function clearHistory() {
+  state.history = state.history.filter((h) => h.status === 'wartet' || h.status === 'läuft');
+  saver.now();
+}
+
+function snapshot() {
+  return {
+    overlays: overlayCount(),
+    previews: clients.size - overlayCount(),
+    paused: state.paused,
+    current: summary(current),
+    queue: queue.map(summary),
+    history: state.history.map(({ play, ...h }) => h),
+  };
+}
+
+function reloadCss() {
+  broadcast('css', { t: Date.now() });
+}
+
+function shutdown() {
+  saver.flush();
+  for (const c of clients.values()) c.res.end();
+}
+
+module.exports = {
+  init, addClient, enqueue, finish, skip, clear, removeQueued, setPaused, replay, clearHistory,
+  snapshot, reloadCss, shutdown, overlayCount,
+};

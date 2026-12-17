@@ -1,0 +1,41 @@
+/*
+ * Eigene Anpassungen für das Alert-Overlay.
+ * Bearbeiten in der Verwaltung unter "Aussehen" – nach dem Speichern laden
+ * alle OBS-Overlays das CSS automatisch neu.
+ *
+ * Eigene Schriften/Bilder in config/assets/ ablegen und so einbinden:
+ *   @font-face { font-family: "MeineSchrift"; src: url("/config-assets/MeineSchrift.woff2"); }
+ */
+
+:root {
+  /* --alert-font: "MeineSchrift", sans-serif; */
+  --alert-font-size: 56px;
+  --alert-color: #ffffff;
+  --alert-highlight: #9146ff;   /* Farbe für **hervorgehobenen** Text */
+  --alert-media-max-height: 65vh;
+  --alert-fade: 400ms;
+}
+
+/* Beispiel: Text ÜBER dem Video statt darunter
+.alert { flex-direction: column-reverse; }
+*/
+
+/* Beispiel: Alerts oben mittig statt in der Bildmitte
+#stage { align-items: flex-start; padding-top: 60px; }
+*/
+
+/* Beispiel: Text liegt direkt im Video (unteres Drittel)
+.alert { position: relative; }
+.alert-text { position: absolute; left: 50%; bottom: 8%; transform: translateX(-50%); }
+*/
+
+/* Beispiel: eigener Look pro Alert-Typ (im Alert-Feld "Style" z.B. sub eintragen)
+.style-sub   { --alert-highlight: #ffcc00; }
+.style-raid  { --alert-font-size: 72px; --alert-highlight: #ff4d4d; }
+.style-cheer .alert-text { font-style: italic; }
+*/
+
+/* Beispiel: Text erscheint etwas später als das Video
+.alert-text { opacity: 0; animation: textIn 500ms ease 700ms forwards; }
+@keyframes textIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: none; } }
+*/

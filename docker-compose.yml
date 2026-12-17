@@ -1,0 +1,21 @@
+# Beispiel für docker compose (z.B. Unraid-Plugin "Compose Manager" oder andere Docker-Hosts).
+# Vorher einmalig: docker login ghcr.io  (Image ist privat)
+#
+# ACHTUNG: Nur im lokalen Netz betreiben – Port NICHT im Router freigeben (siehe SECURITY.md).
+services:
+  alert-server:
+    image: ghcr.io/ricoaeckerle/streamer.bot-alert-server:latest
+    container_name: streamerbot-alert-server
+    restart: unless-stopped
+    ports:
+      - "8787:8787"
+    environment:
+      ADMIN_PASSWORD: "bitte-aendern"   # Pflicht
+      PUID: "99"
+      PGID: "100"
+      TZ: Europe/Berlin
+      # MAX_UPLOAD_MB: "500"
+      # ALLOWED_NETWORKS: "192.168.178.0/24"
+    volumes:
+      # ALLE Benutzerdaten (Videos, Alerts, Aussehen, Verlauf) – bleibt bei Updates erhalten, sichern!
+      - /mnt/user/appdata/streamerbot-alert-server:/data

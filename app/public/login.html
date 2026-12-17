@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Alert-Server – Anmelden</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="/static/admin.css">
+</head>
+<body class="login-body">
+  <form class="login-card panel" method="post" action="/login">
+    <h1>Alert-Server</h1>
+    <p class="hint">Verwaltung – bitte anmelden</p>
+    <p id="err" class="error" hidden></p>
+    <label>Passwort
+      <input type="password" name="password" autofocus required autocomplete="current-password">
+    </label>
+    <button class="btn" type="submit">Anmelden</button>
+  </form>
+  <script>
+    const e = new URLSearchParams(location.search).get('e');
+    const msg = {
+      '1': 'Falsches Passwort.',
+      wait: 'Zu viele Fehlversuche – bitte eine Minute warten.',
+      nopw: 'Die Verwaltung ist gesperrt: Im Container ist keine Variable ADMIN_PASSWORD gesetzt.',
+    }[e];
+    if (msg) {
+      const el = document.getElementById('err');
+      el.textContent = msg;
+      el.hidden = false;
+    }
+  </script>
+</body>
+</html>

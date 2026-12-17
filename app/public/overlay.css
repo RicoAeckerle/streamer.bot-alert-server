@@ -1,0 +1,84 @@
+/*
+ * Standard-Layout. NICHT hier ändern – eigene Anpassungen gehören in
+ * config/custom.css (wird nach dieser Datei geladen und überschreibt sie).
+ */
+:root {
+  --alert-font: "Segoe UI", "Roboto", "Helvetica Neue", Arial, sans-serif;
+  --alert-font-size: 56px;
+  --alert-color: #ffffff;
+  --alert-highlight: #9146ff;
+  --alert-media-max-height: 65vh;
+  --alert-media-max-width: 80vw;
+  --alert-fade: 400ms;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+}
+
+#stage {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.alert {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  opacity: 0;
+  transform: scale(0.96);
+  transition: opacity var(--alert-fade) ease, transform var(--alert-fade) ease;
+}
+.alert.visible {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.alert-media:empty { display: none; }
+.alert-media video,
+.alert-media img {
+  display: block;
+  max-height: var(--alert-media-max-height);
+  max-width: var(--alert-media-max-width);
+}
+.alert-media audio { display: none; }
+
+.alert-text {
+  max-width: 80vw;
+  font-family: var(--alert-font);
+  font-size: var(--alert-font-size);
+  font-weight: 800;
+  line-height: 1.15;
+  color: var(--alert-color);
+  text-align: center;
+  text-shadow:
+    0 0 6px rgba(0, 0, 0, 0.9),
+    0 3px 10px rgba(0, 0, 0, 0.8);
+  -webkit-text-stroke: 1.5px rgba(0, 0, 0, 0.6);
+  paint-order: stroke fill;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.alert-text:empty { display: none; }
+.alert-text .hl { color: var(--alert-highlight); }
+
+#debug {
+  position: fixed;
+  left: 8px;
+  bottom: 8px;
+  font: 14px/1.3 monospace;
+  color: #0f0;
+  background: rgba(0, 0, 0, 0.6);
+  padding: 4px 8px;
+  display: none;
+}
+body.debug #debug { display: block; }

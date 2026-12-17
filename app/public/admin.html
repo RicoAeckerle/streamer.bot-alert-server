@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Alert-Server – Verwaltung</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="/static/admin.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">Alert-Server <small id="version"></small></div>
+  <div class="pills">
+    <span id="obsPill" class="pill">…</span>
+    <span id="queuePill" class="pill">…</span>
+  </div>
+  <div class="top-actions">
+    <button id="pauseBtn" class="btn sec" title="Alerts sammeln statt abspielen">⏸ Pausieren</button>
+    <button id="skipBtn" class="btn sec" title="Aktuellen Alert überspringen">⏭ Überspringen</button>
+    <a href="/logout" class="btn sec">Abmelden</a>
+  </div>
+</header>
+<div id="pausedBanner" class="banner" hidden>⏸ Alerts sind pausiert – neue Alerts werden gesammelt und nach dem Fortsetzen abgespielt.</div>
+
+<nav class="tabs">
+  <a href="#alerts" data-tab="alerts">Alerts</a>
+  <a href="#media" data-tab="media">Medien</a>
+  <a href="#queue" data-tab="queue">Warteschlange &amp; Verlauf</a>
+  <a href="#style" data-tab="style">Aussehen</a>
+  <a href="#setup" data-tab="setup">Einrichtung</a>
+</nav>
+
+<main>
+  <!-- ============================================================ ALERTS -->
+  <section id="tab-alerts" class="tab">
+    <div class="alerts-layout">
+      <aside class="panel list-panel">
+        <div class="panel-head">
+          <h2>Alerts</h2>
+          <button id="newAlertBtn" class="btn small">+ Neu</button>
+        </div>
+        <ul id="alertList" class="alert-list"></ul>
+        <div id="unknownBox" class="unknown" hidden>
+          <h3>Empfangen, aber nicht angelegt</h3>
+          <p class="hint">Streamer.bot hat diese Namen gesendet. Mit „Anlegen“ werden die Variablen gleich übernommen.</p>
+          <ul id="unknownList"></ul>
+        </div>
+      </aside>
+
+      <div class="editor-col">
+        <div id="editorEmpty" class="panel empty">Wähle links einen Alert aus oder lege einen neuen an.</div>
+
+        <form id="editor" class="panel" hidden autocomplete="off">
+          <div class="panel-head">
+            <h2 id="editorTitle">Alert</h2>
+            <label class="switch"><input type="checkbox" id="fEnabled"><span>aktiv</span></label>
+          </div>
+          <div class="grid2">
+            <label>Name <small>= <code>alertName</code> in Streamer.bot</small>
+              <input id="fName" required placeholder="z.B. follow">
+            </label>
+            <label>Style <small>CSS-Klasse, optional</small>
+              <input id="fStyle" placeholder="z.B. sub">
+            </label>
+          </div>
+          <label>Text-Vorlage
+            <small><code>{user}</code> Variable · <code>{user|Jemand}</code> mit Ersatzwert · <code>**…**</code> hervorheben · Enter = neue Zeile</small>
+            <textarea id="fText" rows="3" placeholder="Danke für den Follow, **{user}**!"></textarea>
+          </label>
+          <div class="grid2">
+            <label>Lautstärke: <b id="volVal"></b>
+              <input type="range" id="fVolume" min="0" max="100">
+            </label>
+            <label>Dauer ohne Video (ms) <small>für Text-, Bild- und Sound-Alerts</small>
+              <input type="number" id="fDuration" min="500" max="60000" step="500">
+            </label>
+          </div>
+          <div class="field">
+            <div class="label">Medien <small>mehrere angehakt = zufällige Auswahl bei jedem Alert</small></div>
+            <div id="fMedia" class="media-pick"></div>
+          </div>
+
+          <div class="test-box">
+            <h3>Test</h3>
+            <div id="testFields" class="test-fields"></div>
+            <p id="testHint" class="hint"></p>
+            <div class="btn-row">
+              <button type="button" id="previewBtn" class="btn">▶ Vorschau (nur hier)</button>
+              <button type="button" id="liveBtn" class="btn warn">📡 Live an OBS senden</button>
+              <button type="button" id="useLastBtn" class="btn sec" hidden>Letzte echte Werte übernehmen</button>
+            </div>
+          </div>
+
+          <details id="lastVarsBox" class="last-vars" hidden>
+            <summary>Zuletzt von Streamer.bot empfangene Variablen <span id="lastVarsAt" class="hint"></span></summary>
+            <p class="hint">Klick auf einen Namen fügt <code>{name}</code> an der Cursorposition in die Text-Vorlage ein.</p>
+            <input id="varFilter" placeholder="Filter…" class="small-input">
+            <table class="vars"><tbody id="lastVarsTable"></tbody></table>
+          </details>
+
+          <div class="btn-row footer">
+            <button type="submit" class="btn">💾 Speichern</button>
+            <button type="button" id="dupBtn" class="btn sec">Duplizieren</button>
+            <span id="dirtyHint" class="hint" hidden>● ungespeicherte Änderungen</span>
+            <span class="spacer"></span>
+            <button type="button" id="delBtn" class="btn danger">Löschen</button>
+          </div>
+        </form>
+
+        <div class="panel preview-panel">
+          <div class="panel-head">
+            <h2>Vorschau</h2>
+            <button id="stopPreviewBtn" class="btn small sec">■ Stopp</button>
+          </div>
+          <div class="preview-wrap"><iframe class="preview-frame" src="/overlay?local=1" allow="autoplay"></iframe></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ MEDIEN -->
+  <section id="tab-media" class="tab" hidden>
+    <div class="panel">
+      <div id="dropzone" class="dropzone">
+        <div><b>Dateien hierher ziehen</b> oder
+          <label class="link">auswählen<input type="file" id="fileInput" multiple accept="video/*,audio/*,image/*,.webm,.mov" hidden></label>
+        </div>
+        <small id="uploadLimit" class="hint"></small>
+      </div>
+      <ul id="uploadList" class="upload-list"></ul>
+    </div>
+    <div class="panel">
+      <table class="table">
+        <thead><tr><th class="thumb-col"></th><th>Datei</th><th>Größe</th><th>Verwendet in</th><th></th></tr></thead>
+        <tbody id="mediaTable"></tbody>
+      </table>
+      <p id="mediaEmpty" class="hint" hidden>Noch keine Dateien vorhanden.</p>
+    </div>
+  </section>
+
+  <!-- ============================================================ WARTESCHLANGE -->
+  <section id="tab-queue" class="tab" hidden>
+    <div class="grid2 top-align">
+      <div class="panel">
+        <div class="panel-head"><h2>Läuft gerade</h2><button id="skipBtn2" class="btn small sec">⏭ Überspringen</button></div>
+        <div id="currentBox" class="hint">–</div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Warteschlange <span id="queueCount" class="hint"></span></h2><button id="clearBtn" class="btn small danger">Alle entfernen</button></div>
+        <ul id="queueList" class="queue-list"></ul>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><h2>Verlauf</h2><button id="clearHistoryBtn" class="btn small sec">Verlauf leeren</button></div>
+      <table class="table history">
+        <thead><tr><th>Zeit</th><th>Alert</th><th>Text</th><th>Medium</th><th>Status</th><th></th></tr></thead>
+        <tbody id="historyTable"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ============================================================ AUSSEHEN -->
+  <section id="tab-style" class="tab" hidden>
+    <div class="style-layout">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>custom.css</h2>
+          <div class="btn-row">
+            <button id="cssSampleBtn" class="btn sec small">▶ Beispiel-Alert</button>
+            <button id="cssSaveBtn" class="btn small">💾 Speichern <small>(Strg+S)</small></button>
+          </div>
+        </div>
+        <p class="hint">Nach dem Speichern laden alle OBS-Overlays das CSS automatisch neu. Eigene Schriften/Bilder in <code>config/assets/</code> ablegen und per <code>url("/config-assets/datei.woff2")</code> einbinden.</p>
+        <textarea id="cssEditor" spellcheck="false"></textarea>
+      </div>
+      <div class="panel preview-panel">
+        <div class="panel-head"><h2>Vorschau</h2></div>
+        <div class="preview-wrap"><iframe class="preview-frame" src="/overlay?local=1" allow="autoplay"></iframe></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ EINRICHTUNG -->
+  <section id="tab-setup" class="tab" hidden>
+    <div class="panel prose">
+      <p class="banner-inline">⚠️ <b>Nur im lokalen Netz betreiben.</b> Port nicht im Router freigeben und den Container nicht öffentlich bereitstellen – <code>/alert</code> und <code>/overlay</code> sind absichtlich ohne Passwort erreichbar, die Verbindung ist unverschlüsselt.</p>
+      <h2>1. OBS (Stream-PC)</h2>
+      <ol>
+        <li>Szene <b>„Alerts“</b> anlegen, darin eine <b>Browser</b>-Quelle mit der URL:
+          <div class="copy-row"><code id="overlayUrl"></code><button class="btn small sec" data-copy="overlayUrl">Kopieren</button></div>
+          Breite/Höhe = deine Canvas-Größe (z.B. 1920×1080). ✅ <i>Audio über OBS steuern</i>, ❌ <i>Quelle deaktivieren, wenn nicht sichtbar</i>.
+        </li>
+        <li>Die <b>Szene</b> „Alerts“ in allen anderen Szenen als Quelle einfügen (ganz oben). Die Browserquelle nicht duplizieren!</li>
+      </ol>
+
+      <h2>2. Streamer.bot (einmalig)</h2>
+      <ol>
+        <li>Neue Aktion <b>„Alert senden“</b> (ohne Trigger) → Sub-Action <i>Core → C# → Execute C# Code</i>.</li>
+        <li>Code einfügen: <a class="btn small" href="/api/streamerbot.cs">⬇ SendAlert.cs herunterladen</a> – die Adresse dieses Servers ist bereits eingetragen:
+          <div class="copy-row"><code id="alertUrl"></code></div>
+        </li>
+        <li><i>Compile</i> → <i>Save and Compile</i>.</li>
+      </ol>
+
+      <h2>3. Pro Ereignis</h2>
+      <p><b>Variante A – am einfachsten:</b> Füge der Aktion „Alert senden“ direkt die Trigger hinzu (Follow, Cheer, Raid, …). Der Alert-Name ist dann der Trigger-Name (z.B. „Follow“ → <code>follow</code>). Löse den Trigger in Streamer.bot einmal per <i>Test</i> aus – er erscheint links unter „Empfangen, aber nicht angelegt“ mitsamt allen Variablen.</p>
+      <p><b>Variante B – eigene Namen:</b> Eigene Aktion mit Trigger, darin:</p>
+      <ul>
+        <li><i>Core → Arguments → Set Argument</i>: <code>alertName</code> = z.B. <code>cheer_gross</code></li>
+        <li><i>Core → Actions → Run Action</i>: „Alert senden“, ✅ <i>Run Immediately</i></li>
+      </ul>
+      <p>So kannst du z.B. mit <i>If/Else</i> je nach Bits oder Sub-Tier unterschiedliche Alerts auslösen.</p>
+
+      <h2>Ohne C# (Fetch URL)</h2>
+      <p><i>Core → Network → Fetch URL</i> – Leerzeichen als <code>+</code>:</p>
+      <div class="copy-row"><code id="getExample"></code></div>
+
+      <h2>Stream Deck / Hotkeys</h2>
+      <p>Diese Adressen funktionieren ohne Passwort:</p>
+      <div class="copy-row"><code id="skipUrl"></code></div>
+      <div class="copy-row"><code id="clearUrl"></code></div>
+    </div>
+  </section>
+</main>
+
+<dialog id="mediaDialog" class="media-dialog">
+  <div class="dialog-head"><b id="mediaDialogTitle"></b><button class="btn small sec" id="mediaDialogClose">✕</button></div>
+  <div id="mediaDialogBody" class="checker"></div>
+</dialog>
+
+<div id="toasts"></div>
+<script src="/static/admin.js"></script>
+</body>
+</html>

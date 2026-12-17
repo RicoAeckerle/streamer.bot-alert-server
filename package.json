@@ -1,0 +1,14 @@
+{
+  "name": "streamerbot-alert-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Selbst gehosteter Alert-Server für Streamer.bot und OBS (Video + Text, Verwaltung im Browser)",
+  "main": "app/server.js",
+  "scripts": {
+    "start": "node app/server.js",
+    "check": "node --check app/server.js && for f in app/lib/*.js app/public/*.js; do node --check \"$f\" || exit 1; done"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
