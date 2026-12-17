@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <style>
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; font: 15px/1.35 Consolas, monospace; color: #e8e8ee; }
+    #liste { position: absolute; top: 20px; width: 560px; display: flex; flex-direction: column; gap: 6px; }
+    #liste.rechts { right: 20px; } #liste.links { left: 20px; }
+    .e { background: rgba(20, 20, 26, .85); border-left: 4px solid #9146ff; border-radius: 6px; padding: 6px 10px; }
+    .e.event { border-left-color: #3fb950; }
+    .k { color: #b9a2ff; } .event .k { color: #7ee787; } .t { color: #9a9aa8; font-size: 12px; }
+    .v { color: #c9c9d4; font-size: 12.5px; word-break: break-all; }
+  </style>
+</head>
+<body>
+  <div id="liste" class="rechts"></div>
+  <script src="/widget-sdk.js"></script>
+  <script>
+    const liste = document.getElementById('liste');
+    const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+    function zeigen(e) {
+      const el = document.createElement('div');
+      el.className = 'e ' + e.kind;
+      const vars = Object.entries(e.data || {}).filter(([k]) => !k.startsWith('__')).slice(0, 12)
+        .map(([k, v]) => `${esc(k)}=${esc(String(v).slice(0, 60))}`).join(' · ');
+      el.innerHTML = `<span class="k">${e.kind}: <b>${esc(e.type)}</b></span> <span class="t">${new Date(e.at).toLocaleTimeString('de-DE')}</span><div class="v">${vars}</div>`;
+      liste.prepend(el);
+      while (liste.children.length > AlertServer.settings.anzahl) liste.lastChild.remove();
+    }
+    AlertServer.ready(async (ctx) => {
+      liste.className = ctx.settings.position;
+      if (!ctx.preview) (await AlertServer.session.events({ limit: ctx.settings.anzahl })).forEach(zeigen);
+    });
+    AlertServer.on('settings', (s) => (liste.className = s.position));
+    AlertServer.on('event', zeigen);
+    AlertServer.on('session-reset', () => (liste.innerHTML = ''));
+  </script>
+</body>
+</html>

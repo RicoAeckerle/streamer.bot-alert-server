@@ -1,0 +1,22 @@
+{
+  "name": "Countdown (Beispiel)",
+  "description": "Einfacher Countdown als Vorlage für eigene Widgets. Starten z.B. mit /widget/countdown/start?minuten=5",
+  "version": "1.0.0",
+  "layer": "background",
+  "order": 0,
+  "stopDelay": 800,
+  "startData": { "minuten": 5 },
+  "fields": {
+    "titel": { "type": "text", "label": "Titel", "default": "Gleich geht's los" },
+    "endText": { "type": "text", "label": "Text bei 0", "default": "Los geht's!" },
+    "farbe": { "type": "color", "label": "Textfarbe", "default": "#ffffff" },
+    "akzent": { "type": "color", "label": "Akzentfarbe", "default": "#9146ff" },
+    "groesse": { "type": "range", "label": "Schriftgröße (px)", "min": 40, "max": 240, "step": 4, "default": 140 },
+    "position": {
+      "type": "select", "label": "Position", "default": "center",
+      "options": [ { "value": "center", "label": "Mitte" }, { "value": "top", "label": "Oben" }, { "value": "bottom", "label": "Unten" } ]
+    },
+    "autoEnde": { "type": "checkbox", "label": "Nach Ablauf automatisch beenden", "default": true },
+    "endeNach": { "type": "number", "label": "… nach Sekunden", "min": 0, "max": 600, "default": 10 }
+  }
+}

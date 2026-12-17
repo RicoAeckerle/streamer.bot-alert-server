@@ -9,10 +9,11 @@
 
 | Punkt | Bedeutung |
 |---|---|
-| **`/alert`, `/overlay`, `/skip`, `/clear` sind absichtlich ohne Passwort erreichbar** | So können Streamer.bot, OBS und das Stream Deck sie ohne Anmeldung nutzen. Wer diese Adressen erreicht, kann aber Alerts auslösen, überspringen oder die Warteschlange leeren und sieht deine Medien. |
+| **Die Adressen für Streamer.bot, OBS und Widgets sind absichtlich ohne Passwort erreichbar** | `/alert`, `/event`, `/overlay`, `/skip`, `/clear`, `/media/…`, `/widget/…` (Start/Stopp), `/widgets/…`, `/widget-api/…` (inkl. Widget-Speicher) und `/session/…` (Stream-Protokoll). So können Streamer.bot, OBS und das Stream Deck sie ohne Anmeldung nutzen. Wer sie erreicht, kann aber Alerts und Ereignisse auslösen, Widgets starten und stoppen, die Warteschlange leeren, das Stream-Protokoll (z. B. Namen deiner Chatter) lesen oder löschen und sieht deine Medien. |
 | **Keine Verschlüsselung (HTTP)** | Der Server spricht reines HTTP. Das Admin-Passwort und das Anmelde-Cookie gehen unverschlüsselt durchs Netz. |
 | **Ein einziges Admin-Passwort** | Es gibt keine Benutzerverwaltung, keine Zwei-Faktor-Anmeldung und nur einen einfachen Schutz gegen Durchprobieren. |
 | **Datei-Uploads** | Wer in der Verwaltung angemeldet ist, kann Dateien bis zur eingestellten Größe auf deinen Server laden. |
+| **Widgets führen JavaScript aus** | Ein Widget ist eine Webseite mit beliebigem Code. Es läuft in OBS und in der Verwaltung (Vorschau) und kann alle Adressen dieses Servers aufrufen. Installiere nur Widgets aus Quellen, denen du vertraust, und sieh dir fremden oder KI-generierten Code vorher an. |
 
 ## Pflicht-Empfehlungen
 
@@ -22,7 +23,8 @@
 4. Den eingebauten Netzwerkfilter **`ALLOWED_NETWORKS`** aktiv lassen. Standardmäßig sind nur private Netze erlaubt.
    Du kannst ihn weiter einschränken, z. B. auf `192.168.178.0/24`.
    `ALLOWED_NETWORKS=all` schaltet den Filter ab und ist **nicht empfohlen**.
-5. Den Ordner `/data` regelmäßig **sichern**.
+5. Nur **vertrauenswürdige Widgets** installieren.
+6. Den Ordner `/data` regelmäßig **sichern**.
 
 ## Zugriff von unterwegs
 
@@ -43,4 +45,5 @@ des jeweiligen Betreibers.
 
 ## Sicherheitsprobleme melden
 
-Bitte **kein öffentliches Issue** anlegen, sondern den Betreiber des Repositorys direkt kontaktieren.
+Bitte **kein öffentliches Issue** anlegen. Nutze die private Meldefunktion von GitHub
+(*Security → Report a vulnerability*) oder kontaktiere den Betreiber des Repositorys direkt.

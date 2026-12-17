@@ -7,10 +7,15 @@
   <link rel="stylesheet" href="/custom.css">
 </head>
 <body>
-  <div id="stage">
-    <div id="alert" class="alert">
-      <div id="media" class="alert-media"></div>
-      <div id="text" class="alert-text"></div>
+  <!-- Ebenen von unten nach oben: Hintergrund-Widgets, dauerhafte Widgets, Alerts -->
+  <div id="layer-background" class="layer"></div>
+  <div id="layer-persistent" class="layer"></div>
+  <div id="layer-alerts" class="layer">
+    <div id="stage">
+      <div id="alert" class="alert">
+        <div id="media" class="alert-media"></div>
+        <div id="text" class="alert-text"></div>
+      </div>
     </div>
   </div>
   <div id="debug"></div>

@@ -1,0 +1,16 @@
+{
+  "name": "Rahmen (Beispiel)",
+  "description": "Dauerhafter Rahmen um das Bild. Pulsiert kurz, wenn ein Alert läuft.",
+  "version": "1.0.0",
+  "layer": "persistent",
+  "order": 0,
+  "stopDelay": 500,
+  "fields": {
+    "farbe": { "type": "color", "label": "Farbe", "default": "#9146ff" },
+    "breite": { "type": "range", "label": "Breite (px)", "min": 1, "max": 40, "step": 1, "default": 6 },
+    "abstand": { "type": "range", "label": "Abstand zum Rand (px)", "min": 0, "max": 100, "step": 1, "default": 12 },
+    "radius": { "type": "range", "label": "Eckenradius (px)", "min": 0, "max": 80, "step": 1, "default": 18 },
+    "leuchten": { "type": "checkbox", "label": "Leuchten", "default": true },
+    "pulsBeiAlert": { "type": "checkbox", "label": "Bei Alerts pulsieren", "default": true }
+  }
+}

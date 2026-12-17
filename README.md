@@ -2,7 +2,8 @@
 
 Selbst gehosteter Alert-Dienst für **Streamer.bot** und **OBS**, als Docker-Container, z. B. auf Unraid.
 Streamer.bot schickt den Alert-Namen und die Variablen. Video, Text, Lautstärke und Aussehen verwaltest du im
-Browser. In OBS brauchst du **genau eine Browserquelle** für alle Alerts.
+Browser. In OBS brauchst du **genau eine Browserquelle** für alle Alerts – und für eigene HTML/JS-Overlays
+(Intro-Timer, Abspann, Rahmen …), die als **Widgets** parallel dazu laufen.
 
 > [!CAUTION]
 > **Nur für das lokale Netzwerk!** Stelle diesen Container **niemals öffentlich im Internet bereit**:
@@ -33,55 +34,47 @@ Streamer.bot ── Alert + Variablen ──► Alert-Server :8787 ◄── SSE
 - Verlauf der letzten 50 Alerts mit Variablen und „erneut abspielen“
 - CSS-Editor im Browser; OBS übernimmt Änderungen sofort
 - Warnung bei Formaten, die OBS nicht abspielt (H.265/HEVC, ProRes)
+- **Widgets:** eigene HTML/JS-Overlays in zwei Ebenen (*Hintergrund* und *Dauerhaft*), die neben den Alerts laufen
+  und sie nie blockieren. Start/Stopp per URL, Einstellungen als Formular, ZIP-Upload, Vorschau
+- **Ereignisse ohne Anzeige** (z. B. erste Chatnachricht) und ein **Stream-Protokoll** aller Alerts und Ereignisse,
+  z. B. für einen Abspann mit allen Chattern
 - **Netzwerkfilter:** standardmäßig nur Zugriff aus privaten Netzen
 - Alle Benutzerdaten liegen in **einem** persistenten Ordner (`/data`) und **bleiben bei Updates erhalten**
 - Keine npm-Abhängigkeiten, schlankes Image auf Basis von `node:22-alpine`
 
 ---
 
-## Installation auf Unraid (privates Image)
+## Image und Tags
 
-Das Image liegt **privat** in der GitHub Container Registry (`ghcr.io`). Deshalb muss sich Unraid einmalig anmelden.
+Das Image ist öffentlich: `ghcr.io/ricoaeckerle/streamer.bot-alert-server` – es ist **keine Anmeldung** nötig.
 
-### 1. GitHub-Token erstellen (einmalig)
-GitHub → *Settings* → *Developer settings* → *Personal access tokens* → **Tokens (classic)** → *Generate new token*:
-- Name: z. B. `unraid-ghcr`
-- Ablauf: nach Wunsch
-- Scope: **nur `read:packages`** (das Token kann damit nur Images herunterladen)
+| Tag | Inhalt | Für wen |
+|---|---|---|
+| `latest` | ausdrücklich freigegebene Version | alle (Standard im Unraid-Template) |
+| `beta` | zuletzt als nutzbar bestätigte Version | wer neue Funktionen früher möchte |
+| `dev` | immer der neueste Build, ungetestet | Entwicklung und Tests |
+| `0.1.0` … | eine feste Version | wer nichts automatisch aktualisieren will |
 
-### 2. Unraid bei ghcr.io anmelden
-Unraid → oben rechts **Terminal**:
+> [!NOTE]
+> Solange es noch keine freigegebene Version gibt, existiert `latest` noch nicht. Dann im Template oder in der
+> Compose-Datei `:dev` bzw. `:beta` eintragen.
+
+## Installation auf Unraid
+
+### 1. Template einrichten (einmalig)
+Unraid → oben rechts **Terminal** öffnen und einfügen:
 ```bash
-docker login ghcr.io -u RicoAeckerle
+wget -O /boot/config/plugins/dockerMan/templates-user/my-streamerbot-alert-server.xml https://raw.githubusercontent.com/RicoAeckerle/streamer.bot-alert-server/main/unraid/streamerbot-alert-server.xml
 ```
-Als Passwort das Token einfügen. Die Meldung `Login Succeeded` muss erscheinen.
+Alternativ die Datei [`unraid/streamerbot-alert-server.xml`](unraid/streamerbot-alert-server.xml) herunterladen und
+über die Freigabe `flash` nach `config/plugins/dockerMan/templates-user/` kopieren.
 
-### 3. Anmeldung nach Neustarts erhalten
-Unraid vergisst den Login bei jedem Neustart des Servers, weil `/root` im Arbeitsspeicher liegt. Ohne
-Login schlagen danach Installation und Updates fehl. Abhilfe mit dem Plugin **User Scripts** (aus den *Apps*):
-1. *Settings → User Scripts → Add new script* → Name `ghcr-login`
-2. Skript bearbeiten:
-   ```bash
-   #!/bin/bash
-   echo "DEIN_TOKEN" | docker login ghcr.io -u RicoAeckerle --password-stdin
-   ```
-3. Zeitplan: **At Startup of Array**
-
-> Das Token steht damit im Klartext auf dem USB-Stick. Gib ihm deshalb nur `read:packages`.
-
-### 4. Template einrichten (einmalig)
-Die Datei [`unraid/streamerbot-alert-server.xml`](unraid/streamerbot-alert-server.xml) auf den USB-Stick
-kopieren nach:
-```
-/boot/config/plugins/dockerMan/templates-user/my-streamerbot-alert-server.xml
-```
-Über das Netzwerk geht das z. B. so: Share `flash` (*Main → Flash → SMB Export*) → `\\UNRAID\flash\config\plugins\dockerMan\templates-user\`.
-
-### 5. Container anlegen
+### 2. Container anlegen
 *Docker* → **Add Container** → oben bei *Template* **`streamerbot-alert-server`** auswählen:
 
 | Feld | Wert | |
 |---|---|---|
+| Repository | `ghcr.io/ricoaeckerle/streamer.bot-alert-server:latest` | Tag nach Wunsch, siehe [Image und Tags](#image-und-tags) |
 | WebUI-Port | `8787` | frei wählbar |
 | **Daten (persistent)** | `/mnt/user/appdata/streamerbot-alert-server` | **alle** Benutzerdaten, diesen Ordner sichern |
 | **Admin-Passwort** | *dein Passwort* | Pflicht |
@@ -91,13 +84,12 @@ kopieren nach:
 | *Erweitert:* Erlaubte Netze | leer | leer = nur private Netze |
 
 **Apply**, dann im Docker-Tab auf das Icon → **WebUI** klicken (oder `http://UNRAID-IP:8787` öffnen) und anmelden.
-Beim ersten Start wird ein **Beispiel-Alert** mit Beispielvideo angelegt. Du kannst ihn später löschen,
-er kommt nicht wieder.
+Beim ersten Start werden ein **Beispiel-Alert** mit Beispielvideo und drei **Beispiel-Widgets** angelegt.
+Du kannst sie löschen, sie kommen nicht wieder.
 
 ### Updates
-*Docker* → **Check for Updates** → **Update**. Bei privaten Images erkennt Unraid neue Versionen nicht immer.
-Dann in der *Advanced View* auf **Force Update** klicken.
-Dein Ordner `/data` bleibt dabei **vollständig erhalten**.
+*Docker* → **Check for Updates** → **Update**. Dein Ordner `/data` bleibt dabei **vollständig erhalten**.
+Gespeicherte Daten aus älteren Versionen werden beim Start automatisch in das neue Format übernommen.
 
 ### Datensicherung
 Alles Wichtige liegt in **einem** Ordner, z. B. `/mnt/user/appdata/streamerbot-alert-server`:
@@ -108,11 +100,15 @@ config/custom.css      dein Aussehen
 config/state.json      Pause-Status und Verlauf
 config/.secret         Schlüssel für die Anmeldung (wird automatisch erzeugt)
 config/assets/         eigene Schriften/Bilder für das CSS (optional)
+config/widgets.json    Widgets: Einstellungen, Ebene, läuft/gestoppt
+config/widget-data/    Speicher der Widgets
+config/session.json    Stream-Protokoll
+widgets/               installierte Widgets (je ein Ordner)
 ```
 Das Plugin **Appdata Backup** sichert ihn automatisch mit.
 
 ### Ohne Unraid (docker compose)
-Siehe [`docker-compose.yml`](docker-compose.yml). Vorher wie oben `docker login ghcr.io` ausführen.
+Siehe [`docker-compose.yml`](docker-compose.yml): Passwort und Pfad anpassen, dann `docker compose up -d`.
 
 ---
 
@@ -170,6 +166,38 @@ Sternchen in Variablen (z. B. aus Chat-Nachrichten) werden nicht als Formatierun
 ### Stream Deck / Hotkeys (ohne Passwort)
 `http://UNRAID-IP:8787/skip` (aktuellen Alert überspringen) · `http://UNRAID-IP:8787/clear` (Warteschlange leeren)
 
+### Ereignisse ohne Anzeige (z. B. alle Chatter)
+Für Dinge, die nur gezählt bzw. gesammelt werden sollen, gibt es eine zweite Aktion **„Event senden“**
+(*Einrichtung → SendEvent.cs herunterladen*). Typischer Trigger: *Twitch → Chat → First Words*.
+Die Ereignisse landen im **Stream-Protokoll** und bei allen Widgets.
+Zurücksetzen beim Streamstart: `http://UNRAID-IP:8787/session/reset` (z. B. Trigger *Stream Online* → *Fetch URL*).
+
+---
+
+## Widgets (eigene HTML/JS-Overlays)
+
+Widgets laufen **parallel** zu den Alerts in derselben Browserquelle und blockieren sie nie:
+
+```
+oben    Alerts (Warteschlange)
+        Dauerhaft   – z. B. Rahmen, Info-Leiste
+unten   Hintergrund – z. B. Intro-Countdown, Abspann
+```
+
+- Installieren: *Verwaltung → Widgets → ZIP* (Ordner mit `index.html` und optional `widget.json`)
+- Steuern ohne Passwort: `/widget/<id>/start`, `/widget/<id>/stop`, `/widget/<id>/toggle`
+  (Startdaten als URL-Parameter, z. B. `/widget/countdown/start?minuten=10`)
+- Einstellungen aus der `widget.json` erscheinen als Formular und wirken sofort
+- Eigene Browserquelle nur für ein Widget: `/widget/<id>/view`
+
+Dokumentation:
+- [docs/overlay-typen.md](docs/overlay-typen.md) – Anforderungen an Video, Audio, Bild, Text und HTML
+- [docs/widgets.md](docs/widgets.md) – Widgets bauen: Manifest, SDK, Ereignisse, Stream-Protokoll
+- [docs/ki-prompt-widget.md](docs/ki-prompt-widget.md) – **fertiger Prompt**, um ein Widget mit einer KI zu bauen
+- Beispiele: [examples/widgets/](examples/widgets/)
+
+> ⚠️ Widgets führen JavaScript aus. Installiere nur Widgets aus Quellen, denen du vertraust.
+
 ---
 
 ## Videos vorbereiten
@@ -189,6 +217,8 @@ Sternchen in Variablen (z. B. aus Chat-Nachrichten) werden nicht als Formatierun
 | `TZ` | `Europe/Berlin` | Zeitzone |
 | `ALLOWED_NETWORKS` | private Netze¹ | Erlaubte Quell-Netze (kommagetrennt, CIDR). `all` = Filter aus (nicht empfohlen) |
 | `MAX_UPLOAD_MB` | `500` | Maximale Dateigröße beim Upload |
+| `MAX_WIDGET_MB` | `100` | Maximale entpackte Größe eines Widget-ZIPs |
+| `SESSION_MAX_EVENTS` | `5000` | Maximale Einträge im Stream-Protokoll |
 | `SESSION_DAYS` | `30` | So lange bleibst du angemeldet |
 | `PORT` | `8787` | Port im Container |
 | `DEFAULT_DURATION` | `6000` | Anzeigedauer (ms) für Alerts ohne Video |
@@ -204,13 +234,14 @@ Sternchen in Variablen (z. B. aus Chat-Nachrichten) werden nicht als Formatierun
 ## Fehlersuche
 | Problem | Lösung |
 |---|---|
-| Unraid: `unauthorized` / `denied` beim Installieren oder Update | `docker login ghcr.io` fehlt, z. B. nach einem Neustart, siehe Schritt 3 |
+| Unraid: `manifest unknown` / `not found` beim Installieren | Den Tag gibt es (noch) nicht, z. B. `latest` vor der ersten Freigabe. `:dev` oder `:beta` verwenden, siehe [Image und Tags](#image-und-tags) |
 | Streamer.bot-Log: `[Alert] … fehlgeschlagen` | `AlertUrl` prüfen. Ist `http://UNRAID-IP:8787/health` vom Gaming-PC aus erreichbar? |
 | `Zugriff verweigert` (403) | Die IP liegt nicht in `ALLOWED_NETWORKS`. Container-Log prüfen, dort steht die abgelehnte IP. |
 | `Alert „xyz“ ist nicht angelegt` | In der Verwaltung unter „Empfangen, aber nicht angelegt“ anlegen |
 | „OBS nicht verbunden“ | URL der Browserquelle prüfen, Quelle aktualisieren |
 | Kein Ton | Browserquelle im OBS-Mixer stumm? „Audio über OBS steuern“ aktiv? |
 | Ton doppelt | Browserquelle dupliziert: nur eine Instanz verwenden und per Szene einbinden |
+| Widget bleibt leer | Im Browser `http://UNRAID-IP:8787/widgets/<id>/index.html` öffnen und die Konsole (F12) prüfen |
 | Upload/Speichern schlägt fehl | Rechte in `/data` prüfen (PUID/PGID), Container-Log ansehen |
 
 ---
@@ -222,12 +253,14 @@ Sternchen in Variablen (z. B. aus Chat-Nachrichten) werden nicht als Formatierun
   Versions-Tag:
   1. Version in `package.json` setzen und `CHANGELOG.md` ergänzen, dann committen
   2. `git tag v0.1.0 && git push origin v0.1.0`
-  3. GitHub Actions baut `ghcr.io/ricoaeckerle/streamer.bot-alert-server:0.1.0` und `:latest`.
+  3. GitHub Actions baut `:0.1.0` und setzt `:dev` darauf.
      Der Build bricht ab, wenn Tag und `package.json` nicht zusammenpassen.
-- **Lokal starten:** `ADMIN_PASSWORD=test npm start` (Daten landen in `./data/`)
-- **Datenformat:** `alerts.json` und `state.json` haben ein Feld `version`. Formatänderungen werden beim Start
+- **Freigeben** (ohne neuen Build): *Actions → „Version freigeben“ → Run workflow* mit Version und Kanal
+  (`beta` oder `latest`). Der Tag zeigt danach auf genau dasselbe Image.
+- **Lokal starten:** `ADMIN_PASSWORD=test npm start` (Daten landen in `./data/`), Syntaxprüfung: `npm run check`
+- **Datenformat:** Die JSON-Dateien in `config/` haben ein Feld `version`. Formatänderungen werden beim Start
   automatisch migriert, damit Updates keine Daten verlieren.
 
 ## Lizenz
 
-Noch keine. Das Repository ist privat.
+[MIT](LICENSE). Nutzung auf eigene Verantwortung, siehe [SECURITY.md](SECURITY.md).

@@ -14,6 +14,7 @@ let currentTimer = null;
 let seq = 0;
 let state = { paused: false, history: [] };
 let saver = null;
+let connectHook = null;
 
 function init() {
   state = readJson(FILE, { version: FORMAT, paused: false, history: [] });
@@ -50,6 +51,7 @@ function addClient(req, res, ack) {
   clients.set(id, { res, ack });
   log(`Overlay verbunden (${id}${ack ? '' : ', nur Vorschau'}) – ${clients.size} aktiv`);
   sse(res, 'hello', { id });
+  if (connectHook) connectHook((ev, data) => sse(res, ev, data));
   const hb = setInterval(() => res.write(': ping\n\n'), 20000);
   req.on('close', () => {
     clearInterval(hb);
@@ -123,7 +125,7 @@ function pump() {
   current = queue.shift();
   historyStatus(current.id, 'läuft');
   log(`Spiele ${current.id} (noch ${queue.length} wartend)`);
-  broadcast('alert', { id: current.id, ...current.play });
+  broadcast('alert', { id: current.id, name: current.name || null, ...current.play });
 
   const limit = current.play.kind === 'video' || current.play.kind === 'audio'
     ? cfg.MAX_ALERT_MS
@@ -213,7 +215,12 @@ function shutdown() {
   for (const c of clients.values()) c.res.end();
 }
 
+/** Wird bei jeder neuen Overlay-Verbindung aufgerufen (z.B. um den Widget-Zustand zu senden) */
+function onConnect(fn) {
+  connectHook = fn;
+}
+
 module.exports = {
-  init, addClient, enqueue, finish, skip, clear, removeQueued, setPaused, replay, clearHistory,
+  init, addClient, onConnect, broadcast, enqueue, finish, skip, clear, removeQueued, setPaused, replay, clearHistory,
   snapshot, reloadCss, shutdown, overlayCount,
 };

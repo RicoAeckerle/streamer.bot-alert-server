@@ -79,11 +79,14 @@
     visiblePreview().contentWindow.postMessage({ type: 'play', alert }, location.origin);
   }
   function previewStop() {
-    $$('.preview-frame').forEach((f) => f.contentWindow.postMessage({ type: 'stop' }, location.origin));
+    $$('.preview-frame').forEach((f) => {
+      f.contentWindow.postMessage({ type: 'stop' }, location.origin);
+      f.contentWindow.postMessage({ type: 'widget-stop' }, location.origin);
+    });
   }
 
   // ================================================================ Tabs
-  const TABS = ['alerts', 'media', 'queue', 'style', 'setup'];
+  const TABS = ['alerts', 'media', 'widgets', 'queue', 'style', 'setup'];
   function showTab(name) {
     if (!TABS.includes(name)) name = 'alerts';
     TABS.forEach((t) => ($(`#tab-${t}`).hidden = t !== name));
@@ -91,7 +94,8 @@
     previewStop();
     if (name === 'media') loadMedia();
     if (name === 'style') loadCss();
-    if (name === 'queue') renderQueue(true);
+    if (name === 'queue') { renderQueue(true); loadSession(); }
+    if (name === 'widgets') loadWidgets();
     requestAnimationFrame(scalePreviews);
   }
   window.addEventListener('hashchange', () => showTab(location.hash.slice(1)));
@@ -554,7 +558,8 @@
     pb.classList.toggle('active', srv.paused);
     $('#pausedBanner').hidden = !srv.paused;
     renderUnknown(srv.unknown || []);
-    if (!$('#tab-queue').hidden) renderQueue();
+    if (!$('#tab-queue').hidden) { renderQueue(); loadSession(); }
+    if (!$('#tab-widgets').hidden && Date.now() - (window.__wLast || 0) > 3000) { window.__wLast = Date.now(); loadWidgets(); }
   }
 
   function renderQueue(force = false) {
@@ -618,6 +623,250 @@
     refreshState();
   };
 
+
+  // ================================================================ Widgets
+  let widgetsList = [];
+  let selWidget = null; // id
+  let widgetFormFor = null; // für welches Widget das Formular gefüllt ist
+
+  async function loadWidgets() {
+    try {
+      widgetsList = (await api('GET', '/api/widgets')).widgets;
+    } catch (e) { return fail(e); }
+    renderWidgetList();
+    if (selWidget && !widgetsList.some((w) => w.id === selWidget)) selWidget = null;
+    renderWidgetEditor();
+  }
+
+  function renderWidgetList() {
+    const ul = $('#widgetList');
+    if (!widgetsList.length) {
+      ul.innerHTML = '<li class="hint" style="cursor:default">Noch keine Widgets installiert.</li>';
+      return;
+    }
+    ul.innerHTML = widgetsList.map((w) => `
+      <li data-id="${esc(w.id)}" class="${w.id === selWidget ? 'active' : ''}">
+        <span class="dot ${w.running ? '' : 'off'}" title="${w.running ? 'läuft' : 'gestoppt'}"></span>
+        <span class="nm">${esc(w.name)}</span>
+        <span class="layer-tag">${w.layer === 'persistent' ? 'dauerhaft' : 'Hintergrund'}</span>
+      </li>`).join('');
+  }
+  $('#widgetList').addEventListener('click', (e) => {
+    const li = e.target.closest('li[data-id]');
+    if (!li) return;
+    selWidget = li.dataset.id;
+    widgetFormFor = null;
+    renderWidgetList();
+    renderWidgetEditor();
+  });
+
+  function fieldInput(key, f, value) {
+    const id = `wf-${key}`;
+    const desc = f.description ? `<span class="field-desc">${esc(f.description)}</span>` : '';
+    const label = (inner) => `<label for="${id}">${esc(f.label)}${inner}${desc}</label>`;
+    switch (f.type) {
+      case 'checkbox':
+        return `<label class="switch-row"><input type="checkbox" id="${id}" data-key="${esc(key)}" ${value ? 'checked' : ''}> ${esc(f.label)}${desc}</label>`;
+      case 'textarea':
+        return label(`<textarea id="${id}" data-key="${esc(key)}" rows="3">${esc(value)}</textarea>`);
+      case 'color':
+        return label(`<input type="color" id="${id}" data-key="${esc(key)}" value="${esc(String(value).slice(0, 7))}">`);
+      case 'number':
+      case 'range': {
+        const attrs = ['min', 'max', 'step'].filter((k) => f[k] !== undefined).map((k) => `${k}="${f[k]}"`).join(' ');
+        if (f.type === 'range') {
+          return label(` <b data-out="${esc(key)}">${esc(value)}</b><input type="range" id="${id}" data-key="${esc(key)}" ${attrs} value="${esc(value)}">`);
+        }
+        return label(`<input type="number" id="${id}" data-key="${esc(key)}" ${attrs} value="${esc(value)}">`);
+      }
+      case 'select':
+        return label(`<select id="${id}" data-key="${esc(key)}">${(f.options || []).map((o) =>
+          `<option value="${esc(o.value)}" ${String(o.value) === String(value) ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>`);
+      case 'media':
+        return label(`<select id="${id}" data-key="${esc(key)}"><option value="">– keine –</option>${mediaFiles.map((m) =>
+          `<option value="${esc(m.name)}" ${m.name === value ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>`);
+      default:
+        return label(`<input id="${id}" data-key="${esc(key)}" value="${esc(value)}">`);
+    }
+  }
+
+  function readWidgetFields() {
+    const out = {};
+    $$('#wFields [data-key]').forEach((el) => {
+      const k = el.dataset.key;
+      if (el.type === 'checkbox') out[k] = el.checked;
+      else if (el.type === 'number' || el.type === 'range') out[k] = Number(el.value);
+      else out[k] = el.value;
+    });
+    return out;
+  }
+  $('#wFields').addEventListener('input', (e) => {
+    if (e.target.type === 'range') {
+      const out = $(`[data-out="${e.target.dataset.key}"]`, $('#wFields'));
+      if (out) out.textContent = e.target.value;
+    }
+  });
+
+  function renderWidgetEditor() {
+    const w = widgetsList.find((x) => x.id === selWidget);
+    $('#widgetEmpty').hidden = !!w;
+    $('#widgetEditor').hidden = !w;
+    if (!w) return;
+    // Status immer aktualisieren
+    $('#wStatus').textContent = w.running ? 'läuft' : 'gestoppt';
+    $('#wStatus').className = 'status ' + (w.running ? 'gespielt' : 'entfernt');
+    if (widgetFormFor === w.id) return; // Formular nicht beim Tippen überschreiben
+    widgetFormFor = w.id;
+    $('#wTitle').textContent = w.name;
+    $('#wDesc').textContent = [w.description, w.version && `Version ${w.version}`, w.author && `von ${w.author}`, `Ordner: widgets/${w.id}`].filter(Boolean).join(' · ');
+    $('#wStartData').value = JSON.stringify(w.lastStartData || w.startData || {}, null, 1);
+    const sd = Object.entries(w.startData || {}).slice(0, 3).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
+    $('#wStartExample').textContent = `${location.origin}/widget/${w.id}/start${sd ? '?' + sd : ''}`;
+    const keys = Object.keys(w.fields || {});
+    $('#wFields').innerHTML = keys.map((k) => fieldInput(k, w.fields[k], w.settings[k])).join('');
+    $('#wNoFields').hidden = keys.length > 0;
+    $('#wSaveSettings').hidden = !keys.length;
+    $('#wLayer').value = w.layer;
+    $('#wOrder').value = w.order;
+    $('#wShowInMain').checked = w.showInMain;
+    const o = location.origin;
+    $('#wUrls').innerHTML = ['start', 'stop', 'toggle', 'view'].map((a, i) => `
+      <div class="copy-row"><code id="wUrl${i}">${esc(`${o}/widget/${w.id}/${a}`)}</code><button class="btn small sec" data-copy="wUrl${i}">Kopieren</button>
+      <small>${{ start: 'starten', stop: 'stoppen', toggle: 'umschalten', view: 'nur dieses Widget als eigene Browserquelle' }[a]}</small></div>`).join('');
+  }
+
+  function parseJson(text, what) {
+    const t = String(text || '').trim();
+    if (!t) return {};
+    try {
+      const v = JSON.parse(t);
+      if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error('kein Objekt');
+      return v;
+    } catch (e) {
+      throw new Error(`${what}: ungültiges JSON (${e.message})`);
+    }
+  }
+
+  $('#wStart').onclick = async () => {
+    try {
+      await api('POST', '/api/widgets/start', { id: selWidget, startData: parseJson($('#wStartData').value, 'Startdaten') });
+      toast('Widget live gestartet');
+      await loadWidgets();
+      refreshState();
+    } catch (e) { fail(e); }
+  };
+  $('#wStop').onclick = async () => {
+    try {
+      await api('POST', '/api/widgets/stop', { id: selWidget });
+      toast('Widget gestoppt');
+      loadWidgets();
+    } catch (e) { fail(e); }
+  };
+  $('#wPreview').onclick = () => {
+    const w = widgetsList.find((x) => x.id === selWidget);
+    if (!w) return;
+    try {
+      const startData = parseJson($('#wStartData').value, 'Startdaten');
+      visiblePreview().contentWindow.postMessage({
+        type: 'widget-preview',
+        widget: { id: w.id, layer: w.layer, order: w.order, src: w.src, stopDelay: w.stopDelay, startData, settings: { ...w.settings, ...readWidgetFields() } },
+      }, location.origin);
+    } catch (e) { fail(e); }
+  };
+  $('#wStopPreview').onclick = () => visiblePreview().contentWindow.postMessage({ type: 'widget-stop' }, location.origin);
+  $('#wSendEvent').onclick = () => {
+    try {
+      const data = parseJson($('#wEvData').value, 'Daten');
+      const type = $('#wEvType').value.trim() || 'test';
+      visiblePreview().contentWindow.postMessage({
+        type: 'widget-event',
+        event: { id: 'test-' + Date.now(), at: Date.now(), kind: $('#wEvKind').value, type, data },
+      }, location.origin);
+      toast('Test-Ereignis an die Vorschau gesendet');
+    } catch (e) { fail(e); }
+  };
+  $('#wSaveSettings').onclick = async () => {
+    try {
+      await api('POST', '/api/widgets/settings', { id: selWidget, settings: readWidgetFields() });
+      toast('Einstellungen gespeichert');
+      widgetFormFor = null;
+      loadWidgets();
+    } catch (e) { fail(e); }
+  };
+  $('#wSaveOptions').onclick = async () => {
+    try {
+      await api('POST', '/api/widgets/options', {
+        id: selWidget,
+        options: { layer: $('#wLayer').value, order: $('#wOrder').value, showInMain: $('#wShowInMain').checked },
+      });
+      toast('Anzeige gespeichert');
+      widgetFormFor = null;
+      loadWidgets();
+    } catch (e) { fail(e); }
+  };
+  $('#wDelete').onclick = async () => {
+    const w = widgetsList.find((x) => x.id === selWidget);
+    if (!w || !confirm(`Widget „${w.name}“ inkl. aller Dateien und gespeicherter Daten löschen?`)) return;
+    try {
+      await api('POST', '/api/widgets/delete', { id: w.id });
+      toast('Widget gelöscht');
+      selWidget = null;
+      loadWidgets();
+    } catch (e) { fail(e); }
+  };
+
+  async function uploadWidgetZip(file, overwrite = false) {
+    if (!file) return;
+    if (!/\.zip$/i.test(file.name)) return toast('Bitte eine ZIP-Datei wählen', 'err');
+    try {
+      const r = await fetch(`/api/widgets/upload${overwrite ? '?overwrite=1' : ''}`, {
+        method: 'PUT', headers: { 'X-Admin': '1', 'Content-Type': 'application/zip' }, body: file,
+      });
+      const d = await r.json();
+      if (r.status === 409 && d.exists) {
+        if (confirm(`Widget „${d.id}“ existiert bereits. Ersetzen? (Einstellungen und gespeicherte Daten bleiben erhalten)`)) return uploadWidgetZip(file, true);
+        return;
+      }
+      if (!d.ok) throw new Error(d.error || 'Upload fehlgeschlagen');
+      toast(`Widget „${d.widget.name}“ installiert`);
+      selWidget = d.widget.id;
+      widgetFormFor = null;
+      loadWidgets();
+    } catch (e) { fail(e); }
+  }
+  $('#widgetZipInput').addEventListener('change', (e) => {
+    uploadWidgetZip(e.target.files[0]);
+    e.target.value = '';
+  });
+  const wdz = $('#widgetDrop');
+  ['dragenter', 'dragover'].forEach((ev) => wdz.addEventListener(ev, (e) => { e.preventDefault(); wdz.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach((ev) => wdz.addEventListener(ev, (e) => { e.preventDefault(); wdz.classList.remove('over'); }));
+  wdz.addEventListener('drop', (e) => uploadWidgetZip(e.dataTransfer.files[0]));
+
+  // ================================================================ Stream-Protokoll
+  let lastSessionJson = '';
+  async function loadSession() {
+    let s;
+    try { s = await api('GET', '/api/session'); } catch { return; }
+    const json = JSON.stringify(s);
+    if (json === lastSessionJson) return;
+    lastSessionJson = json;
+    $('#sessionSince').textContent = `seit ${new Date(s.startedAt).toLocaleString('de-DE')} · ${s.total} Einträge`;
+    $('#sessionTypes').innerHTML = Object.entries(s.types).sort((a, b) => b[1] - a[1])
+      .map(([k, n]) => `<span class="chip">${esc(k)}: ${n}</span>`).join('') || '<span class="hint">Noch keine Einträge.</span>';
+    $('#sessionTable').innerHTML = s.last.map((e) => `
+      <tr><td>${fmtTime(e.at)}</td><td><span class="src-tag">${esc(e.kind)}</span></td><td><b>${esc(e.type)}</b></td>
+      <td><details class="vars-detail"><summary>${Object.keys(e.data || {}).length} Werte${e.data && e.data.user ? ` · ${esc(e.data.user)}` : ''}</summary><pre>${esc(JSON.stringify(e.data, null, 1))}</pre></details></td></tr>`).join('');
+  }
+  $('#sessionResetBtn').onclick = async () => {
+    if (!confirm('Stream-Protokoll leeren? (z.B. für einen neuen Stream)')) return;
+    try {
+      const r = await api('POST', '/api/session/reset');
+      toast(`${r.removed} Einträge entfernt`);
+      loadSession();
+    } catch (e) { fail(e); }
+  };
+
   // ================================================================ Aussehen
   let cssLoaded = false;
   async function loadCss(force = false) {
@@ -662,6 +911,7 @@
     $('#getExample').textContent = `${o}/alert?alert=follow&user=%user%`;
     $('#skipUrl').textContent = `${o}/skip`;
     $('#clearUrl').textContent = `${o}/clear`;
+    $('#sessionResetUrl').textContent = `${o}/session/reset`;
   }
   document.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-copy]');

@@ -1,5 +1,7 @@
 # Beispiel für docker compose (z.B. Unraid-Plugin "Compose Manager" oder andere Docker-Hosts).
-# Vorher einmalig: docker login ghcr.io  (Image ist privat)
+# Das Image ist öffentlich, eine Anmeldung ist nicht nötig.
+# Tags: latest (freigegeben), beta (bestätigt), dev (neuester Build), 0.1.0 (feste Version).
+# Solange es noch keine Freigabe gibt, existiert "latest" noch nicht -> ":dev" oder ":beta" verwenden.
 #
 # ACHTUNG: Nur im lokalen Netz betreiben – Port NICHT im Router freigeben (siehe SECURITY.md).
 services:
@@ -17,5 +19,5 @@ services:
       # MAX_UPLOAD_MB: "500"
       # ALLOWED_NETWORKS: "192.168.178.0/24"
     volumes:
-      # ALLE Benutzerdaten (Videos, Alerts, Aussehen, Verlauf) – bleibt bei Updates erhalten, sichern!
+      # ALLE Benutzerdaten (Videos, Alerts, Widgets, Aussehen, Verlauf) – bleibt bei Updates erhalten, sichern!
       - /mnt/user/appdata/streamerbot-alert-server:/data

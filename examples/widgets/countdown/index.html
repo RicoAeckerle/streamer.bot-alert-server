@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <style>
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+    body { display: flex; justify-content: center; font-family: "Segoe UI", Roboto, Arial, sans-serif; }
+    body.pos-center { align-items: center; }
+    body.pos-top { align-items: flex-start; padding-top: 6vh; box-sizing: border-box; }
+    body.pos-bottom { align-items: flex-end; padding-bottom: 8vh; box-sizing: border-box; }
+    #box { text-align: center; opacity: 0; transform: translateY(20px); transition: opacity .6s, transform .6s; }
+    #box.on { opacity: 1; transform: none; }
+    #titel { font-size: calc(var(--size) * .3); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--akzent); }
+    #zeit { font-size: var(--size); font-weight: 800; color: var(--farbe); font-variant-numeric: tabular-nums;
+            text-shadow: 0 4px 18px rgba(0,0,0,.7); }
+  </style>
+</head>
+<body class="pos-center">
+  <div id="box"><div id="titel"></div><div id="zeit">--:--</div></div>
+  <script src="/widget-sdk.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let ende = 0, fertigGemeldet = false, timer = null;
+
+    function anwenden(s) {
+      document.body.style.setProperty('--farbe', s.farbe);
+      document.body.style.setProperty('--akzent', s.akzent);
+      document.body.style.setProperty('--size', s.groesse + 'px');
+      document.body.className = 'pos-' + s.position;
+      $('titel').textContent = s.titel;
+    }
+
+    function tick() {
+      const s = AlertServer.settings;
+      const rest = Math.max(0, Math.round((ende - Date.now()) / 1000));
+      if (rest > 0) {
+        $('zeit').textContent = String(Math.floor(rest / 60)).padStart(2, '0') + ':' + String(rest % 60).padStart(2, '0');
+      } else {
+        $('zeit').textContent = s.endText;
+        if (s.autoEnde && !fertigGemeldet) {
+          fertigGemeldet = true;
+          setTimeout(() => AlertServer.done(), s.endeNach * 1000);
+        }
+      }
+    }
+
+    AlertServer.ready(async (ctx) => {
+      anwenden(ctx.settings);
+      // Endzeit pro Start merken -> nach einem Neuladen von OBS läuft der Countdown korrekt weiter
+      const key = 'ende-' + (ctx.runId || 'vorschau');
+      ende = await AlertServer.storage.get(key);
+      if (!ende) {
+        const minuten = parseFloat(ctx.startData.minuten ?? 5) || 0;
+        const sekunden = parseFloat(ctx.startData.sekunden ?? 0) || 0;
+        ende = Date.now() + (minuten * 60 + sekunden) * 1000;
+        await AlertServer.storage.setAll({ [key]: ende }); // alte Einträge verwerfen
+      }
+      tick();
+      timer = setInterval(tick, 250);
+      $('box').classList.add('on');
+    });
+
+    AlertServer.on('settings', anwenden);
+    AlertServer.on('stop', () => $('box').classList.remove('on')); // ausblenden (stopDelay im widget.json)
+  </script>
+</body>
+</html>

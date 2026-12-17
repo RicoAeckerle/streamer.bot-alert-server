@@ -27,8 +27,10 @@ module.exports = {
   MEDIA_DIR: path.resolve(env('MEDIA_DIR', path.join(DATA_DIR, 'media'))),
   CONFIG_DIR: path.resolve(env('CONFIG_DIR', path.join(DATA_DIR, 'config'))),
   ALLOWED_NETWORKS: env('ALLOWED_NETWORKS', PRIVATE_NETWORKS),
+  WIDGETS_DIR: path.resolve(env('WIDGETS_DIR', path.join(DATA_DIR, 'widgets'))),
   PUBLIC_DIR: path.join(ROOT, 'public'),
   DEFAULTS_DIR: path.join(ROOT, 'defaults'),
+  EXAMPLES_DIR: path.join(ROOT, '..', 'examples', 'widgets'),
 
   ADMIN_PASSWORD: env('ADMIN_PASSWORD', ''),
   SESSION_DAYS: envInt('SESSION_DAYS', 30),
@@ -41,4 +43,6 @@ module.exports = {
   QUEUE_MAX: envInt('QUEUE_MAX', 100),
   HISTORY_MAX: envInt('HISTORY_MAX', 50),
   MAX_UPLOAD_MB: envInt('MAX_UPLOAD_MB', 500),
+  MAX_WIDGET_MB: envInt('MAX_WIDGET_MB', 100), // max. entpackte Größe eines Widget-ZIPs
+  SESSION_MAX_EVENTS: envInt('SESSION_MAX_EVENTS', 5000), // Stream-Protokoll
 };

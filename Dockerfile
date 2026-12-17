@@ -9,6 +9,7 @@ LABEL org.opencontainers.image.title="streamerbot-alert-server" \
 WORKDIR /app
 COPY package.json ./
 COPY app/ ./app/
+COPY examples/ ./examples/
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
 

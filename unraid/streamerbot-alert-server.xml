@@ -9,10 +9,10 @@
   <Privileged>false</Privileged>
   <Support>https://github.com/RicoAeckerle/streamer.bot-alert-server</Support>
   <Project>https://github.com/RicoAeckerle/streamer.bot-alert-server</Project>
-  <Overview>Selbst gehosteter Alert-Server für Streamer.bot und OBS: Video und Text als Alert, eine einzige Browserquelle in OBS, Verwaltung im Browser.[br][br][b]WICHTIG:[/b] Nur für das lokale Netz gedacht. Port NICHT im Router freigeben und den Container nicht öffentlich erreichbar machen.</Overview>
+  <Overview>Selbst gehosteter Alert-Server für Streamer.bot und OBS: Video und Text als Alert, eine einzige Browserquelle in OBS, Verwaltung im Browser. Eigene HTML/JS-Overlays (Widgets) laufen parallel in derselben Quelle.[br][br]Tags: latest (freigegeben), beta, dev (neuester Build). Vor der ersten Freigabe :dev oder :beta verwenden.[br][br][b]WICHTIG:[/b] Nur für das lokale Netz gedacht. Port NICHT im Router freigeben und den Container nicht öffentlich erreichbar machen.</Overview>
   <Category>Tools: MediaApp:Video</Category>
   <WebUI>http://[IP]:[PORT:8787]/admin</WebUI>
-  <TemplateURL/>
+  <TemplateURL>https://raw.githubusercontent.com/RicoAeckerle/streamer.bot-alert-server/main/unraid/streamerbot-alert-server.xml</TemplateURL>
   <Icon/>
   <ExtraParams/>
   <PostArgs/>
@@ -22,7 +22,7 @@
   <DonateLink/>
   <Requires/>
   <Config Name="WebUI-Port" Target="8787" Default="8787" Mode="tcp" Description="Port für Verwaltung, OBS-Overlay und Streamer.bot" Type="Port" Display="always" Required="true" Mask="false">8787</Config>
-  <Config Name="Daten (persistent)" Target="/data" Default="/mnt/user/appdata/streamerbot-alert-server" Mode="rw" Description="ALLE Benutzerdaten: Videos (media/), Alerts, Aussehen, Verlauf (config/). Diesen Ordner sichern." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/streamerbot-alert-server</Config>
+  <Config Name="Daten (persistent)" Target="/data" Default="/mnt/user/appdata/streamerbot-alert-server" Mode="rw" Description="ALLE Benutzerdaten: Videos (media/), Widgets (widgets/), Alerts, Aussehen, Verlauf (config/). Diesen Ordner sichern." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/streamerbot-alert-server</Config>
   <Config Name="Admin-Passwort" Target="ADMIN_PASSWORD" Default="" Mode="" Description="Pflicht: Passwort für die Verwaltung (/admin). Ohne Passwort ist die Verwaltung gesperrt." Type="Variable" Display="always" Required="true" Mask="true"/>
   <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="Benutzer-ID für die Dateien in /data (Unraid: 99 = nobody)" Type="Variable" Display="always" Required="false" Mask="false">99</Config>
   <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Gruppen-ID für die Dateien in /data (Unraid: 100 = users)" Type="Variable" Display="always" Required="false" Mask="false">100</Config>

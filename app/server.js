@@ -20,6 +20,8 @@ const alerts = require('./lib/alerts');
 const queue = require('./lib/queue');
 const auth = require('./lib/auth');
 const netfilter = require('./lib/netfilter');
+const widgets = require('./lib/widgets');
+const session = require('./lib/session');
 
 // ------------------------------------------------------------ Start
 for (const dir of [cfg.CONFIG_DIR, cfg.MEDIA_DIR]) {
@@ -55,6 +57,9 @@ if (!fs.existsSync(INIT_MARK)) {
         }],
       }, null, 2));
       log('Erster Start: Beispiel-Alert „beispiel“ angelegt');
+      fs.mkdirSync(cfg.WIDGETS_DIR, { recursive: true });
+      const n = widgets.installExamples();
+      if (n) log(`Erster Start: ${n} Beispiel-Widget(s) installiert`);
     }
     fs.writeFileSync(INIT_MARK, new Date().toISOString());
   } catch (e) {
@@ -66,6 +71,17 @@ netfilter.init();
 alerts.init();
 queue.init();
 auth.init();
+session.init();
+// Widgets: Änderungen sofort an alle Overlays, neue Overlays bekommen den aktuellen Stand
+widgets.init((list) => queue.broadcast('widgets', { list }));
+queue.onConnect((send) => send('widgets', { list: widgets.runningList() }));
+
+/** Alerts und Ereignisse ins Stream-Protokoll schreiben und an Widgets weiterreichen */
+function logEvent(kind, type, vars) {
+  const entry = session.add(kind, type, vars);
+  queue.broadcast('event', entry);
+  return entry;
+}
 
 const page = (name) => path.join(cfg.PUBLIC_DIR, name);
 const redirect = (res, to, headers = {}) => {
@@ -84,6 +100,7 @@ async function handleAlert(req, res, url) {
   for (const [k, v] of Object.entries(p)) if (!RESERVED.has(k) && typeof v !== 'object') rawVars[k] = v;
   const vars = alerts.cleanVars(rawVars);
   const name = slugName(p.alert || p.alertName || '');
+  if (name || p.video || p.text || vars.alertVideo || vars.alertText) logEvent('alert', name || 'direkt', vars);
 
   // 1) Angelegter Alert
   const def = name ? alerts.get(name) : null;
@@ -122,6 +139,28 @@ async function handleAlert(req, res, url) {
     throw new HttpError(404, `Alert „${name}“ ist nicht angelegt – in der Verwaltung unter „Empfangen, aber nicht angelegt“ anlegen`);
   }
   throw new HttpError(400, 'Parameter "alert" (Alert-Name) fehlt');
+}
+
+// ------------------------------------------------------------ /event und Widget-Startdaten
+const EVENT_RESERVED = new Set(['type', 'event', 'eventType', 'data', 'vars', 'token']);
+
+/** Ereignis ohne Anzeige: landet im Stream-Protokoll und geht an alle Widgets (z.B. "first-words" für Chatter) */
+async function handleEvent(req, res, url) {
+  const body = await readBody(req);
+  const p = { ...Object.fromEntries(url.searchParams), ...(body && typeof body === 'object' && !Array.isArray(body) ? body : {}) };
+  const raw = p.data && typeof p.data === 'object' ? { ...p.data } : p.vars && typeof p.vars === 'object' ? { ...p.vars } : {};
+  for (const [k, v] of Object.entries(p)) if (!EVENT_RESERVED.has(k) && typeof v !== 'object') raw[k] = v;
+  const type = slugName(p.type || p.event || p.eventType || '');
+  if (!type) throw new HttpError(400, 'Parameter "type" (Ereignistyp) fehlt');
+  const entry = logEvent('event', type, alerts.cleanVars(raw));
+  return sendJson(res, 200, { ok: true, id: entry.id, type });
+}
+
+async function widgetStartData(req, url) {
+  const body = await readBody(req);
+  const data = body && typeof body === 'object' && !Array.isArray(body) ? { ...body } : {};
+  for (const [k, v] of url.searchParams) if (!(k in data)) data[k] = v;
+  return data;
 }
 
 // ------------------------------------------------------------ Verwaltungs-API
@@ -219,6 +258,34 @@ async function handleApi(req, res, url, p) {
     return sendJson(res, 200, { ok: true });
   }
 
+  // --- Widgets
+  if (p === '/api/widgets' && M === 'GET') return sendJson(res, 200, { ok: true, widgets: widgets.list() });
+  if (p === '/api/widgets/upload' && (M === 'PUT' || M === 'POST')) {
+    const buf = await readRaw(req, cfg.MAX_WIDGET_MB * 1048576 + 1048576);
+    const w = widgets.installZip(buf, url.searchParams.get('id') || '', url.searchParams.get('overwrite') === '1');
+    return sendJson(res, 200, { ok: true, widget: w });
+  }
+  if (p.startsWith('/api/widgets/') && M === 'POST') {
+    const action = p.slice('/api/widgets/'.length);
+    const b = await readBody(req);
+    if (action === 'start') return sendJson(res, 200, { ok: true, ...widgets.start(b.id, b.startData) });
+    if (action === 'stop') return sendJson(res, 200, { ok: true, ...widgets.stop(b.id) });
+    if (action === 'settings') return sendJson(res, 200, { ok: true, settings: widgets.saveSettings(b.id, b.settings) });
+    if (action === 'options') return sendJson(res, 200, { ok: true, widget: widgets.setOptions(b.id, b.options) });
+    if (action === 'delete') {
+      widgets.remove(b.id);
+      return sendJson(res, 200, { ok: true });
+    }
+  }
+
+  // --- Stream-Protokoll
+  if (p === '/api/session' && M === 'GET') return sendJson(res, 200, { ok: true, ...session.summary() });
+  if (p === '/api/session/reset' && M === 'POST') {
+    const removed = session.reset();
+    queue.broadcast('session-reset', { at: Date.now() });
+    return sendJson(res, 200, { ok: true, removed });
+  }
+
   // --- Aussehen
   if (p === '/api/css' && M === 'GET') {
     let css = '';
@@ -240,13 +307,14 @@ async function handleApi(req, res, url, p) {
   }
 
   // --- Einrichtung
-  if (p === '/api/streamerbot.cs' && M === 'GET') {
+  if ((p === '/api/streamerbot.cs' || p === '/api/streamerbot-event.cs') && M === 'GET') {
     const host = String(req.headers.host || `localhost:${cfg.PORT}`).replace(/[^A-Za-z0-9.:\-[\]]/g, '');
-    const code = fs.readFileSync(path.join(cfg.DEFAULTS_DIR, 'SendAlert.cs'), 'utf8')
-      .replace('http://192.168.178.10:8787/alert', `http://${host}/alert`);
+    const file = p === '/api/streamerbot.cs' ? 'SendAlert.cs' : 'SendEvent.cs';
+    const code = fs.readFileSync(path.join(cfg.DEFAULTS_DIR, file), 'utf8')
+      .replace(/http:\/\/192\.168\.178\.10:8787\//g, `http://${host}/`);
     res.writeHead(200, {
       'Content-Type': 'text/plain; charset=utf-8',
-      'Content-Disposition': 'attachment; filename="SendAlert.cs"',
+      'Content-Disposition': `attachment; filename="${file}"`,
       'Cache-Control': 'no-store',
     });
     return res.end(code);
@@ -265,6 +333,7 @@ async function handle(req, res) {
   if (p === '/') return redirect(res, '/admin');
   if (p === '/health') return sendJson(res, 200, { ok: true, version: cfg.VERSION });
   if (p === '/overlay') return media.serveFile(req, res, page('overlay.html'));
+  if (p === '/widget-sdk.js') return media.serveFile(req, res, page('widget-sdk.js'));
   if (p.startsWith('/static/')) return media.serveFile(req, res, page(path.basename(p)));
   if (p === '/custom.css') {
     if (fs.existsSync(CSS_FILE)) return media.serveFile(req, res, CSS_FILE);
@@ -288,6 +357,49 @@ async function handle(req, res) {
     return sendJson(res, 200, { ok: true });
   }
   if (p === '/alert') return handleAlert(req, res, url);
+  if (p === '/event') return handleEvent(req, res, url);
+  if (p === '/session/events' && M === 'GET') {
+    return sendJson(res, 200, { ok: true, ...session.query(Object.fromEntries(url.searchParams)) }, { 'Access-Control-Allow-Origin': '*' });
+  }
+  if (p === '/session/reset') {
+    await readBody(req);
+    const removed = session.reset();
+    queue.broadcast('session-reset', { at: Date.now() });
+    return sendJson(res, 200, { ok: true, removed });
+  }
+  let m;
+  if ((m = /^\/widget\/([^/]+)\/(start|stop|toggle|view)$/.exec(p))) {
+    const id = decodeURIComponent(m[1]);
+    if (m[2] === 'view') return redirect(res, `/overlay?widget=${encodeURIComponent(slugName(id))}`);
+    const data = await widgetStartData(req, url);
+    const r = m[2] === 'start' ? widgets.start(id, data) : m[2] === 'stop' ? widgets.stop(id) : widgets.toggle(id, data);
+    return sendJson(res, 200, { ok: true, ...r });
+  }
+  if ((m = /^\/widgets\/([^/]+)(?:\/(.*))?$/.exec(url.pathname))) {
+    return media.serveFile(req, res, widgets.filePath(decodeURIComponent(m[1]), decodeURIComponent(m[2] || '')));
+  }
+  if ((m = /^\/widget-api\/([^/]+)\/(context|done|storage)$/.exec(p))) {
+    const id = decodeURIComponent(m[1]);
+    if (m[2] === 'context') return sendJson(res, 200, { ok: true, ...widgets.context(id) });
+    if (m[2] === 'done' && M === 'POST') {
+      const b = await readBody(req);
+      return sendJson(res, 200, { ok: true, stopped: widgets.done(id, String(b.runId || '')) });
+    }
+    if (m[2] === 'storage') {
+      if (M === 'GET') return sendJson(res, 200, { ok: true, data: widgets.storageGet(id) });
+      if (M === 'PUT') {
+        const b = await readBody(req, 1100 * 1024);
+        return sendJson(res, 200, { ok: true, data: widgets.storageWrite(id, b && typeof b === 'object' ? b : {}) });
+      }
+      if (M === 'POST') {
+        const b = await readBody(req, 1100 * 1024);
+        if (!b.key) throw new HttpError(400, '"key" fehlt');
+        widgets.storageSet(id, b.key, b.value);
+        return sendJson(res, 200, { ok: true });
+      }
+      if (M === 'DELETE') return sendJson(res, 200, { ok: true, data: widgets.storageWrite(id, {}) });
+    }
+  }
   if (p === '/skip') {
     await readBody(req);
     return sendJson(res, 200, { ok: true, skipped: queue.skip() });
@@ -357,6 +469,8 @@ const shutdown = () => {
   log('Beende…');
   queue.shutdown();
   alerts.flush();
+  widgets.flush();
+  session.flush();
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 2000).unref();
 };

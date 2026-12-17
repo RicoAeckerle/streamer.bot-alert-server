@@ -1,0 +1,294 @@
+# Widgets – eigene HTML/JS-Overlays
+
+Widgets sind kleine Webseiten (HTML/CSS/JS), die **neben** den Alerts in derselben OBS-Browserquelle laufen:
+Intro-Countdown, Abspann mit allen Chattern, Rahmen, Ziel-Balken, Uhr …
+Sie stehen **nicht** in der Warteschlange und blockieren keine Alerts. Alerts liegen immer obenauf.
+
+> ⚠️ Ein Widget führt **beliebigen JavaScript-Code** aus. Installiere nur Widgets aus Quellen, denen du vertraust.
+
+Inhalt: [Ebenen](#ebenen) · [Aufbau](#aufbau-eines-widgets) · [widget.json](#widgetjson) ·
+[Installieren](#installieren) · [Starten und Stoppen](#starten-und-stoppen) · [SDK](#das-sdk-windowalertserver) ·
+[Ereignisse](#ereignisse-aus-streamerbot) · [Stream-Protokoll](#stream-protokoll) · [Lebenszyklus](#lebenszyklus) ·
+[Entwickeln und testen](#entwickeln-und-testen) · [Beispiel: Abspann](#beispiel-abspann-skizze)
+
+Einen fertigen Prompt, um ein Widget mit einer KI (ChatGPT, Claude …) bauen zu lassen, gibt es in
+**[ki-prompt-widget.md](ki-prompt-widget.md)**.
+
+---
+
+## Ebenen
+
+| Ebene | `layer` | Typisch | |
+|---|---|---|---|
+| Alerts | – | Follow, Sub, Raid … | immer oben, Warteschlange |
+| **Dauerhaft** | `persistent` | Rahmen, Info-Leiste, Logo | über dem Hintergrund |
+| **Hintergrund** | `background` | Intro-Timer, Abspann, „Pause“-Bildschirm | ganz unten |
+
+Innerhalb einer Ebene entscheidet `order` (höher = weiter oben). Ebene, Reihenfolge und ob das Widget in der
+Haupt-Browserquelle erscheint, lassen sich in der Verwaltung pro Widget überschreiben.
+
+Mehrere Widgets können gleichzeitig laufen. Jedes Widget läuft in einem eigenen, randlosen `<iframe>` über
+die ganze Fläche der Browserquelle.
+
+## Aufbau eines Widgets
+
+```
+mein-widget/
+├── index.html      Pflicht
+├── widget.json     empfohlen (Name, Ebene, Einstellungen)
+├── style.css       beliebig viele weitere Dateien …
+├── script.js
+└── bilder/logo.png
+```
+
+Mindestanforderungen an `index.html`:
+
+```html
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="style.css">            <!-- relativ einbinden! -->
+  <style>html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }</style>
+</head>
+<body>
+  <div id="app"></div>
+  <script src="/widget-sdk.js"></script>             <!-- SDK vom Server -->
+  <script>
+    AlertServer.ready((ctx) => {
+      document.getElementById('app').textContent = ctx.settings.text || 'Hallo';
+    });
+  </script>
+</body>
+</html>
+```
+
+- **Transparenter Hintergrund**, volle Fläche (z. B. 1920 × 1080), skalierbar.
+- Eigene Dateien **relativ** einbinden (`style.css`), nicht mit führendem `/`.
+- Keine externen Abhängigkeiten nötig; CDNs funktionieren nur, wenn der Stream-PC Internet hat.
+- Der Ordnername ist die **ID** des Widgets (Kleinbuchstaben, Ziffern, `-`, `_`).
+
+## widget.json
+
+```json
+{
+  "name": "Intro-Countdown",
+  "description": "Zählt bis zum Streamstart herunter.",
+  "version": "1.0.0",
+  "author": "Du",
+  "layer": "background",
+  "order": 0,
+  "stopDelay": 800,
+  "startData": { "minuten": 5 },
+  "fields": {
+    "titel":    { "type": "text",     "label": "Titel", "default": "Gleich geht's los" },
+    "farbe":    { "type": "color",    "label": "Textfarbe", "default": "#ffffff" },
+    "groesse":  { "type": "range",    "label": "Schriftgröße", "min": 40, "max": 240, "step": 4, "default": 140 },
+    "position": { "type": "select",   "label": "Position", "default": "center",
+                  "options": [ { "value": "center", "label": "Mitte" }, { "value": "bottom", "label": "Unten" } ] },
+    "musik":    { "type": "media",    "label": "Musik (aus Medien)" },
+    "auto":     { "type": "checkbox", "label": "Am Ende automatisch beenden", "default": true }
+  }
+}
+```
+
+| Feld | Bedeutung | Standard |
+|---|---|---|
+| `name`, `description`, `version`, `author` | Anzeige in der Verwaltung | Ordnername |
+| `id` | gewünschte ID beim ZIP-Upload | Name des Hauptordners im ZIP |
+| `layer` | `background` oder `persistent` | `background` |
+| `order` | Reihenfolge innerhalb der Ebene (−1000 … 1000) | `0` |
+| `stopDelay` | ms zwischen `stop`-Ereignis und Entfernen (Zeit fürs Ausblenden) | `500` |
+| `startData` | Startdaten, wenn beim Start keine mitgegeben werden | `{}` |
+| `fields` | Einstellungen, die in der Verwaltung als Formular erscheinen | `{}` |
+
+**Feldtypen** (`fields.<schlüssel>.type`):
+
+| Typ | Ergebnis in `settings` | Zusatz |
+|---|---|---|
+| `text` | String | |
+| `textarea` | String (mehrzeilig) | |
+| `number` | Zahl | `min`, `max`, `step` |
+| `range` | Zahl (Schieberegler) | `min`, `max`, `step` |
+| `color` | `"#rrggbb"` | |
+| `checkbox` | `true` / `false` | |
+| `select` | String | `options`: `["a","b"]` oder `[{ "value": "a", "label": "A" }]` |
+| `media` | Dateiname aus *Medien* | URL mit `AlertServer.media(name)` |
+
+Alle Felder können `label`, `description` und `default` haben. Einstellungen werden gespeichert und wirken
+**sofort**, auch in einem laufenden Widget (Ereignis `settings`).
+
+## Installieren
+
+- **Verwaltung → Widgets → „ZIP“** (oder ZIP auf die Fläche ziehen). `index.html` muss im Hauptordner des ZIPs
+  liegen; ein einzelner gemeinsamer Ordner (`mein-widget/index.html`) wird automatisch entfernt.
+  Gibt es das Widget schon, fragt die Verwaltung, ob es ersetzt werden soll; Einstellungen und Speicher bleiben dabei erhalten.
+- **Oder direkt als Ordner** nach `/data/widgets/<id>/` kopieren (z. B. per SMB-Freigabe auf Unraid).
+- Beim allerersten Start werden drei Beispiele installiert: `countdown`, `rahmen`, `ereignis-monitor`
+  (Quellcode unter [`examples/widgets/`](../examples/widgets/)).
+
+## Starten und Stoppen
+
+Ohne Passwort aufrufbar (z. B. aus Streamer.bot mit *Fetch URL*, vom Stream Deck oder aus dem Browser):
+
+| Adresse | Wirkung |
+|---|---|
+| `/widget/<id>/start` | startet das Widget (läuft es schon: Neustart mit neuen Startdaten) |
+| `/widget/<id>/stop` | stoppt es |
+| `/widget/<id>/toggle` | an/aus |
+| `/widget/<id>/view` | eigene Browserquelle nur mit diesem Widget (ohne Alerts) |
+
+**Startdaten** als URL-Parameter oder als JSON-Body (POST):
+
+```
+http://UNRAID-IP:8787/widget/countdown/start?minuten=10&titel=Gleich%20geht's%20los
+```
+
+URL-Parameter kommen als **Strings** an (`"10"`), im JSON-Body bleiben Zahlen Zahlen.
+Ohne Startdaten gilt `startData` aus der `widget.json`. In der Verwaltung gibt es dafür ein JSON-Feld.
+
+Der Status (läuft / gestoppt) wird gespeichert: Nach einem Neustart des Containers oder von OBS läuft ein
+gestartetes Widget weiter.
+
+**Browserquellen:** Standardmäßig erscheinen alle Widgets in der Haupt-Quelle `/overlay`. Weitere Möglichkeiten:
+
+| URL | Zeigt |
+|---|---|
+| `/overlay` | alle Ebenen (Standard) |
+| `/overlay?widget=<id>` bzw. `/widget/<id>/view` | nur dieses Widget |
+| `/overlay?layers=background` | nur bestimmte Ebenen (`background`, `persistent`, `alerts`, kommagetrennt) |
+
+Soll ein Widget **nur** in seiner eigenen Quelle laufen, in der Verwaltung „im Haupt-Overlay anzeigen“ abschalten.
+
+## Das SDK (`window.AlertServer`)
+
+Einbinden mit `<script src="/widget-sdk.js"></script>`.
+
+| | |
+|---|---|
+| `AlertServer.ready(fn)` | `fn(ctx)` sobald Startdaten und Einstellungen da sind (sofort, falls schon da) |
+| `AlertServer.on(ereignis, fn)` | Ereignis abonnieren, liefert eine Funktion zum Abmelden |
+| `AlertServer.done()` | Widget ist fertig (z. B. Abspann durchgelaufen), der Server stoppt es |
+| `AlertServer.settings` | aktuelle Einstellungen (`fields`) |
+| `AlertServer.startData` | Startdaten dieses Laufs |
+| `AlertServer.context` | `{ id, runId, startData, settings, preview, layer }` |
+| `AlertServer.preview` | `true` in der Vorschau der Verwaltung |
+| `AlertServer.id` | ID des Widgets |
+| `AlertServer.media(name)` | URL einer Datei aus *Medien* (z. B. aus einem `media`-Feld) |
+| `AlertServer.asset(pfad)` | URL einer Datei im eigenen Widget-Ordner |
+| `AlertServer.storage.get(key?)` | Promise; ohne `key` alles |
+| `AlertServer.storage.set(key, wert)` | Promise; dauerhaft gespeichert (max. 1 MB JSON pro Widget) |
+| `AlertServer.storage.setAll(obj)` / `.clear()` | Promise |
+| `AlertServer.session.events(filter)` | Promise → Liste aus dem [Stream-Protokoll](#stream-protokoll) |
+
+**Ereignisse für `on()`:**
+
+| Ereignis | Daten | Wann |
+|---|---|---|
+| `start` | `ctx` | einmal nach dem Laden (wie `ready`) |
+| `settings` | `settings` | Einstellungen wurden in der Verwaltung geändert |
+| `event` | Protokolleintrag | **jedes** neue Ereignis: Alerts **und** `/event`-Aufrufe |
+| `alert` | Protokolleintrag | nur Alerts (Teilmenge von `event`) |
+| `alert-playing` | `{ id, name, text, kind }` | ein Alert wird gerade angezeigt |
+| `alert-finished` | `{ id }` | der Alert ist vorbei |
+| `session-reset` | `{}` | das Stream-Protokoll wurde zurückgesetzt |
+| `stop` | `{}` | das Widget wird gleich entfernt (`stopDelay` ms Zeit zum Ausblenden) |
+
+Ein **Protokolleintrag** sieht so aus:
+
+```json
+{ "id": "a1b2c3d4e5", "at": 1765978123456, "kind": "event", "type": "first-words",
+  "data": { "user": "Zuschauer123", "userId": "12345", "message": "Hallo!" } }
+```
+
+`kind` ist `alert` (Alert-Name in `type`, Variablen in `data`) oder `event`.
+Der Speicher (`storage`) ist in der **Vorschau** nur im Arbeitsspeicher, damit Tests nichts verändern.
+
+## Ereignisse aus Streamer.bot
+
+Nicht alles soll einen sichtbaren Alert auslösen, z. B. die **erste Chatnachricht** eines Zuschauers. Dafür gibt es
+`/event`: Es wird nur protokolliert und an alle Widgets geschickt, ohne Anzeige und ohne Warteschlange.
+
+- **C#:** In der Verwaltung unter *Einrichtung → „SendEvent.cs herunterladen“*, als Aktion „Event senden“ anlegen
+  (wie „Alert senden“). Der Trigger-Name wird zum Typ: *First Words* → `first-words`. Alle Variablen des Triggers
+  werden übertragen. Eigener Typ: Argument `eventType` setzen.
+- **Ohne C#:** `http://UNRAID-IP:8787/event?type=first-words&user=%user%` (*Fetch URL*)
+- **JSON:** `POST /event` mit `{ "type": "first-words", "data": { "user": "…" } }`
+
+Der Typ wird vereinfacht (`First Words` → `first-words`, Umlaute → `ae`/`oe`/`ue`).
+Typische Verknüpfungen: *First Words* (alle Chatter), *Follow*, *Sub*, *Gift Sub*, *Cheer*, *Raid*, *Donation*.
+Alles, was schon als **Alert** geschickt wird, steht ohnehin im Protokoll und muss nicht zusätzlich als Ereignis kommen.
+
+## Stream-Protokoll
+
+Der Server merkt sich alle Alerts und Ereignisse seit dem letzten Zurücksetzen (max. 5000, bleibt bei Neustarts
+erhalten). Perfekt für einen Abspann.
+
+| Adresse | |
+|---|---|
+| `GET /session/events?kind=event&type=first-words,follow&since=<ms>&limit=100` | Einträge filtern (alle Parameter optional) |
+| `/session/reset` | Protokoll leeren, z. B. beim Streamstart (Streamer.bot: *Stream Online* → *Fetch URL*) |
+
+In der Verwaltung: *Warteschlange & Verlauf → Stream-Protokoll*.
+
+## Lebenszyklus
+
+1. **Start** (`/widget/<id>/start`): Das Widget bekommt eine neue `runId` und wird geladen. `ready`/`start` feuern.
+2. **OBS lädt neu** (Szenenwechsel mit „aktualisieren“, OBS-Neustart): Das Widget wird mit **derselben** `runId`
+   und denselben Startdaten neu geladen. Zustand, der das überleben soll (z. B. die Endzeit eines Countdowns),
+   im `storage` ablegen, am besten zusammen mit der `runId`:
+   ```js
+   AlertServer.ready(async (ctx) => {
+     const s = await AlertServer.storage.get();
+     let ende = s.runId === ctx.runId ? s.ende : null;
+     if (!ende) {
+       ende = Date.now() + Number(ctx.startData.minuten || 5) * 60000;
+       await AlertServer.storage.setAll({ runId: ctx.runId, ende });
+     }
+     // … ab hier mit "ende" rechnen
+   });
+   ```
+3. **Stop** (`/widget/<id>/stop`, Verwaltung oder `AlertServer.done()`): `stop` feuert, nach `stopDelay` ms wird
+   das Widget entfernt.
+
+## Entwickeln und testen
+
+- **Vorschau in der Verwaltung:** *Widgets → Widget wählen → „Vorschau (nur hier)“*. Läuft nur im Browser,
+  nicht in OBS. Mit „Ereignis an Vorschau senden“ lassen sich `event`-Ereignisse simulieren.
+- **Direkt im Browser:** `http://UNRAID-IP:8787/widgets/<id>/index.html` – das SDK holt sich dann Kontext und
+  Ereignisse selbst vom Server (praktisch mit den Entwicklertools).
+- **Schnell ändern:** Dateien direkt in `/data/widgets/<id>/` bearbeiten, danach Vorschau neu starten bzw. das
+  Widget neu starten.
+- Test-Ereignisse ohne Streamer.bot: `http://UNRAID-IP:8787/event?type=first-words&user=Test1`
+- Fehler im Widget landen in der Browser-Konsole (OBS: Browserquelle → *Interagieren* zeigt keine Konsole,
+  daher lieber im Browser testen).
+
+## Beispiel: Abspann (Skizze)
+
+Listet alle Chatter, Follower, Subs usw. dieses Streams und lässt sie nach oben durchlaufen. Voraussetzung:
+„First Words“ in Streamer.bot schickt ein Ereignis (siehe oben), Follows/Subs kommen als Alerts oder Ereignisse.
+
+```html
+<div id="liste"></div>
+<script src="/widget-sdk.js"></script>
+<script>
+  AlertServer.ready(async () => {
+    const ev = await AlertServer.session.events({});
+    const gruppen = { 'Chatter': 'first-words', 'Follower': 'follow', 'Subs': 'sub,resub', 'Gifts': 'gift-sub' };
+    const liste = document.getElementById('liste');
+    for (const [titel, typen] of Object.entries(gruppen)) {
+      const t = typen.split(',');
+      const namen = [...new Set(ev.filter((e) => t.includes(e.type)).map((e) => e.data.user).filter(Boolean))];
+      if (!namen.length) continue;
+      liste.insertAdjacentHTML('beforeend', `<h2>${titel}</h2>`);
+      for (const n of namen) { const p = document.createElement('p'); p.textContent = n; liste.appendChild(p); }
+    }
+    const dauer = Math.max(15, liste.offsetHeight / 60);           // ~60 px pro Sekunde
+    liste.animate([{ transform: 'translateY(100vh)' }, { transform: 'translateY(-100%)' }],
+                  { duration: dauer * 1000, easing: 'linear', fill: 'forwards' })
+         .finished.then(() => AlertServer.done());
+  });
+</script>
+```
+
+Namen immer mit `textContent` einsetzen (nicht `innerHTML`), denn sie stammen aus dem Chat.

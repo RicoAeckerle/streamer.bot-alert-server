@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <style>
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+    #rahmen {
+      position: absolute; inset: var(--abstand); border: var(--breite) solid var(--farbe); border-radius: var(--radius);
+      opacity: 0; transition: opacity .5s, box-shadow .3s, transform .3s;
+    }
+    #rahmen.on { opacity: 1; }
+    #rahmen.glow { box-shadow: 0 0 18px var(--farbe), inset 0 0 18px var(--farbe); }
+    #rahmen.puls { animation: puls 1.2s ease-in-out infinite; }
+    @keyframes puls { 50% { box-shadow: 0 0 40px var(--farbe), inset 0 0 30px var(--farbe); } }
+  </style>
+</head>
+<body>
+  <div id="rahmen"></div>
+  <script src="/widget-sdk.js"></script>
+  <script>
+    const r = document.getElementById('rahmen');
+    function anwenden(s) {
+      r.style.setProperty('--farbe', s.farbe);
+      r.style.setProperty('--breite', s.breite + 'px');
+      r.style.setProperty('--abstand', s.abstand + 'px');
+      r.style.setProperty('--radius', s.radius + 'px');
+      r.classList.toggle('glow', !!s.leuchten);
+    }
+    AlertServer.ready((ctx) => { anwenden(ctx.settings); r.classList.add('on'); });
+    AlertServer.on('settings', anwenden);
+    AlertServer.on('alert-playing', () => { if (AlertServer.settings.pulsBeiAlert) r.classList.add('puls'); });
+    AlertServer.on('alert-finished', () => r.classList.remove('puls'));
+    AlertServer.on('stop', () => r.classList.remove('on'));
+  </script>
+</body>
+</html>

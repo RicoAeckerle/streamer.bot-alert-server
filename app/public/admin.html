@@ -24,6 +24,7 @@
 <nav class="tabs">
   <a href="#alerts" data-tab="alerts">Alerts</a>
   <a href="#media" data-tab="media">Medien</a>
+  <a href="#widgets" data-tab="widgets">Widgets</a>
   <a href="#queue" data-tab="queue">Warteschlange &amp; Verlauf</a>
   <a href="#style" data-tab="style">Aussehen</a>
   <a href="#setup" data-tab="setup">Einrichtung</a>
@@ -137,6 +138,101 @@
     </div>
   </section>
 
+  <!-- ============================================================ WIDGETS -->
+  <section id="tab-widgets" class="tab" hidden>
+    <div class="alerts-layout">
+      <aside class="panel list-panel">
+        <div class="panel-head">
+          <h2>Widgets</h2>
+          <label class="btn small">⬆ ZIP<input type="file" id="widgetZipInput" accept=".zip,application/zip" hidden></label>
+        </div>
+        <div id="widgetDrop" class="dropzone small-drop">Widget-ZIP hierher ziehen</div>
+        <ul id="widgetList" class="alert-list"></ul>
+        <p class="hint">Eigene Widgets bauen (inkl. KI-Prompt):
+          <a href="https://github.com/RicoAeckerle/streamer.bot-alert-server/blob/main/docs/widgets.md" target="_blank" rel="noopener">docs/widgets.md</a></p>
+      </aside>
+
+      <div class="editor-col">
+        <div id="widgetEmpty" class="panel empty">Wähle links ein Widget aus oder lade ein Widget-ZIP hoch.</div>
+        <div id="widgetEditor" class="panel" hidden>
+          <div class="panel-head">
+            <h2 id="wTitle">Widget</h2>
+            <span id="wStatus" class="status"></span>
+          </div>
+          <p id="wDesc" class="hint"></p>
+          <div class="btn-row">
+            <button id="wStart" class="btn warn">▶ Live starten</button>
+            <button id="wStop" class="btn sec">■ Live stoppen</button>
+            <button id="wPreview" class="btn">Vorschau (nur hier)</button>
+          </div>
+
+          <div class="sub-box">
+            <h3>Startdaten <small>JSON – werden beim Start mitgegeben</small></h3>
+            <textarea id="wStartData" rows="3" class="mono" spellcheck="false"></textarea>
+            <p class="hint">Per Adresse: <code id="wStartExample"></code></p>
+          </div>
+
+          <div class="sub-box">
+            <h3>Einstellungen <small>wirken sofort, auch im laufenden Stream</small></h3>
+            <div id="wFields" class="test-fields"></div>
+            <p id="wNoFields" class="hint" hidden>Dieses Widget hat keine Einstellungen (Felder in <code>widget.json</code>).</p>
+            <button id="wSaveSettings" class="btn small">💾 Einstellungen speichern</button>
+          </div>
+
+          <div class="sub-box">
+            <h3>Anzeige</h3>
+            <div class="grid3">
+              <label>Ebene
+                <select id="wLayer">
+                  <option value="background">Hintergrund (Intro, Abspann …)</option>
+                  <option value="persistent">Dauerhaft (Rahmen …)</option>
+                </select>
+              </label>
+              <label>Reihenfolge in der Ebene <small>höher = weiter oben</small>
+                <input id="wOrder" type="number" min="-1000" max="1000">
+              </label>
+              <label class="switch-row"><input type="checkbox" id="wShowInMain"> im Haupt-Overlay anzeigen</label>
+            </div>
+            <button id="wSaveOptions" class="btn small sec">Anzeige speichern</button>
+            <p class="hint">Alerts liegen immer über allen Widgets.</p>
+          </div>
+
+          <div class="sub-box">
+            <h3>Test-Ereignis an die Vorschau</h3>
+            <div class="grid3">
+              <label>Art
+                <select id="wEvKind"><option value="event">Ereignis</option><option value="alert">Alert</option></select>
+              </label>
+              <label>Typ / Name<input id="wEvType" value="first-words"></label>
+              <div></div>
+            </div>
+            <label>Daten (JSON)<textarea id="wEvData" rows="2" class="mono" spellcheck="false">{ "user": "TestUser" }</textarea></label>
+            <button id="wSendEvent" class="btn small sec">Ereignis an Vorschau senden</button>
+          </div>
+
+          <div class="sub-box">
+            <h3>Adressen <small>ohne Passwort – für Streamer.bot „Fetch URL“ oder Stream Deck</small></h3>
+            <div id="wUrls"></div>
+          </div>
+
+          <div class="btn-row footer">
+            <span class="spacer"></span>
+            <button id="wDelete" class="btn danger">Widget löschen</button>
+          </div>
+        </div>
+
+        <div class="panel preview-panel">
+          <div class="panel-head">
+            <h2>Vorschau</h2>
+            <button id="wStopPreview" class="btn small sec">■ Stopp</button>
+          </div>
+          <div class="preview-wrap"><iframe class="preview-frame" src="/overlay?local=1" allow="autoplay"></iframe></div>
+          <p class="hint">Die Vorschau speichert nichts dauerhaft und schickt nichts an OBS.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- ============================================================ WARTESCHLANGE -->
   <section id="tab-queue" class="tab" hidden>
     <div class="grid2 top-align">
@@ -154,6 +250,19 @@
       <table class="table history">
         <thead><tr><th>Zeit</th><th>Alert</th><th>Text</th><th>Medium</th><th>Status</th><th></th></tr></thead>
         <tbody id="historyTable"></tbody>
+      </table>
+    </div>
+    <div class="panel">
+      <div class="panel-head">
+        <h2>Stream-Protokoll <span id="sessionSince" class="hint"></span></h2>
+        <button id="sessionResetBtn" class="btn small danger">Zurücksetzen (neuer Stream)</button>
+      </div>
+      <p class="hint">Alle Alerts und Ereignisse seit dem letzten Zurücksetzen. Widgets (z.B. ein Abspann) können sie abfragen.
+        Zurücksetzen auch ohne Passwort über <code>/session/reset</code> – z.B. von Streamer.bot beim Stream-Start.</p>
+      <div id="sessionTypes" class="chips"></div>
+      <table class="table history">
+        <thead><tr><th>Zeit</th><th>Art</th><th>Typ</th><th>Daten</th></tr></thead>
+        <tbody id="sessionTable"></tbody>
       </table>
     </div>
   </section>
@@ -209,6 +318,18 @@
         <li><i>Core → Actions → Run Action</i>: „Alert senden“, ✅ <i>Run Immediately</i></li>
       </ul>
       <p>So kannst du z.B. mit <i>If/Else</i> je nach Bits oder Sub-Tier unterschiedliche Alerts auslösen.</p>
+
+      <h2>4. Ereignisse ohne Anzeige (für Widgets)</h2>
+      <p>Ereignisse werden nicht angezeigt, sondern landen im Stream-Protokoll und gehen an alle Widgets – z.B. die erste Chatnachricht jedes Zuschauers für einen Abspann.</p>
+      <ol>
+        <li>Neue Aktion <b>„Event senden“</b> → <i>Execute C# Code</i> mit <a class="btn small" href="/api/streamerbot-event.cs">⬇ SendEvent.cs herunterladen</a></li>
+        <li>Trigger hinzufügen, z.B. <i>Twitch → Chat → First Words</i>. Der Ereignistyp ist der Trigger-Name (<code>first-words</code>) oder das Argument <code>eventType</code>.</li>
+        <li>Optional beim Stream-Start das Protokoll leeren: <i>Fetch URL</i> auf <code id="sessionResetUrl"></code></li>
+      </ol>
+
+      <h2>5. Widgets steuern</h2>
+      <p>Jedes Widget hat eigene Adressen (siehe Tab <a href="#widgets">Widgets</a>), z.B. <code>/widget/countdown/start?minuten=5</code>, <code>/stop</code>, <code>/toggle</code>.
+        Ein Widget lässt sich auch einzeln als eigene Browserquelle nutzen: <code>/widget/ID/view</code>.</p>
 
       <h2>Ohne C# (Fetch URL)</h2>
       <p><i>Core → Network → Fetch URL</i> – Leerzeichen als <code>+</code>:</p>

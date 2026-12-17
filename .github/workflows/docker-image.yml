@@ -1,5 +1,7 @@
 # Baut das Docker-Image NUR, wenn ein Versions-Tag gepusht wird (z.B. v0.1.0).
 # Normale Commits lösen keinen Build aus.
+# Ergebnis: :<version> (z.B. :0.1.0) und :dev (immer der neueste Build).
+# :beta und :latest werden NICHT hier gesetzt, sondern über den Workflow "Version freigeben" (promote.yml).
 name: Docker-Image bauen
 
 on:
@@ -47,4 +49,4 @@ jobs:
           build-args: VERSION=${{ env.VERSION }}
           tags: |
             ${{ env.IMAGE }}:${{ env.VERSION }}
-            ${{ env.IMAGE }}:latest
+            ${{ env.IMAGE }}:dev

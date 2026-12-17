@@ -1,0 +1,14 @@
+{
+  "name": "Ereignis-Monitor (Entwicklung)",
+  "description": "Zeigt die letzten Alerts und Ereignisse mit allen Variablen an – hilfreich beim Bauen eigener Widgets. Nicht für den Stream gedacht.",
+  "version": "1.0.0",
+  "layer": "persistent",
+  "order": 100,
+  "fields": {
+    "anzahl": { "type": "number", "label": "Anzahl Einträge", "min": 1, "max": 30, "default": 8 },
+    "position": {
+      "type": "select", "label": "Position", "default": "rechts",
+      "options": [ { "value": "rechts", "label": "Rechts oben" }, { "value": "links", "label": "Links oben" } ]
+    }
+  }
+}
