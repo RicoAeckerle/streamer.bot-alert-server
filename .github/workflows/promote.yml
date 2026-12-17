@@ -1,11 +1,16 @@
-# Gibt eine bereits gebaute Version als :beta oder :latest frei.
-# Es wird nichts neu gebaut: der Tag zeigt danach exakt auf dasselbe Image wie :<version>.
+# Gibt eine bereits gebaute Version als :beta oder :latest frei – ohne neuen Build:
+# der Tag zeigt danach exakt auf dasselbe Image wie :<version>.
 #
-# Start: GitHub → Actions → "Version freigeben" → Run workflow
-#        oder: gh workflow run promote.yml -f version=0.1.0 -f channel=beta
+# Start:
+#   a) Push auf den Branch "beta" bzw. "latest" (z.B. git push origin main:beta) – Version aus package.json
+#   b) GitHub → Actions → "Version freigeben" → Run workflow (Version und Kanal frei wählbar)
 name: Version freigeben
 
 on:
+  push:
+    branches:
+      - beta
+      - latest
   workflow_dispatch:
     inputs:
       version:
@@ -21,23 +26,38 @@ on:
           - latest
 
 permissions:
-  contents: read
+  contents: write   # Release als "latest" markieren
   packages: write
+
+concurrency:
+  group: promote
+  cancel-in-progress: false
 
 jobs:
   promote:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+
       - name: Eingaben prüfen
         env:
-          VERSION: ${{ inputs.version }}
-          CHANNEL: ${{ inputs.channel }}
+          IN_VERSION: ${{ inputs.version }}
+          IN_CHANNEL: ${{ inputs.channel }}
         run: |
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            VERSION="$(node -p "require('./package.json').version")"
+            CHANNEL="$GITHUB_REF_NAME"
+          else
+            VERSION="$IN_VERSION"
+            CHANNEL="$IN_CHANNEL"
+          fi
           if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
             echo "::error::Ungültige Version: $VERSION (erwartet z.B. 0.1.0)"
             exit 1
           fi
           case "$CHANNEL" in beta|latest) ;; *) echo "::error::Ungültiger Kanal: $CHANNEL"; exit 1 ;; esac
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "CHANNEL=$CHANNEL" >> "$GITHUB_ENV"
           echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
 
       - uses: docker/setup-buildx-action@v3
@@ -49,14 +69,22 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Tag setzen
-        env:
-          VERSION: ${{ inputs.version }}
-          CHANNEL: ${{ inputs.channel }}
         run: |
           if ! docker buildx imagetools inspect "$IMAGE:$VERSION" > /dev/null; then
-            echo "::error::Image $IMAGE:$VERSION existiert nicht – zuerst den Versions-Tag v$VERSION bauen lassen"
+            echo "::error::Image $IMAGE:$VERSION existiert nicht – zuerst Version $VERSION bauen lassen"
             exit 1
           fi
           docker buildx imagetools create -t "$IMAGE:$CHANNEL" "$IMAGE:$VERSION"
           echo "### $IMAGE:$CHANNEL → $VERSION" >> "$GITHUB_STEP_SUMMARY"
           docker buildx imagetools inspect "$IMAGE:$CHANNEL"
+
+      - name: GitHub-Release markieren
+        if: env.CHANNEL == 'latest'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            gh release edit "v$VERSION" --prerelease=false --latest
+          else
+            echo "::warning::Kein GitHub-Release v$VERSION gefunden – nur das Image wurde freigegeben"
+          fi

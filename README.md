@@ -282,15 +282,20 @@ Dokumentation:
 ## Entwicklung
 
 - **Versionierung:** `MAJOR.MINOR.PATCH` (aktuell 0.x = Entwicklungsphase). Die Version steht in `package.json`.
-- **Build nur auf ausdrückliche Anforderung:** Normale Commits bauen nichts. Ein Image entsteht nur durch einen
-  Versions-Tag:
-  1. Version in `package.json` setzen und `CHANGELOG.md` ergänzen, dann committen
-  2. `git tag v0.1.0 && git push origin v0.1.0` – oder auf GitHub unter *Releases → Draft a new release*
-     den Tag `v0.1.0` auf `main` neu anlegen und veröffentlichen
-  3. GitHub Actions baut `:0.1.0` und setzt `:dev` darauf.
-     Der Build bricht ab, wenn Tag und `package.json` nicht zusammenpassen.
-- **Freigeben** (ohne neuen Build): *Actions → „Version freigeben“ → Run workflow* mit Version und Kanal
-  (`beta` oder `latest`). Der Tag zeigt danach auf genau dasselbe Image.
+- **Build nur auf ausdrückliche Anforderung:** Normale Commits bauen nichts. Gebaut wird nur, wenn ausdrücklich
+  angestoßen – über einen von drei „Auslöse-Branches“ oder einen Versions-Tag:
+
+  | Aktion | Befehl | Ergebnis |
+  |---|---|---|
+  | **Bauen** | `git push origin main:release` | Version aus `package.json` → `:<version>` + `:dev`, Tag `v<version>` und GitHub-Release (Vorabversion) werden automatisch angelegt |
+  | **Als Beta freigeben** | `git push origin main:beta` | `:beta` zeigt auf die Version aus `package.json` (ohne neuen Build) |
+  | **Freigeben** | `git push origin main:latest` | `:latest` zeigt auf die Version, GitHub-Release wird als „Latest“ markiert |
+
+  1. Vorher Version in `package.json` erhöhen und `CHANGELOG.md` ergänzen, dann nach `main` pushen.
+  2. Eine schon gebaute Version wird nicht erneut gebaut (der Lauf bricht mit Hinweis ab).
+  3. Eine ältere Version freigeben: deren Tag pushen, z. B. `git push -f origin v0.1.0^{commit}:refs/heads/beta`,
+     oder unter *Actions → „Version freigeben“ → Run workflow* Version und Kanal wählen.
+  4. Alternativ zum Branch `release`: auf GitHub unter *Releases → Draft a new release* den Tag `v<version>` anlegen.
 - **Lokal starten:** `ADMIN_PASSWORD=test npm start` (Daten landen in `./data/`), Syntaxprüfung: `npm run check`
 - **Datenformat:** Die JSON-Dateien in `config/` haben ein Feld `version`. Formatänderungen werden beim Start
   automatisch migriert, damit Updates keine Daten verlieren.

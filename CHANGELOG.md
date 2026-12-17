@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.1 – noch nicht veröffentlicht
+## 0.1.1 – 2026-12-17 (dev)
 
 - **Position und Größe per Maus:** Medium und Text jedes Alerts sowie jedes Widget lassen sich in der Vorschau
   auf der 1920 × 1080-Leinwand verschieben und skalieren (vier Eckgriffe, Mausrad, Einrasten in der Mitte,
@@ -14,7 +14,7 @@
 - Standard-Layout: Medien dürfen die volle Leinwand nutzen, Text standardmäßig unten (eine unveränderte
   `custom.css`-Vorlage wird automatisch auf die neue Version gebracht)
 
-## 0.1.0 – noch nicht veröffentlicht
+## 0.1.0 – 2026-12-17 (dev)
 
 Erste Version als Docker-Image.
 
