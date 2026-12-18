@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1 – noch nicht gebaut
+
+- **Behoben:** Verwaltung → Chat → „Letzte Rohdaten“: aufgeklappte Einträge klappten nach wenigen Sekunden wieder zu
+  (die Liste wird jetzt nur bei neuen Ereignissen neu aufgebaut, geöffnete Einträge bleiben offen)
+
 ## 0.4.0 – 2026-12-18 (dev)
 
 - **Overlays:** mehrere Widgets zu einer OBS-Browserquelle zusammenstellen – `/overlay` (Overlay „standard“) und

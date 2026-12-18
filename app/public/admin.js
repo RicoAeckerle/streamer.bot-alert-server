@@ -1815,8 +1815,20 @@
     const o = location.origin;
     $('#chatViewUrl').textContent = `${o}/widget/chat/view?profil=standard`;
     $('#chatGifUrl').textContent = `${o}/widget/chat-gifs/view`;
-    $('#chatRaw').innerHTML = (c.raw || []).length
-      ? c.raw.map((r) => `<details><summary>${esc(fmtTime(r.at))} · <code>${esc(r.type)}</code></summary><pre class="mono code-block">${esc(prettyJson(r.json))}</pre></details>`).join('')
+    renderChatRaw(c.raw || []);
+  }
+  // Rohdaten nur neu zeichnen, wenn neue Ereignisse da sind – aufgeklappte Einträge bleiben offen
+  let chatRawSig = '';
+  function renderChatRaw(raw) {
+    const keyOf = (r) => `${r.at}-${r.type}`;
+    const sig = raw.map(keyOf).join('|');
+    if (sig === chatRawSig) return;
+    chatRawSig = sig;
+    const box = $('#chatRaw');
+    const open = new Set($$('details[open]', box).map((d) => d.dataset.key));
+    box.innerHTML = raw.length
+      ? raw.map((r) => `<details data-key="${esc(keyOf(r))}" ${open.has(keyOf(r)) ? 'open' : ''}><summary>${esc(fmtTime(r.at))} · <code>${esc(r.type)}</code></summary>`
+        + `<pre class="mono code-block">${esc(prettyJson(r.json))}</pre></details>`).join('')
       : '<p class="hint">Noch keine Ereignisse empfangen.</p>';
   }
   function prettyJson(t) {
