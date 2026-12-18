@@ -272,10 +272,126 @@
     });
   }
 
+
+  // ================================================================ Speicherleiste
+  // Jede bearbeitbare Seite meldet ihre Änderungen (alt -> neu); ein Knopf speichert alles der aktuellen Seite.
+  const saveTargets = {};
+  let currentTab = 'alerts';
+  const fmtVal = (v) => {
+    if (v === undefined || v === null || v === '') return '–';
+    if (typeof v === 'boolean') return v ? 'ja' : 'nein';
+    if (Array.isArray(v)) return v.length ? v.join(', ') : '–';
+    const t = typeof v === 'object' ? JSON.stringify(v) : String(v);
+    return t.length > 48 ? t.slice(0, 46) + '…' : t;
+  };
+  /** Vergleicht zwei Objekte anhand einer Liste [schlüssel, beschriftung] */
+  function diffBy(spec, base, cur) {
+    const out = [];
+    for (const [k, label] of spec) {
+      const a = base ? base[k] : undefined;
+      const b = cur ? cur[k] : undefined;
+      if (JSON.stringify(a ?? null) !== JSON.stringify(b ?? null)) out.push({ label, from: a, to: b });
+    }
+    return out;
+  }
+  function diffPos(prefix, a = {}, b = {}) {
+    const out = [];
+    if (a.x !== b.x || a.y !== b.y) out.push({ label: `${prefix}: Position`, from: `${Math.round(a.x)}, ${Math.round(a.y)}`, to: `${Math.round(b.x)}, ${Math.round(b.y)}` });
+    if (a.scale !== b.scale) out.push({ label: `${prefix}: Größe`, from: `${Math.round(a.scale)} %`, to: `${Math.round(b.scale)} %` });
+    return out;
+  }
+  const saveBar = (() => {
+    const box = $('#saveBox');
+    let busy = false;
+    let raf = 0;
+    function target() { return saveTargets[currentTab]; }
+    function changes() {
+      const t = target();
+      if (!t || !t.active()) return null;
+      try { return t.diff(); } catch (e) { console.error(e); return []; }
+    }
+    function place() {
+      const t = target();
+      if (!t) {
+        box.hidden = true;
+        document.body.classList.remove('save-floating');
+        $('#toasts').style.bottom = '';
+        return;
+      }
+      box.hidden = false;
+      const panel = $(`#tab-${currentTab} .preview-panel`);
+      const sticky = panel && panel.offsetParent !== null && ['sticky', 'fixed'].includes(getComputedStyle(panel).position);
+      if (sticky) {
+        if (box.parentElement !== panel) panel.appendChild(box);
+        box.classList.remove('floating');
+      } else {
+        if (box.parentElement !== document.body) document.body.appendChild(box);
+        box.classList.add('floating');
+      }
+      const floating = !box.hidden && box.classList.contains('floating');
+      $('#toasts').style.bottom = floating ? `${box.offsetHeight + 32}px` : '';
+      document.body.classList.toggle('save-floating', floating);
+    }
+    function render() {
+      raf = 0;
+      place();
+      const t = target();
+      if (!t) return;
+      const list = changes();
+      const n = list ? list.length : 0;
+      box.classList.toggle('has-changes', n > 0);
+      $('#saveTitle').textContent = list === null ? (t.empty || 'Nichts ausgewählt') : n ? `${n} ungespeicherte Änderung${n > 1 ? 'en' : ''}` : 'Keine Änderungen';
+      $('#saveScope').textContent = t.scope ? t.scope() : '';
+      $('#saveList').innerHTML = (list || []).slice(0, 40).map((c) => `<li><b>${esc(c.label)}</b>${c.from !== undefined || c.to !== undefined
+        ? `: ${c.from !== undefined ? `<span class="from">${esc(fmtVal(c.from))}</span> → ` : ''}<span class="to">${esc(fmtVal(c.to))}</span>` : ''}</li>`).join('');
+      $('#saveBtn').disabled = busy || !n;
+      $('#discardBtn').disabled = busy || !n;
+      place();
+    }
+    const refresh = () => { if (!raf) raf = requestAnimationFrame(render); };
+    async function save() {
+      const t = target();
+      const list = changes();
+      if (!t || !list || !list.length || busy) return;
+      busy = true;
+      render();
+      try { await t.save(); } catch (e) { fail(e); }
+      busy = false;
+      render();
+    }
+    function discard() {
+      const t = target();
+      if (!t || !t.active()) return;
+      t.discard();
+      render();
+    }
+    /** Ungespeicherte Änderungen auf der aktuellen Seite? (fragt bei Bedarf nach) */
+    function confirmLeave(what = 'Ungespeicherte Änderungen verwerfen?') {
+      const list = changes();
+      if (!list || !list.length) return true;
+      if (!confirm(`${what}\n\n${list.slice(0, 8).map((c) => '• ' + c.label).join('\n')}`)) return false;
+      target().discard();
+      render();
+      return true;
+    }
+    $('#saveBtn').onclick = save;
+    $('#discardBtn').onclick = () => { if (confirm('Alle Änderungen auf dieser Seite verwerfen?')) discard(); };
+    document.addEventListener('input', refresh, true);
+    document.addEventListener('change', refresh, true);
+    window.addEventListener('resize', refresh);
+    setInterval(refresh, 700);
+    return { refresh, save, discard, confirmLeave, hasChanges: () => { const l = changes(); return !!(l && l.length); } };
+  })();
+
   // ================================================================ Tabs
   const TABS = ['alerts', 'media', 'widgets', 'chat', 'queue', 'style', 'mcp', 'setup'];
   function showTab(name) {
     if (!TABS.includes(name)) name = 'alerts';
+    if (name !== currentTab && typeof saveBar !== 'undefined' && !saveBar.confirmLeave('Seite wechseln und ungespeicherte Änderungen verwerfen?')) {
+      history.replaceState(null, '', '#' + currentTab);
+      return;
+    }
+    currentTab = name;
     TABS.forEach((t) => ($(`#tab-${t}`).hidden = t !== name));
     $$('.tabs a').forEach((a) => a.classList.toggle('active', a.dataset.tab === name));
     previewStop();
@@ -289,6 +405,7 @@
     if (name === 'queue') { renderQueue(true); loadSession(); }
     if (name === 'widgets') loadWidgets();
     requestAnimationFrame(scalePreviews);
+    if (typeof saveBar !== 'undefined') saveBar.refresh();
   }
   window.addEventListener('hashchange', () => showTab(location.hash.slice(1)));
 
@@ -297,7 +414,6 @@
   let mediaFiles = [];
   let selected = null; // Name des gewählten Alerts, '__new' für neu
   let draft = null;
-  let dirty = false;
   let srv = null;
   let info = { maxUploadMb: 500 };
 
@@ -331,13 +447,45 @@
     if (li) selectAlert(li.dataset.name);
   });
 
+  let alertBase = null; // gespeicherter Stand des gewählten Alerts (für die Speicherleiste)
   function confirmDiscard() {
-    return !dirty || confirm('Ungespeicherte Änderungen verwerfen?');
+    return saveBar.confirmLeave('Ungespeicherte Änderungen an diesem Alert verwerfen?');
   }
-  function setDirty(v) {
-    dirty = v;
-    $('#dirtyHint').hidden = !v;
+  function setDirty() {
+    saveBar.refresh();
   }
+  const ALERT_SPEC = [['name', 'Name'], ['enabled', 'aktiv'], ['text', 'Text-Vorlage'], ['volume', 'Lautstärke'], ['duration', 'Dauer (s)'],
+    ['media', 'Medien'], ['htmlParams', 'HTML-Parameter'], ['style', 'Style'], ['testVars', 'Testwerte']];
+  saveTargets.alerts = {
+    empty: 'Kein Alert ausgewählt',
+    active: () => !!draft,
+    scope: () => (selected === '__new' ? 'neuer Alert' : `Alert „${selected}“`),
+    diff() {
+      readEditor();
+      if (selected === '__new') return [{ label: 'Neuer Alert', to: draft.name || '(noch ohne Namen)' }, ...diffBy(ALERT_SPEC.slice(1), {}, draft).filter((c) => c.to !== '' && c.to !== null && !(Array.isArray(c.to) && !c.to.length) && !(typeof c.to === 'object' && !Array.isArray(c.to) && !Object.keys(c.to).length))];
+      const base = alertBase || {};
+      const testVarsClean = (o) => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => v !== ''));
+      return [
+        ...diffBy(ALERT_SPEC, { ...base, testVars: testVarsClean(base.testVars) }, { ...draft, testVars: testVarsClean(draft.testVars) }),
+        ...diffPos('Medium', (base.layout || LAYOUT_DEFAULT).media, draft.layout.media),
+        ...diffPos('Text', (base.layout || LAYOUT_DEFAULT).text, draft.layout.text),
+      ];
+    },
+    save: () => saveAlert(),
+    discard() {
+      if (selected === '__new') {
+        selected = null;
+        draft = null;
+        previewStop();
+        fillEditor();
+        renderAlertList();
+        return;
+      }
+      draft = clone(alertBase);
+      fillEditor();
+      postAlertLayout();
+    },
+  };
 
   function selectAlert(name) {
     if (name === selected || !confirmDiscard()) return;
@@ -350,8 +498,8 @@
     renderAlertList();
   }
 
-  function newAlert(prefill = {}) {
-    if (!confirmDiscard()) return;
+  function newAlert(prefill = {}, force = false) {
+    if (!force && !confirmDiscard()) return;
     selected = '__new';
     draft = {
       name: '', enabled: true, media: [], text: '', volume: 100, duration: info.defaultDuration || 6,
@@ -379,7 +527,8 @@
     $('#volVal').textContent = draft.volume + ' %';
     $('#fDuration').value = draft.duration;
     $('#fHtmlParams').value = draft.htmlParams || '';
-    if (!draft.layout) draft.layout = clone(LAYOUT_DEFAULT);
+    if (!draft.layout) draft.layout = { media: { ...LAYOUT_DEFAULT.media }, text: { ...LAYOUT_DEFAULT.text } };
+    if (selected !== '__new') alertBase = clone(draft);
     fillLayoutRow($('#alertLayout [data-target=media]'), draft.layout.media);
     fillLayoutRow($('#alertLayout [data-target=text]'), draft.layout.text);
     $('#delBtn').hidden = selected === '__new';
@@ -583,8 +732,11 @@
   };
   $('#stopPreviewBtn').onclick = previewStop;
 
-  $('#editor').addEventListener('submit', async (e) => {
+  $('#editor').addEventListener('submit', (e) => {
     e.preventDefault();
+    saveBar.save();
+  });
+  async function saveAlert() {
     readEditor();
     const isNew = selected === '__new';
     if (!isNew && draft.name !== selected &&
@@ -599,7 +751,7 @@
       fillEditor();
       refreshState();
     } catch (e2) { fail(e2); }
-  });
+  }
 
   $('#delBtn').onclick = async () => {
     if (!confirm(`Alert „${selected}“ wirklich löschen?`)) return;
@@ -617,23 +769,19 @@
   $('#dupBtn').onclick = () => {
     readEditor();
     const copy = { ...clone(draft), name: `${draft.name}-kopie`, lastVars: draft.lastVars, lastVarsAt: draft.lastVarsAt };
-    dirty = false;
-    newAlert(copy);
+    newAlert(copy, true);
   };
 
   window.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key === 's') {
-      if (!$('#tab-alerts').hidden && draft) {
+    if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) {
+      if (saveTargets[currentTab]) {
         e.preventDefault();
-        $('#editor').requestSubmit();
-      } else if (!$('#tab-style').hidden) {
-        e.preventDefault();
-        saveCss();
+        saveBar.save();
       }
     }
   });
   window.addEventListener('beforeunload', (e) => {
-    if (dirty) e.preventDefault();
+    if (saveBar.hasChanges()) e.preventDefault();
   });
 
   // ---------------- Empfangen, aber nicht angelegt
@@ -711,7 +859,7 @@
       await Promise.all([loadMedia(), loadAlerts()]);
       if (draft && selected !== '__new') {
         const fresh = alerts.find((a) => a.name === selected);
-        if (fresh && !dirty) {
+        if (fresh && !(saveTargets.alerts.active() && saveTargets.alerts.diff().length)) {
           draft = clone(fresh);
           fillEditor();
         }
@@ -817,7 +965,7 @@
       // Server wurde aktualisiert: Seite neu laden (bei ungespeicherten Änderungen nur Hinweis)
       if (srv.version && info.version && srv.version !== info.version && !versionWarned) {
         versionWarned = true;
-        if (!dirty) location.reload();
+        if (!saveBar.hasChanges()) location.reload();
         else toast(`Der Server wurde auf ${srv.version} aktualisiert – bitte speichern und die Seite neu laden.`, 'warn', 15000);
       }
     } catch {
@@ -926,6 +1074,7 @@
   function setWidgetPos(p) {
     widgetLayout = p;
     fillLayoutRow($('#widgetLayout .layout-row'), p);
+    saveBar.refresh();
     widgetFrame().contentWindow.postMessage({ type: 'widget-layout', id: selWidget, layout: p }, location.origin);
   }
 
@@ -953,7 +1102,8 @@
   }
   $('#widgetList').addEventListener('click', (e) => {
     const li = e.target.closest('li[data-id]');
-    if (!li) return;
+    if (!li || li.dataset.id === selWidget) return;
+    if (!saveBar.confirmLeave('Ungespeicherte Änderungen an diesem Widget verwerfen?')) return;
     selWidget = li.dataset.id;
     widgetFormFor = null;
     renderWidgetList();
@@ -1045,12 +1195,16 @@
     const keys = Object.keys(w.fields || {});
     $('#wFields').innerHTML = keys.map((k) => fieldInput(k, w.fields[k], prof.settings[k])).join('');
     $('#wNoFields').hidden = keys.length > 0;
-    $('#wSaveSettings').hidden = !keys.length;
     $('#wLayer').value = w.layer;
     $('#wOrder').value = w.order;
     $('#wShowInMain').checked = w.showInMain;
     widgetLayout = { ...LAYOUT_DEFAULT.widget, ...(prof.layout || {}) };
     fillLayoutRow($('#widgetLayout .layout-row'), widgetLayout);
+    widgetBase = null;
+    requestAnimationFrame(() => {
+      widgetBase = { settings: readWidgetFields(), layer: w.layer, order: w.order, showInMain: w.showInMain, layout: { ...widgetLayout } };
+      saveBar.refresh();
+    });
     if (!$('#tab-widgets').hidden) {
       layoutEd.attach({
         frame: widgetFrame(),
@@ -1133,12 +1287,17 @@
   $('#wStopPreview').onclick = () => visiblePreview().contentWindow.postMessage({ type: 'widget-stop' }, location.origin);
   // ---------------- Profile
   $('#wProfile').onchange = (e) => {
+    if (!saveBar.confirmLeave('Profil wechseln und ungespeicherte Änderungen verwerfen?')) {
+      e.target.value = widgetProfile;
+      return;
+    }
     widgetProfile = e.target.value;
     widgetFormFor = null;
     renderWidgetEditor();
     widgetPreview(false);
   };
   async function profileAction(body, msg) {
+    if (!saveBar.confirmLeave('Vorher ungespeicherte Änderungen an diesem Profil verwerfen?')) return null;
     try {
       const r = await api('POST', '/api/widgets/profile', { id: selWidget, ...body });
       toast(msg);
@@ -1191,24 +1350,52 @@
       toast('Test-Ereignis an die Vorschau gesendet');
     } catch (e) { fail(e); }
   };
-  $('#wSaveSettings').onclick = async () => {
-    try {
-      await api('POST', '/api/widgets/settings', { id: selWidget, settings: readWidgetFields(), profile: widgetProfile });
-      toast('Einstellungen gespeichert');
+  // ---------------- Speichern über die Speicherleiste
+  let widgetBase = null; // gespeicherter Stand im Formular
+  const widgetCurrent = () => ({
+    settings: readWidgetFields(), layer: $('#wLayer').value, order: parseInt($('#wOrder').value, 10) || 0,
+    showInMain: $('#wShowInMain').checked, layout: { ...widgetLayout },
+  });
+  saveTargets.widgets = {
+    empty: 'Kein Widget ausgewählt',
+    active: () => !!(widgetBase && widgetsList.find((x) => x.id === selWidget)),
+    scope: () => {
+      const w = widgetsList.find((x) => x.id === selWidget);
+      return w ? `${w.name} · Profil „${widgetProfile}“` : '';
+    },
+    diff() {
+      const w = widgetsList.find((x) => x.id === selWidget);
+      const cur = widgetCurrent();
+      const fields = Object.entries(w.fields || {}).map(([k, f]) => [k, f.label]);
+      return [
+        ...diffBy(fields, widgetBase.settings, cur.settings),
+        ...diffBy([['layer', 'Ebene'], ['order', 'Reihenfolge'], ['showInMain', 'im Haupt-Overlay']], widgetBase, cur),
+        ...diffPos('Position', widgetBase.layout, cur.layout),
+      ];
+    },
+    async save() {
+      const cur = widgetCurrent();
+      const settingsChanged = JSON.stringify(cur.settings) !== JSON.stringify(widgetBase.settings);
+      const displayChanged = ['layer', 'order', 'showInMain', 'layout'].some((k) => JSON.stringify(cur[k]) !== JSON.stringify(widgetBase[k]));
+      if (settingsChanged) await api('POST', '/api/widgets/settings', { id: selWidget, settings: cur.settings, profile: widgetProfile });
+      if (displayChanged) {
+        await api('POST', '/api/widgets/options', {
+          id: selWidget, options: { layer: cur.layer, order: cur.order, showInMain: cur.showInMain, layout: cur.layout, profile: widgetProfile },
+        });
+      }
+      toast('Gespeichert – gilt sofort, auch im laufenden Stream');
       widgetFormFor = null;
-      loadWidgets();
-    } catch (e) { fail(e); }
-  };
-  $('#wSaveOptions').onclick = async () => {
-    try {
-      await api('POST', '/api/widgets/options', {
-        id: selWidget,
-        options: { layer: $('#wLayer').value, order: $('#wOrder').value, showInMain: $('#wShowInMain').checked, layout: widgetLayout, profile: widgetProfile },
-      });
-      toast('Anzeige gespeichert');
+      await loadWidgets();
+    },
+    discard() {
       widgetFormFor = null;
-      loadWidgets();
-    } catch (e) { fail(e); }
+      renderWidgetEditor();
+      const w = widgetsList.find((x) => x.id === selWidget);
+      if (w) {
+        widgetFrame().contentWindow.postMessage({ type: 'widget-settings', id: w.id, settings: widgetBase.settings }, location.origin);
+        widgetFrame().contentWindow.postMessage({ type: 'widget-layout', id: w.id, layout: widgetBase.layout }, location.origin);
+      }
+    },
   };
   $('#wDelete').onclick = async () => {
     const w = widgetsList.find((x) => x.id === selWidget);
@@ -1275,21 +1462,38 @@
 
   // ================================================================ Aussehen
   let cssLoaded = false;
+  let cssBase = null;
   async function loadCss(force = false) {
     if (cssLoaded && !force) return;
     try {
       $('#cssEditor').value = (await api('GET', '/api/css')).css;
+      cssBase = $('#cssEditor').value;
       cssLoaded = true;
+      saveBar.refresh();
     } catch (e) { fail(e); }
   }
   async function saveCss() {
-    try {
-      await api('PUT', '/api/css', $('#cssEditor').value, { raw: true });
-      $$('.preview-frame').forEach((f) => f.contentWindow.postMessage({ type: 'css' }, location.origin));
-      toast('Gespeichert – OBS-Overlays laden das CSS automatisch neu');
-    } catch (e) { fail(e); }
+    const css = $('#cssEditor').value;
+    await api('PUT', '/api/css', css, { raw: true });
+    cssBase = css;
+    $$('.preview-frame').forEach((f) => f.contentWindow.postMessage({ type: 'css' }, location.origin));
+    toast('Gespeichert – OBS-Overlays laden das CSS automatisch neu');
   }
-  $('#cssSaveBtn').onclick = saveCss;
+  saveTargets.style = {
+    empty: 'Lädt …',
+    active: () => cssBase !== null,
+    scope: () => 'custom.css',
+    diff() {
+      const a = cssBase.split('\n');
+      const b = $('#cssEditor').value.split('\n');
+      if (cssBase === $('#cssEditor').value) return [];
+      let n = 0;
+      for (let i = 0; i < Math.max(a.length, b.length); i++) if (a[i] !== b[i]) n++;
+      return [{ label: 'custom.css', to: `${n} Zeile${n === 1 ? '' : 'n'} geändert` }];
+    },
+    save: saveCss,
+    discard() { $('#cssEditor').value = cssBase; },
+  };
   $('#cssEditor').addEventListener('keydown', (e) => {
     if (e.key === 'Tab') {
       e.preventDefault();
@@ -1347,6 +1551,7 @@
       $('#chat7tv').checked = s.emotes7tv !== false;
       $('#chatBttv').checked = s.emotesBttv !== false;
       $('#chatFfz').checked = s.emotesFfz !== false;
+      chatBase = chatForm();
     }
     $('#chatStatus').textContent = CHAT_STATE[st.state] || st.state;
     $('#chatStatus').className = 'status ' + (st.state === 'verbunden' ? 'gespielt' : st.state === 'verbinde' ? 'wartet' : 'entfernt');
@@ -1372,19 +1577,35 @@
   function prettyJson(t) {
     try { return JSON.stringify(JSON.parse(t), null, 2); } catch { return t; }
   }
-  $('#chatSave').onclick = async () => {
-    const body = {
-      enabled: $('#chatEnabled').checked, host: $('#chatHost').value, port: $('#chatPort').value,
-      twitchUserId: $('#chatTwitchId').value, emotes7tv: $('#chat7tv').checked, emotesBttv: $('#chatBttv').checked, emotesFfz: $('#chatFfz').checked,
-    };
-    if ($('#chatPassword').value) body.password = $('#chatPassword').value;
-    try {
+  const chatForm = () => ({
+    enabled: $('#chatEnabled').checked, host: $('#chatHost').value.trim(), port: parseInt($('#chatPort').value, 10) || 8080,
+    twitchUserId: $('#chatTwitchId').value.trim(), emotes7tv: $('#chat7tv').checked, emotesBttv: $('#chatBttv').checked, emotesFfz: $('#chatFfz').checked,
+  });
+  let chatBase = null;
+  saveTargets.chat = {
+    empty: 'Lädt …',
+    active: () => !!chatBase,
+    scope: () => 'Verbindung zu Streamer.bot',
+    diff() {
+      const cur = chatForm();
+      const out = diffBy([['enabled', 'Chat aus Streamer.bot holen'], ['host', 'Adresse'], ['port', 'Port'], ['twitchUserId', 'Twitch-Kanal-ID'],
+        ['emotes7tv', '7TV'], ['emotesBttv', 'BTTV'], ['emotesFfz', 'FFZ']], chatBase, cur);
+      if ($('#chatPassword').value) out.push({ label: 'Passwort', to: 'wird neu gesetzt' });
+      return out;
+    },
+    async save() {
+      const body = chatForm();
+      if ($('#chatPassword').value) body.password = $('#chatPassword').value;
       chatState = await api('POST', '/api/chat/settings', body);
       chatFormFilled = false;
       toast(body.enabled ? 'Gespeichert – verbinde mit Streamer.bot …' : 'Gespeichert – Chat aus');
       renderChat();
       setTimeout(loadChat, 1500);
-    } catch (e) { fail(e); }
+    },
+    discard() {
+      chatFormFilled = false;
+      renderChat();
+    },
   };
   $('#chatEmoteReload').onclick = async () => {
     try {
@@ -1423,16 +1644,19 @@
     } catch (e) { return fail(e); }
     renderMcp();
   }
+  let mcpDraft = null; // gewählte, noch nicht gespeicherte Stufe/Live
   function renderMcp() {
     const s = mcpState;
     if (!s) return;
+    if (!mcpDraft) mcpDraft = { level: s.level, live: !!s.live };
+    const d = mcpDraft;
     $('#mcpLevels').innerHTML = s.levels.map((l) => `
-      <label class="mcp-level ${l.value === s.level ? 'active' : ''}">
-        <input type="radio" name="mcpLevel" value="${l.value}" ${l.value === s.level ? 'checked' : ''}>
+      <label class="mcp-level ${l.value === d.level ? 'active' : ''}">
+        <input type="radio" name="mcpLevel" value="${l.value}" ${l.value === d.level ? 'checked' : ''}>
         <span><b>${esc(l.label)}</b><small>${esc(LEVEL_DESC[l.value] || '')}</small></span>
       </label>`).join('');
-    $('#mcpLive').checked = !!s.live;
-    $('#mcpLive').disabled = s.level === 'off';
+    $('#mcpLive').checked = !!d.live;
+    $('#mcpLive').disabled = d.level === 'off';
     const label = (s.levels.find((l) => l.value === s.level) || {}).label;
     $('#mcpStatus').textContent = s.level === 'off' ? 'aus' : `aktiv: ${label}${s.live ? ' + Live' : ''}`;
     $('#mcpStatus').className = 'status ' + (s.level === 'off' ? 'entfernt' : 'gespielt');
@@ -1459,7 +1683,7 @@
     const groups = [['read', 'Lesen'], ['create', 'Anlegen'], ['edit', 'Bearbeiten'], ['full', 'Löschen'], ['live', 'Live-Aktionen']];
     $('#mcpTools').innerHTML = groups.map(([g, title]) => {
       const tools = s.tools.filter((t) => (g === 'live' ? t.live : !t.live && t.level === g));
-      const on = g === 'live' ? s.live && s.level !== 'off' : rank(s.level) >= rank(g);
+      const on = g === 'live' ? d.live && d.level !== 'off' : rank(d.level) >= rank(g);
       return `<div class="mcp-group ${on ? 'on' : 'off'}"><h4>${on ? '✅' : '⛔'} ${title}</h4>
         <ul>${tools.map((t) => `<li title="${esc(t.name)}">${esc(t.title)}</li>`).join('')}</ul></div>`;
     }).join('');
@@ -1480,20 +1704,37 @@
         <td><small>${esc(a.error || Object.entries(a.args || {}).map(([k, v]) => `${k}: ${v}`).join(' · '))}</small></td>
       </tr>`).join('');
   }
-  $('#mcpLevels').addEventListener('change', async (e) => {
+  $('#mcpLevels').addEventListener('change', (e) => {
     if (e.target.name !== 'mcpLevel') return;
-    try {
-      mcpState = await api('POST', '/api/mcp/settings', { level: e.target.value });
-      toast(e.target.value === 'off' ? 'KI-Zugriff ausgeschaltet' : 'KI-Zugriff geändert');
-      renderMcp();
-    } catch (err) { fail(err); }
+    mcpDraft.level = e.target.value;
+    renderMcp();
   });
-  $('#mcpLive').addEventListener('change', async (e) => {
-    try {
-      mcpState = await api('POST', '/api/mcp/settings', { live: e.target.checked });
-      renderMcp();
-    } catch (err) { fail(err); }
+  $('#mcpLive').addEventListener('change', (e) => {
+    mcpDraft.live = e.target.checked;
+    renderMcp();
   });
+  const levelLabel = (v) => ((mcpState.levels.find((l) => l.value === v) || {}).label || v);
+  saveTargets.mcp = {
+    empty: 'Lädt …',
+    active: () => !!(mcpState && mcpDraft),
+    scope: () => 'KI-Zugriff',
+    diff() {
+      const out = [];
+      if (mcpDraft.level !== mcpState.level) out.push({ label: 'Stufe', from: levelLabel(mcpState.level), to: levelLabel(mcpDraft.level) });
+      if (!!mcpDraft.live !== !!mcpState.live) out.push({ label: 'Live-Aktionen', from: !!mcpState.live, to: !!mcpDraft.live });
+      return out;
+    },
+    async save() {
+      mcpState = await api('POST', '/api/mcp/settings', { level: mcpDraft.level, live: mcpDraft.live });
+      mcpDraft = null;
+      toast(mcpState.level === 'off' ? 'KI-Zugriff ausgeschaltet' : 'KI-Zugriff gespeichert');
+      renderMcp();
+    },
+    discard() {
+      mcpDraft = null;
+      renderMcp();
+    },
+  };
   $('#mcpTokenToggle').onclick = () => { mcpTokenVisible = !mcpTokenVisible; renderMcp(); };
   $('#mcpTokenNew').onclick = async () => {
     if (!confirm('Neuen Zugangsschlüssel erzeugen? Alle verbundenen KI-Programme müssen danach neu eingerichtet werden.')) return;

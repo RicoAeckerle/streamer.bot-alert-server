@@ -131,9 +131,7 @@
           </details>
 
           <div class="btn-row footer">
-            <button type="submit" class="btn">💾 Speichern</button>
             <button type="button" id="dupBtn" class="btn sec">Duplizieren</button>
-            <span id="dirtyHint" class="hint" hidden>● ungespeicherte Änderungen</span>
             <span class="spacer"></span>
             <button type="button" id="delBtn" class="btn danger">Löschen</button>
           </div>
@@ -225,7 +223,7 @@
             <h3>Einstellungen <small>wirken sofort, auch im laufenden Stream</small></h3>
             <div id="wFields" class="test-fields"></div>
             <p id="wNoFields" class="hint" hidden>Dieses Widget hat keine Einstellungen (Felder in <code>widget.json</code>).</p>
-            <button id="wSaveSettings" class="btn small">💾 Einstellungen speichern</button>
+
           </div>
 
           <div class="sub-box">
@@ -254,10 +252,10 @@
             </div>
             <div class="btn-row">
               <button id="wLayoutEdit" class="btn small">📐 In der Vorschau positionieren</button>
-              <button id="wSaveOptions" class="btn small sec">Anzeige speichern</button>
+
             </div>
             <p class="hint">Position: Mittelpunkt auf der 1920 × 1080-Leinwand, in der Vorschau ziehen bzw. an der Ecke skalieren.
-              „Anzeige speichern“ übernimmt sie sofort auch im laufenden Stream. Alerts liegen immer über allen Widgets.</p>
+              Nach dem Speichern gilt sie sofort auch im laufenden Stream. Alerts liegen immer über allen Widgets.</p>
           </div>
 
           <div class="sub-box">
@@ -343,7 +341,7 @@
           <h2>custom.css</h2>
           <div class="btn-row">
             <button id="cssSampleBtn" class="btn sec small">▶ Beispiel-Alert</button>
-            <button id="cssSaveBtn" class="btn small">💾 Speichern <small>(Strg+S)</small></button>
+
           </div>
         </div>
         <p class="hint">Nach dem Speichern laden alle OBS-Overlays das CSS automatisch neu. Eigene Schriften/Bilder in <code>config/assets/</code> ablegen und per <code>url("/config-assets/datei.woff2")</code> einbinden.</p>
@@ -384,7 +382,7 @@
           <p id="chatEmoteInfo" class="hint"></p>
         </div>
         <div class="btn-row">
-          <button id="chatSave" class="btn">💾 Speichern &amp; verbinden</button>
+
           <button id="chatEmoteReload" class="btn small sec">Emotes neu laden</button>
         </div>
       </div>
@@ -396,7 +394,7 @@
             Address <code>0.0.0.0</code>, Port <code>8080</code>, Endpoint <code>/</code>, ✅ <i>Auto Start</i>, dann <i>Start Server</i>.
             <small class="hint">Bei <code>127.0.0.1</code> ist der Server nur auf dem Gaming-PC selbst erreichbar.</small></li>
           <li>Falls die Windows-Firewall fragt: Zugriff im <b>privaten</b> Netzwerk erlauben.</li>
-          <li>Hier links die Adresse des Gaming-PCs eintragen, „Chat aus Streamer.bot holen“ anhaken, speichern.
+          <li>Hier links die Adresse des Gaming-PCs eintragen, „Chat aus Streamer.bot holen“ anhaken, <b>Speichern</b> (Speicherleiste).
             Der Status muss auf <b>verbunden</b> springen.</li>
           <li><b>OBS:</b> Browserquelle (1920 × 1080) mit
             <div class="copy-row"><code id="chatViewUrl"></code><button class="btn small sec" data-copy="chatViewUrl">Kopieren</button></div>
@@ -450,7 +448,7 @@
         <label class="switch-row mcp-live"><input type="checkbox" id="mcpLive">
           <span><b>Live-Aktionen erlauben</b> – Test-Alerts an OBS senden, Ereignisse senden, Widgets starten/stoppen, Pausieren, Überspringen.
           <small class="hint">Wirkt sofort im Stream.</small></span></label>
-        <p class="hint">Änderungen gelten sofort. Werkzeuge, die die Stufe nicht erlaubt, sieht die KI gar nicht erst.</p>
+        <p class="hint">Gilt nach dem Speichern sofort. Werkzeuge, die die Stufe nicht erlaubt, sieht die KI gar nicht erst.</p>
       </div>
 
       <div class="panel prose">
@@ -590,6 +588,15 @@
   <div id="mediaDialogBody" class="checker"></div>
 </dialog>
 
+<!-- Speicherleiste: gilt für die Änderungen der gerade offenen Seite -->
+<div id="saveBox" class="save-box" hidden>
+  <div class="save-head"><b id="saveTitle">Keine Änderungen</b><span id="saveScope" class="hint"></span></div>
+  <ul id="saveList" class="save-list"></ul>
+  <div class="save-actions">
+    <button id="saveBtn" class="btn" disabled>💾 Speichern <small>Strg+S</small></button>
+    <button id="discardBtn" class="btn sec small" disabled>Verwerfen</button>
+  </div>
+</div>
 <div id="toasts"></div>
 <script src="/static/admin.js"></script>
 </body>

@@ -2,6 +2,10 @@
 
 ## 0.3.1 – noch nicht gebaut
 
+- Verwaltung: **eine Speicherleiste pro Seite** statt einzelner Speichern-Knöpfe – unter der Vorschau bzw. unten rechts
+  angeheftet, immer sichtbar, listet alle Änderungen (alt → neu), aktiv nur bei Änderungen, mit „Verwerfen“ und Strg+S;
+  gilt für Alerts, Widgets (pro Profil), Chat, Aussehen und KI-Zugriff (Stufe/Live werden jetzt erst beim Speichern übernommen)
+- Nachfrage beim Wechseln von Seite, Alert, Widget oder Profil mit ungespeicherten Änderungen
 - Chat: „!Befehle ausblenden“ mit Auswahl – *nur reine Befehle* (Standard, z. B. `!lurk`; `!so @name Danke` bleibt sichtbar),
   *immer* (jede Nachricht, die mit einem Befehl beginnt) oder *nie*
 
