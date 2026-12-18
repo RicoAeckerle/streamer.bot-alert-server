@@ -4,10 +4,12 @@
   // ?ack=0          -> reine Vorschau (meldet nicht "fertig", steuert die Warteschlange nicht)
   // ?local=1        -> keine Server-Verbindung, alles per postMessage (Vorschau in der Verwaltung)
   // ?widget=<id>    -> nur dieses eine Widget anzeigen (eigene Browserquelle), keine Alerts
+  // ?profil=<name>  -> mit ?widget: dieses Profil des Widgets (Einstellungen + Position) verwenden
   // ?layers=a,b     -> nur bestimmte Ebenen: background, persistent, alerts (Standard: alle)
   // ?debug          -> Statuszeile unten links
   const LOCAL = params.has('local');
   const ONLY = params.get('widget');
+  const PROFILE = params.get('profil') || params.get('profile') || '';
   const LAYERS = (params.get('layers') || 'background,persistent,alerts').split(',').map((s) => s.trim());
   const SHOW_ALERTS = !ONLY && LAYERS.includes('alerts');
   const ACK = !LOCAL && SHOW_ALERTS && params.get('ack') !== '0';
@@ -174,7 +176,15 @@
     status(`Widget ${id} gestoppt`);
   }
 
-  function applyWidgets(list) {
+  /** Einstellungen/Position des gewählten Profils (eigene Quelle) bzw. des aktiven Profils (Haupt-Overlay) */
+  function effective(w) {
+    const p = PROFILE && w.profiles && w.profiles[PROFILE] ? PROFILE : w.activeProfile;
+    const prof = (w.profiles && w.profiles[p]) || {};
+    return { ...w, profile: p || null, settings: prof.settings || w.settings, layout: prof.layout || w.layout };
+  }
+
+  function applyWidgets(rawList) {
+    const list = rawList.map(effective);
     const want = list.filter((w) => (ONLY ? w.id === ONLY : w.showInMain && LAYERS.includes(w.layer)));
     for (const [id, m] of mounted) {
       if (m.preview) continue;
@@ -213,7 +223,7 @@
       const m = [...mounted.values()].find((x) => x.frame.contentWindow === e.source);
       if (!m) return;
       if (d.type === 'hello') {
-        msg(m.frame, { type: 'init', id: m.w.id, runId: m.w.runId || null, startData: m.w.startData || {}, settings: m.w.settings || {}, preview: m.preview, layer: m.w.layer });
+        msg(m.frame, { type: 'init', id: m.w.id, runId: m.w.runId || null, startData: m.w.startData || {}, settings: m.w.settings || {}, preview: m.preview, layer: m.w.layer, profile: m.w.profile || null });
       } else if (d.type === 'done') {
         if (m.preview) unmountWidget(m.w.id);
         else {
@@ -253,6 +263,12 @@
       [...mounted.keys()].forEach(unmountWidget);
     } else if (d.type === 'widget-event' && d.event) {
       broadcastToWidgets({ type: 'event', event: d.event });
+    } else if (d.type === 'widget-settings' && mounted.has(d.id)) {
+      const m = mounted.get(d.id);
+      m.w.settings = d.settings || {};
+      msg(m.frame, { type: 'settings', settings: m.w.settings });
+    } else if (d.type === 'widget-chat' && d.message) {
+      broadcastToWidgets({ type: 'chat', message: d.message });
     }
   });
 
@@ -491,6 +507,8 @@
   es.addEventListener('widgets', (e) => applyWidgets(JSON.parse(e.data).list || []));
   es.addEventListener('event', (e) => broadcastToWidgets({ type: 'event', event: JSON.parse(e.data) }));
   es.addEventListener('session-reset', () => broadcastToWidgets({ type: 'session-reset' }));
+  es.addEventListener('chat', (e) => broadcastToWidgets({ type: 'chat', message: JSON.parse(e.data) }));
+  es.addEventListener('chat-delete', (e) => broadcastToWidgets({ type: 'chat-delete', what: JSON.parse(e.data) }));
   es.addEventListener('css', reloadCss);
   es.onerror = () => status('Verbindung verloren – verbinde neu…');
 })();

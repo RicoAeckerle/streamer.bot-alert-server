@@ -43,7 +43,7 @@
       case 'init':
         setContext({
           id: msg.id, runId: msg.runId, startData: msg.startData || {}, settings: msg.settings || {}, preview: !!msg.preview,
-          layer: msg.layer, kind: msg.kind || 'widget', vars: msg.vars || {}, alert: msg.alert || null,
+          layer: msg.layer, kind: msg.kind || 'widget', vars: msg.vars || {}, alert: msg.alert || null, profile: msg.profile || null,
         });
         break;
       case 'settings':
@@ -57,6 +57,8 @@
       case 'alert-playing': emit('alert-playing', msg.alert); break;
       case 'alert-finished': emit('alert-finished', msg.alert); break;
       case 'session-reset': emit('session-reset', {}); break;
+      case 'chat': emit('chat', msg.message); break;
+      case 'chat-delete': emit('chat-delete', msg.what || {}); break;
       case 'stop': emit('stop', {}); break;
     }
   }
@@ -90,8 +92,8 @@
     }, 0);
   } else {
     // Direkt im Browser geöffnet (Entwicklung): eigene Verbindung zum Server
-    json('GET', '/widget-api/' + encodeURIComponent(ID) + '/context').then(function (c) {
-      setContext({ id: c.id, runId: c.runId, startData: c.startData, settings: c.settings, preview: params.has('preview'), layer: c.layer });
+    json('GET', '/widget-api/' + encodeURIComponent(ID) + '/context' + (params.get('profil') ? '?profil=' + encodeURIComponent(params.get('profil')) : '')).then(function (c) {
+      setContext({ id: c.id, runId: c.runId, startData: c.startData, settings: c.settings, preview: params.has('preview'), layer: c.layer, profile: c.profile });
     }).catch(function (e) {
       console.warn('[widget] Kein Kontext vom Server:', e.message);
       setContext({ id: ID, runId: null, startData: {}, settings: {}, preview: true });
@@ -99,6 +101,8 @@
     var es = new EventSource('/events?ack=0');
     es.addEventListener('event', function (e) { handle({ __alertServer: true, type: 'event', event: JSON.parse(e.data) }); });
     es.addEventListener('session-reset', function () { handle({ __alertServer: true, type: 'session-reset' }); });
+    es.addEventListener('chat', function (e) { handle({ __alertServer: true, type: 'chat', message: JSON.parse(e.data) }); });
+    es.addEventListener('chat-delete', function (e) { handle({ __alertServer: true, type: 'chat-delete', what: JSON.parse(e.data) }); });
     es.addEventListener('widgets', function (e) {
       var w = (JSON.parse(e.data).list || []).filter(function (x) { return x.id === ID; })[0];
       if (w && ctx && JSON.stringify(w.settings) !== JSON.stringify(ctx.settings)) handle({ __alertServer: true, type: 'settings', settings: w.settings });
@@ -126,7 +130,8 @@
     ready: function (cb) { if (ctx) cb(ctx); else readyCbs.push(cb); },
 
     /**
-     * Ereignisse: 'start', 'settings', 'event', 'alert', 'alert-playing', 'alert-finished', 'session-reset', 'stop'
+     * Ereignisse: 'start', 'settings', 'event', 'alert', 'alert-playing', 'alert-finished', 'session-reset', 'stop',
+     *            'chat' (neue Chatnachricht), 'chat-delete' ({ ids } | { user } | { all: true })
      * Gibt eine Funktion zum Abmelden zurück.
      */
     on: function (ev, fn) {
@@ -165,6 +170,13 @@
       clear: function () {
         if (memOnly()) { previewStore = {}; return Promise.resolve(); }
         return json('DELETE', '/widget-api/' + encodeURIComponent(ID) + '/storage');
+      },
+    },
+
+    /** Chat (aus Streamer.bot): letzte Nachrichten; neue kommen über on('chat'), Löschungen über on('chat-delete') */
+    chat: {
+      history: function (limit) {
+        return json('GET', '/chat/history?limit=' + (limit || 50)).then(function (d) { return d.messages; });
       },
     },
 

@@ -287,6 +287,12 @@ const TOOLS = [
     run: (a) => deps.session.query({ kind: a.kind, type: a.type, since: a.since, limit: a.limit || 100 }),
   },
   {
+    name: 'get_chat', level: 'read', title: 'Chat lesen', annotations: RO,
+    description: 'Status der Streamer.bot-Verbindung und die letzten Chatnachrichten (aufbereitet: Abzeichen, Emotes, GIFs).',
+    inputSchema: S.obj('', { limit: S.num('Anzahl Nachrichten (Standard 30)') }),
+    run: (a) => ({ status: deps.chat.status, messages: deps.chat.getHistory(a.limit || 30) }),
+  },
+  {
     name: 'get_queue', level: 'read', title: 'Warteschlange und Verlauf', annotations: RO,
     description: 'Aktueller Alert, wartende Alerts, Pause-Status, verbundene Overlays und Verlauf.',
     inputSchema: S.obj('', {}),
@@ -399,12 +405,12 @@ const TOOLS = [
   },
   {
     name: 'update_widget_settings', level: 'edit', title: 'Widget-Einstellungen ändern', annotations: WR,
-    description: 'Werte der Einstellungsfelder eines Widgets setzen (wirken sofort, auch live).',
-    inputSchema: S.obj('', { id: S.str('Widget-ID'), settings: S.obj('Feldname -> Wert') }, { required: ['id', 'settings'] }),
+    description: 'Werte der Einstellungsfelder eines Widgets setzen (wirken sofort, auch live). Ohne profile: das aktive Profil.',
+    inputSchema: S.obj('', { id: S.str('Widget-ID'), settings: S.obj('Feldname -> Wert'), profile: S.str('Profilname (optional)') }, { required: ['id', 'settings'] }),
     run: (a) => {
       const id = slugName(needArg(a, 'id'));
-      const backupId = backup('update_widget_settings', `Widget „${id}“: Einstellungen`, [{ path: widgetState() }]);
-      return { settings: deps.widgets.saveSettings(id, needArg(a, 'settings')), backupId };
+      const backupId = backup('update_widget_settings', `Widget „${id}“: Einstellungen${a.profile ? ` (${a.profile})` : ''}`, [{ path: widgetState() }]);
+      return { settings: deps.widgets.saveSettings(id, needArg(a, 'settings'), a.profile), backupId };
     },
   },
   {
@@ -412,16 +418,32 @@ const TOOLS = [
     description: 'Ebene (background/persistent), Reihenfolge, Anzeige im Haupt-Overlay und Position/Größe eines Widgets.',
     inputSchema: S.obj('', {
       id: S.str('Widget-ID'), layer: S.str('"background" oder "persistent"'), order: S.num('Reihenfolge -1000…1000 (höher = weiter oben)'),
-      showInMain: S.bool('im Haupt-Overlay anzeigen'), layout: POS,
+      showInMain: S.bool('im Haupt-Overlay anzeigen'), layout: POS, profile: S.str('Profil, für das die Position gilt (optional, sonst das aktive)'),
     }, { required: ['id'] }),
     run: (a) => {
       const id = slugName(needArg(a, 'id'));
       const opts = {};
       for (const k of ['layer', 'order', 'showInMain']) if (a[k] !== undefined) opts[k] = a[k];
-      if (a.layout) opts.layout = { ...(deps.widgets.describe(id).layout || {}), ...a.layout };
+      if (a.layout) {
+        const w = deps.widgets.describe(id);
+        const cur = (a.profile && w.profiles[a.profile] && w.profiles[a.profile].layout) || w.layout || {};
+        opts.layout = { ...cur, ...a.layout };
+        if (a.profile) opts.profile = a.profile;
+      }
       const backupId = backup('update_widget_display', `Widget „${id}“: Anzeige`, [{ path: widgetState() }]);
       const w = deps.widgets.setOptions(id, opts);
       return { widget: { id: w.id, layer: w.layer, order: w.order, showInMain: w.showInMain, layout: w.layout }, backupId };
+    },
+  },
+  {
+    name: 'create_widget_profile', level: 'create', title: 'Widget-Profil anlegen', annotations: WR,
+    description: 'Neues Profil (Einstellungen + Position) für ein Widget anlegen, als Kopie eines bestehenden – z.B. "gross" für eine andere Szene. Eigene Browserquelle: /widget/<id>/view?profil=<name>.',
+    inputSchema: S.obj('', { id: S.str('Widget-ID'), name: S.str('Profilname (a–z, 0–9, -)'), copyFrom: S.str('Vorlage (optional, sonst das aktive Profil)') }, { required: ['id', 'name'] }),
+    run: (a) => {
+      const id = slugName(needArg(a, 'id'));
+      const backupId = backup('create_widget_profile', `Widget „${id}“: Profil „${a.name}“ angelegt`, [{ path: widgetState() }]);
+      const w = deps.widgets.createProfile(id, needArg(a, 'name'), a.copyFrom);
+      return { profiles: Object.keys(w.profiles), activeProfile: w.activeProfile, backupId };
     },
   },
   {
@@ -468,6 +490,17 @@ const TOOLS = [
       const backupId = backup('delete_widget', `Widget „${id}“ gelöscht`, [{ path: deps.widgets.dirPath(id), dir: true }, { path: widgetState() }]);
       deps.widgets.remove(id);
       return { deleted: id, backupId };
+    },
+  },
+  {
+    name: 'delete_widget_profile', level: 'full', title: 'Widget-Profil löschen', annotations: DEL,
+    description: 'Profil eines Widgets löschen (das letzte Profil bleibt immer).',
+    inputSchema: S.obj('', { id: S.str('Widget-ID'), name: S.str('Profilname') }, { required: ['id', 'name'] }),
+    run: (a) => {
+      const id = slugName(needArg(a, 'id'));
+      const backupId = backup('delete_widget_profile', `Widget „${id}“: Profil „${a.name}“ gelöscht`, [{ path: widgetState() }]);
+      const w = deps.widgets.deleteProfile(id, needArg(a, 'name'));
+      return { profiles: Object.keys(w.profiles), backupId };
     },
   },
   {
@@ -537,6 +570,7 @@ const DOCS = [
   { uri: 'alertserver://docs/mcp', file: 'mcp.md', name: 'mcp', title: 'KI-Schnittstelle: Stufen, Werkzeuge, Arbeitsweise' },
   { uri: 'alertserver://docs/overlay-typen', file: 'overlay-typen.md', name: 'overlay-typen', title: 'Overlay-Typen: Anforderungen an Video, Audio, Bild, Text, HTML-Alert, Widget' },
   { uri: 'alertserver://docs/widgets', file: 'widgets.md', name: 'widgets', title: 'Widgets bauen: widget.json, SDK, Ereignisse, Stream-Protokoll' },
+  { uri: 'alertserver://docs/chat', file: 'chat.md', name: 'chat', title: 'Chat-Overlay aus Streamer.bot: Einrichtung, Profile, Einstellungen, GIFs' },
   { uri: 'alertserver://docs/ki-prompt-widget', file: 'ki-prompt-widget.md', name: 'ki-prompt-widget', title: 'Vorgaben für KI-generierte Widgets und HTML-Alerts' },
   { uri: 'alertserver://sdk/widget-sdk.js', file: null, name: 'widget-sdk', title: 'Quelltext des Widget-SDK (/widget-sdk.js)', mime: 'text/javascript' },
 ];
@@ -601,6 +635,7 @@ const INSTRUCTIONS = `Streamer.bot Alert-Server: selbst gehosteter Alert-Dienst 
 - Alerts: Medium (Video/Sound/Bild/HTML) + Text-Vorlage mit Variablen aus Streamer.bot ({user}, {user|Ersatz}, **hervorheben**). Laufen in einer Warteschlange.
 - HTML-Alerts: HTML-Datei in den Medien, im Alert anhaken, Werte über htmlParams ("name={user}&count={count}") oder AlertServer.vars.
 - Widgets: HTML/JS-Overlays in den Ebenen background (z.B. Intro, Abspann) und persistent (z.B. Rahmen), laufen parallel unter den Alerts.
+  Widgets haben Profile (Einstellungen + Position), je Szene eine Browserquelle /widget/<id>/view?profil=<name>. Eingebaut: "chat" und "chat-gifs" (Chat aus Streamer.bot).
 - Position/Größe: Mittelpunkt x/y auf 1920x1080 und scale in Prozent.
 - Zeitangaben in Sekunden.
 Arbeitsweise: zuerst server_info aufrufen. Vor dem Bauen von Widgets/HTML-Alerts die Ressourcen alertserver://docs/widgets und alertserver://docs/overlay-typen lesen.

@@ -175,8 +175,12 @@
       const sc = scaleOf();
       for (const t of cfg.targets) {
         const h = layer.querySelector(`[data-key="${t.key}"]`);
-        const el = t.find(doc);
-        const r = el && el.getBoundingClientRect();
+        let r = null;
+        if (t.rect) r = t.rect(doc);
+        else {
+          const el = t.find(doc);
+          r = el && el.getBoundingClientRect();
+        }
         const visible = r && r.width > 2 && r.height > 2;
         h.hidden = !visible;
         if (!visible) continue;
@@ -269,7 +273,7 @@
   }
 
   // ================================================================ Tabs
-  const TABS = ['alerts', 'media', 'widgets', 'queue', 'style', 'mcp', 'setup'];
+  const TABS = ['alerts', 'media', 'widgets', 'chat', 'queue', 'style', 'mcp', 'setup'];
   function showTab(name) {
     if (!TABS.includes(name)) name = 'alerts';
     TABS.forEach((t) => ($(`#tab-${t}`).hidden = t !== name));
@@ -281,6 +285,7 @@
     if (name === 'media') loadMedia();
     if (name === 'style') loadCss();
     if (name === 'mcp') loadMcp();
+    if (name === 'chat') { chatFormFilled = false; loadChat(); }
     if (name === 'queue') { renderQueue(true); loadSession(); }
     if (name === 'widgets') loadWidgets();
     requestAnimationFrame(scalePreviews);
@@ -831,6 +836,7 @@
     renderUnknown(srv.unknown || []);
     if (!$('#tab-queue').hidden) { renderQueue(); loadSession(); }
     if (!$('#tab-widgets').hidden && Date.now() - (window.__wLast || 0) > 3000) { window.__wLast = Date.now(); loadWidgets(); }
+    if (!$('#tab-chat').hidden && Date.now() - (window.__cLast || 0) > 3000) { window.__cLast = Date.now(); loadChat(); }
   }
 
   function renderQueue(force = false) {
@@ -900,6 +906,22 @@
   let selWidget = null; // id
   let widgetFormFor = null; // für welches Widget das Formular gefüllt ist
   let widgetLayout = { ...LAYOUT_DEFAULT.widget }; // Position im Formular (noch nicht gespeichert)
+  let widgetProfile = null; // im Editor gewähltes Profil
+  /** Rahmen eines Widgets: markierter Bereich (data-layout-box) im Widget, sonst die ganze Fläche */
+  function widgetRect(doc, id) {
+    const frame = doc.querySelector(`iframe.widget-frame[data-widget="${CSS.escape(id)}"]`);
+    if (!frame) return null;
+    const fr = frame.getBoundingClientRect();
+    try {
+      const inner = frame.contentDocument && frame.contentDocument.querySelector('[data-layout-box]');
+      if (inner && frame.offsetWidth) {
+        const k = fr.width / frame.offsetWidth;
+        const ir = inner.getBoundingClientRect();
+        return { left: fr.left + ir.left * k, top: fr.top + ir.top * k, width: ir.width * k, height: ir.height * k };
+      }
+    } catch (_) { /* fremd */ }
+    return fr;
+  }
   const widgetFrame = () => $('#tab-widgets .preview-frame');
   function setWidgetPos(p) {
     widgetLayout = p;
@@ -926,7 +948,7 @@
       <li data-id="${esc(w.id)}" class="${w.id === selWidget ? 'active' : ''}">
         <span class="dot ${w.running ? '' : 'off'}" title="${w.running ? 'läuft' : 'gestoppt'}"></span>
         <span class="nm">${esc(w.name)}</span>
-        <span class="layer-tag">${w.layer === 'persistent' ? 'dauerhaft' : 'Hintergrund'}</span>
+        <span class="layer-tag">${w.builtin ? 'eingebaut · ' : ''}${w.layer === 'persistent' ? 'dauerhaft' : 'Hintergrund'}</span>
       </li>`).join('');
   }
   $('#widgetList').addEventListener('click', (e) => {
@@ -983,6 +1005,15 @@
       const out = $(`[data-out="${e.target.dataset.key}"]`, $('#wFields'));
       if (out) out.textContent = e.target.value;
     }
+    // Vorschau zeigt Änderungen sofort (gespeichert wird erst mit „Einstellungen speichern“)
+    const w = widgetsList.find((x) => x.id === selWidget);
+    if (w) {
+      const prof = (w.profiles || {})[widgetProfile] || {};
+      widgetFrame().contentWindow.postMessage({ type: 'widget-settings', id: w.id, settings: { ...(prof.settings || w.settings), ...readWidgetFields() } }, location.origin);
+    }
+  });
+  $('#wFields').addEventListener('change', (e) => {
+    if (e.target.type === 'checkbox' || e.target.tagName === 'SELECT') $('#wFields').dispatchEvent(new Event('input'));
   });
 
   function renderWidgetEditor() {
@@ -991,38 +1022,54 @@
     $('#widgetEditor').hidden = !w;
     if (!w) return;
     // Status immer aktualisieren
-    $('#wStatus').textContent = w.running ? 'läuft' : 'gestoppt';
+    $('#wStatus').textContent = w.alwaysOn ? 'läuft immer' : w.running ? 'läuft' : 'gestoppt';
     $('#wStatus').className = 'status ' + (w.running ? 'gespielt' : 'entfernt');
     if (widgetFormFor === w.id) return; // Formular nicht beim Tippen überschreiben
     widgetFormFor = w.id;
+    const names = Object.keys(w.profiles || {});
+    if (!widgetProfile || !names.includes(widgetProfile)) widgetProfile = w.activeProfile || names[0];
+    const prof = (w.profiles || {})[widgetProfile] || { settings: w.settings, layout: w.layout };
+    $('#wProfile').innerHTML = names.map((n) => `<option value="${esc(n)}" ${n === widgetProfile ? 'selected' : ''}>${esc(n)}${n === w.activeProfile ? ' (Haupt-Overlay)' : ''}</option>`).join('');
+    $('#wProfileDelete').disabled = names.length <= 1;
+    $('#wProfileActivate').disabled = widgetProfile === w.activeProfile;
+    $('#wProfileUrl').textContent = `${location.origin}/widget/${w.id}/view?profil=${encodeURIComponent(widgetProfile)}`;
+    $('#wStart').hidden = !!w.alwaysOn;
+    $('#wStop').hidden = !!w.alwaysOn;
+    $('#wStartBox').hidden = !!w.alwaysOn;
+    $('#wDelete').hidden = !!w.builtin;
     $('#wTitle').textContent = w.name;
     $('#wDesc').textContent = [w.description, w.version && `Version ${w.version}`, w.author && `von ${w.author}`, `Ordner: widgets/${w.id}`].filter(Boolean).join(' · ');
     $('#wStartData').value = JSON.stringify(w.lastStartData || w.startData || {}, null, 1);
     const sd = Object.entries(w.startData || {}).slice(0, 3).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
     $('#wStartExample').textContent = `${location.origin}/widget/${w.id}/start${sd ? '?' + sd : ''}`;
     const keys = Object.keys(w.fields || {});
-    $('#wFields').innerHTML = keys.map((k) => fieldInput(k, w.fields[k], w.settings[k])).join('');
+    $('#wFields').innerHTML = keys.map((k) => fieldInput(k, w.fields[k], prof.settings[k])).join('');
     $('#wNoFields').hidden = keys.length > 0;
     $('#wSaveSettings').hidden = !keys.length;
     $('#wLayer').value = w.layer;
     $('#wOrder').value = w.order;
     $('#wShowInMain').checked = w.showInMain;
-    widgetLayout = { ...LAYOUT_DEFAULT.widget, ...(w.layout || {}) };
+    widgetLayout = { ...LAYOUT_DEFAULT.widget, ...(prof.layout || {}) };
     fillLayoutRow($('#widgetLayout .layout-row'), widgetLayout);
     if (!$('#tab-widgets').hidden) {
       layoutEd.attach({
         frame: widgetFrame(),
         targets: [{
           key: 'widget', label: w.name,
-          find: (d) => d.querySelector(`iframe.widget-frame[data-widget="${CSS.escape(w.id)}"]`),
+          rect: (d) => widgetRect(d, w.id),
           get: () => widgetLayout, set: setWidgetPos,
         }],
       });
     }
     const o = location.origin;
-    $('#wUrls').innerHTML = ['start', 'stop', 'toggle', 'view'].map((a, i) => `
-      <div class="copy-row"><code id="wUrl${i}">${esc(`${o}/widget/${w.id}/${a}`)}</code><button class="btn small sec" data-copy="wUrl${i}">Kopieren</button>
-      <small>${{ start: 'starten', stop: 'stoppen', toggle: 'umschalten', view: 'nur dieses Widget als eigene Browserquelle' }[a]}</small></div>`).join('');
+    const urls = [
+      ...(w.alwaysOn ? [] : [['start', 'starten'], ['stop', 'stoppen'], ['toggle', 'umschalten']].map(([a, t]) => [`${o}/widget/${w.id}/${a}`, t])),
+      [`${o}/widget/${w.id}/view?profil=${encodeURIComponent(widgetProfile)}`, `eigene Browserquelle mit Profil „${widgetProfile}“`],
+      [`${o}/widget/${w.id}/profil?name=${encodeURIComponent(widgetProfile)}`, 'Haupt-Overlay auf dieses Profil umschalten (z.B. per Streamer.bot)'],
+    ];
+    $('#wUrls').innerHTML = urls.map(([u, t], i) => `
+      <div class="copy-row"><code id="wUrl${i}">${esc(u)}</code><button class="btn small sec" data-copy="wUrl${i}">Kopieren</button>
+      <small>${esc(t)}</small></div>`).join('');
   }
 
   function parseJson(text, what) {
@@ -1084,6 +1131,55 @@
     else setWidgetPos({ ...LAYOUT_DEFAULT.widget });
   });
   $('#wStopPreview').onclick = () => visiblePreview().contentWindow.postMessage({ type: 'widget-stop' }, location.origin);
+  // ---------------- Profile
+  $('#wProfile').onchange = (e) => {
+    widgetProfile = e.target.value;
+    widgetFormFor = null;
+    renderWidgetEditor();
+    widgetPreview(false);
+  };
+  async function profileAction(body, msg) {
+    try {
+      const r = await api('POST', '/api/widgets/profile', { id: selWidget, ...body });
+      toast(msg);
+      widgetFormFor = null;
+      await loadWidgets();
+      return r;
+    } catch (e) { fail(e); return null; }
+  }
+  $('#wProfileNew').onclick = async () => {
+    const name = prompt(`Name des neuen Profils (Kopie von „${widgetProfile}“), z.B. gross:`);
+    if (!name) return;
+    const before = Object.keys((widgetsList.find((x) => x.id === selWidget) || {}).profiles || {});
+    const r = await profileAction({ action: 'create', name, copyFrom: widgetProfile }, 'Profil angelegt');
+    if (r) { widgetProfile = Object.keys(r.widget.profiles).find((n) => !before.includes(n)) || widgetProfile; widgetFormFor = null; renderWidgetEditor(); }
+  };
+  $('#wProfileRename').onclick = async () => {
+    const to = prompt('Neuer Name für das Profil:', widgetProfile);
+    if (!to || to === widgetProfile) return;
+    const before = Object.keys((widgetsList.find((x) => x.id === selWidget) || {}).profiles || {});
+    const r = await profileAction({ action: 'rename', from: widgetProfile, to }, 'Profil umbenannt');
+    if (r) { widgetProfile = Object.keys(r.widget.profiles).find((n) => !before.includes(n)) || widgetProfile; widgetFormFor = null; renderWidgetEditor(); }
+  };
+  $('#wProfileDelete').onclick = async () => {
+    if (!confirm(`Profil „${widgetProfile}“ löschen? Browserquellen mit diesem Profil zeigen danach das Haupt-Profil.`)) return;
+    widgetProfile = null;
+    await profileAction({ action: 'delete', name: $('#wProfile').value }, 'Profil gelöscht');
+  };
+  $('#wProfileActivate').onclick = () => profileAction({ action: 'activate', name: widgetProfile }, `Haupt-Overlay nutzt jetzt „${widgetProfile}“`);
+  $('#wSendChat').onclick = async () => {
+    const samples = [
+      ['Zuschauer42', 'Hallo zusammen! Kappa', ''], ['ModMaxi', 'Bitte nett bleiben im Chat', 'mod'],
+      ['VipVera', 'Was für ein Play PogChamp PogChamp', 'vip'], ['SubSusi', 'Gerade resubbed, 12 Monate!', 'sub'],
+      ['nightbot', '!discord → discord.gg/beispiel', ''], ['Zuschauer7', '!lurk', ''],
+    ];
+    const [user, text, role] = samples[Math.floor(Math.random() * samples.length)];
+    try {
+      const r = await api('POST', '/api/chat/test', { user, text, role, preview: true });
+      widgetFrame().contentWindow.postMessage({ type: 'widget-chat', message: r.message }, location.origin);
+    } catch (e) { fail(e); }
+  };
+
   $('#wSendEvent').onclick = () => {
     try {
       const data = parseJson($('#wEvData').value, 'Daten');
@@ -1097,7 +1193,7 @@
   };
   $('#wSaveSettings').onclick = async () => {
     try {
-      await api('POST', '/api/widgets/settings', { id: selWidget, settings: readWidgetFields() });
+      await api('POST', '/api/widgets/settings', { id: selWidget, settings: readWidgetFields(), profile: widgetProfile });
       toast('Einstellungen gespeichert');
       widgetFormFor = null;
       loadWidgets();
@@ -1107,7 +1203,7 @@
     try {
       await api('POST', '/api/widgets/options', {
         id: selWidget,
-        options: { layer: $('#wLayer').value, order: $('#wOrder').value, showInMain: $('#wShowInMain').checked, layout: widgetLayout },
+        options: { layer: $('#wLayer').value, order: $('#wOrder').value, showInMain: $('#wShowInMain').checked, layout: widgetLayout, profile: widgetProfile },
       });
       toast('Anzeige gespeichert');
       widgetFormFor = null;
@@ -1223,6 +1319,93 @@
     $('#clearUrl').textContent = `${o}/clear`;
     $('#sessionResetUrl').textContent = `${o}/session/reset`;
   }
+
+
+  // ================================================================ Chat (Streamer.bot)
+  let chatState = null;
+  let chatFormFilled = false;
+  const CHAT_STATE = { aus: 'aus', verbinde: 'verbinde …', verbunden: 'verbunden', getrennt: 'getrennt', fehler: 'Fehler' };
+  async function loadChat() {
+    try {
+      chatState = await api('GET', '/api/chat');
+    } catch (e) { return fail(e); }
+    renderChat();
+  }
+  function renderChat() {
+    const c = chatState;
+    if (!c) return;
+    const s = c.settings;
+    const st = c.status;
+    if (!chatFormFilled) {
+      chatFormFilled = true;
+      $('#chatEnabled').checked = !!s.enabled;
+      $('#chatHost').value = s.host || '';
+      $('#chatPort').value = s.port || 8080;
+      $('#chatPassword').value = '';
+      $('#chatPassword').placeholder = s.hasPassword ? '(gespeichert – leer lassen = unverändert)' : 'kein Passwort';
+      $('#chatTwitchId').value = s.twitchUserId || '';
+      $('#chat7tv').checked = s.emotes7tv !== false;
+      $('#chatBttv').checked = s.emotesBttv !== false;
+      $('#chatFfz').checked = s.emotesFfz !== false;
+    }
+    $('#chatStatus').textContent = CHAT_STATE[st.state] || st.state;
+    $('#chatStatus').className = 'status ' + (st.state === 'verbunden' ? 'gespielt' : st.state === 'verbinde' ? 'wartet' : 'entfernt');
+    const info = [];
+    if (st.error) info.push(st.error);
+    if (st.sb) info.push(`Streamer.bot ${st.sb.version || ''}${st.sb.name ? ` („${st.sb.name}“)` : ''}`);
+    if (st.broadcaster) info.push(`Kanal: ${st.broadcaster.name || ''}${st.broadcaster.id ? ` (ID ${st.broadcaster.id})` : ''}`);
+    if (st.subscribed && st.subscribed.length) info.push(`abonniert: ${st.subscribed.map((x) => x.replace('Twitch.', '')).join(', ')}`);
+    if (st.lastMessageAt) info.push(`letzte Nachricht ${fmtAgo(st.lastMessageAt)} · ${st.messages} seit Start`);
+    $('#chatStatusText').textContent = info.join(' · ') || 'Nicht verbunden.';
+    const e = c.emotes || {};
+    const errs = Object.entries(e.errors || {}).map(([k, v]) => `${k}: ${v}`);
+    $('#chatEmoteInfo').textContent = e.loadedAt
+      ? `Geladen ${fmtAgo(e.loadedAt)}: 7TV ${e.counts['7tv'] || 0}, BTTV ${e.counts.bttv || 0}, FFZ ${e.counts.ffz || 0}${e.channelId ? '' : ' (nur globale – Kanal-ID noch unbekannt)'}${errs.length ? ' · Fehler: ' + errs.join(', ') : ''}`
+      : 'Noch nicht geladen (passiert nach dem Verbinden).';
+    const o = location.origin;
+    $('#chatViewUrl').textContent = `${o}/widget/chat/view?profil=standard`;
+    $('#chatGifUrl').textContent = `${o}/widget/chat-gifs/view`;
+    $('#chatRaw').innerHTML = (c.raw || []).length
+      ? c.raw.map((r) => `<details><summary>${esc(fmtTime(r.at))} · <code>${esc(r.type)}</code></summary><pre class="mono code-block">${esc(prettyJson(r.json))}</pre></details>`).join('')
+      : '<p class="hint">Noch keine Ereignisse empfangen.</p>';
+  }
+  function prettyJson(t) {
+    try { return JSON.stringify(JSON.parse(t), null, 2); } catch { return t; }
+  }
+  $('#chatSave').onclick = async () => {
+    const body = {
+      enabled: $('#chatEnabled').checked, host: $('#chatHost').value, port: $('#chatPort').value,
+      twitchUserId: $('#chatTwitchId').value, emotes7tv: $('#chat7tv').checked, emotesBttv: $('#chatBttv').checked, emotesFfz: $('#chatFfz').checked,
+    };
+    if ($('#chatPassword').value) body.password = $('#chatPassword').value;
+    try {
+      chatState = await api('POST', '/api/chat/settings', body);
+      chatFormFilled = false;
+      toast(body.enabled ? 'Gespeichert – verbinde mit Streamer.bot …' : 'Gespeichert – Chat aus');
+      renderChat();
+      setTimeout(loadChat, 1500);
+    } catch (e) { fail(e); }
+  };
+  $('#chatEmoteReload').onclick = async () => {
+    try {
+      chatState = await api('POST', '/api/chat/emotes/reload');
+      renderChat();
+      toast('Emotes neu geladen');
+    } catch (e) { fail(e); }
+  };
+  $('#chatTestSend').onclick = async () => {
+    try {
+      await api('POST', '/api/chat/test', {
+        user: $('#chatTestUser').value, text: $('#chatTestText').value, role: $('#chatTestRole').value, gif: $('#chatTestGif').value.trim(),
+      });
+      toast('Testnachricht gesendet');
+    } catch (e) { fail(e); }
+  };
+  $('#chatClear').onclick = async () => {
+    await api('POST', '/api/chat/clear').catch(fail);
+    toast('Chat geleert');
+  };
+  $('#chatRawRefresh').onclick = loadChat;
 
   // ================================================================ KI-Zugriff (MCP)
   let mcpState = null;

@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Chat</title>
+  <style>
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+    #chat {
+      position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+      width: var(--w); height: var(--h); overflow: hidden; box-sizing: border-box;
+      font-family: var(--font); font-size: var(--size); color: var(--color); line-height: 1.3;
+      font-weight: var(--weight); text-align: var(--align);
+    }
+    #chat.box-bereich { background: var(--box); border-radius: var(--radius); padding: 12px 14px; }
+    #list { display: flex; flex-direction: column; gap: var(--gap); height: 100%; }
+    #chat.dir-unten #list { justify-content: flex-end; }
+    #chat.dir-oben #list { justify-content: flex-start; }
+    .msg { overflow-wrap: anywhere; transition: opacity .4s, transform .4s; }
+    #chat.kontur .msg { text-shadow: 0 0 3px rgba(0,0,0,.95), 0 1px 4px rgba(0,0,0,.85); }
+    #chat.box-nachricht .msg { background: var(--box); border-radius: var(--radius); padding: .25em .55em; }
+    #chat.align-links .msg { align-self: flex-start; }
+    #chat.align-rechts .msg { align-self: flex-end; }
+    #chat.align-mitte .msg { align-self: center; }
+    #chat:not(.box-nachricht) .msg { align-self: stretch; }
+    .msg.first { box-shadow: inset 3px 0 0 var(--hl); padding-left: .45em; }
+    .msg.highlighted { background: color-mix(in srgb, var(--hl) 35%, transparent) !important; border-radius: var(--radius); }
+    .msg.me .text { font-style: italic; color: var(--namecolor); }
+    .badge { height: 1em; width: auto; vertical-align: -0.12em; margin-right: .2em; }
+    .name { font-weight: 800; color: var(--namecolor); }
+    .sep { margin-right: .25em; }
+    .msg.umbruch .name { display: block; }
+    .msg.umbruch .sep { display: none; }
+    .emote { height: var(--emote); width: auto; vertical-align: middle; margin: -.25em .05em; }
+    .gif { display: block; max-height: var(--gif); max-width: 100%; margin-top: .25em; border-radius: 6px; }
+    .msg.anim-slide.in { animation: slideIn .35s ease-out; }
+    #chat.dir-oben .msg.anim-slide.in { animation-name: slideInTop; }
+    .msg.anim-fade.in { animation: fadeIn .4s ease-out; }
+    .msg.out { opacity: 0; transform: translateY(-6px); }
+    @keyframes slideIn { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+    @keyframes slideInTop { from { opacity: 0; transform: translateY(-24px); } to { opacity: 1; transform: none; } }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  </style>
+</head>
+<body>
+  <!-- data-layout-box: diesen Bereich zeigt die Verwaltung beim Positionieren als Rahmen -->
+  <div id="chat" data-layout-box><div id="list"></div></div>
+  <script src="/widget-sdk.js"></script>
+  <script>
+    'use strict';
+    const chatEl = document.getElementById('chat');
+    const listEl = document.getElementById('list');
+    let S = {};                 // Einstellungen des Profils
+    let shown = [];             // { m, el, timer }
+    let filters = { bots: new Set(), users: new Set(), words: [] };
+    let fontLink = null;
+
+    const PALETTE = ['#FF4A4A', '#4A7CFF', '#00C853', '#FF9800', '#E040FB', '#00BCD4', '#FFEB3B', '#FF6E9C', '#8BC34A', '#B388FF'];
+    const colorFor = (m) => {
+      if (m.user.color) return m.user.color;
+      let h = 0;
+      for (const c of m.user.login || m.user.name || '') h = (h * 31 + c.charCodeAt(0)) >>> 0;
+      return PALETTE[h % PALETTE.length];
+    };
+    const listOf = (t) => String(t || '').split(/[\n,;]+/).map((x) => x.trim().toLowerCase().replace(/^@/, '')).filter(Boolean);
+    const hexA = (hex, pct) => {
+      const h = String(hex || '#000').replace('#', '');
+      const f = h.length === 3 ? h.split('').map((c) => c + c).join('') : h.slice(0, 6);
+      const n = parseInt(f, 16) || 0;
+      return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${Math.max(0, Math.min(100, pct)) / 100})`;
+    };
+
+    // ---------------------------------------------------------------- Einstellungen anwenden
+    function apply(settings) {
+      S = settings || {};
+      const font = (S.eigeneSchrift || '').trim() || S.schriftart || 'Segoe UI';
+      if (S.googleFont && (S.eigeneSchrift || '').trim()) {
+        const href = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(font).replace(/%20/g, '+')}:wght@400;700;800&display=swap`;
+        if (!fontLink) { fontLink = document.createElement('link'); fontLink.rel = 'stylesheet'; document.head.appendChild(fontLink); }
+        if (fontLink.href !== href) fontLink.href = href;
+      }
+      const st = chatEl.style;
+      st.setProperty('--w', (S.breite || 560) + 'px');
+      st.setProperty('--h', (S.hoehe || 600) + 'px');
+      st.setProperty('--font', `"${font.replace(/"/g, '')}", "Segoe UI", Roboto, Arial, sans-serif`);
+      st.setProperty('--size', (S.schriftgroesse || 26) + 'px');
+      st.setProperty('--weight', S.fett ? 700 : 400);
+      st.setProperty('--color', S.textFarbe || '#fff');
+      st.setProperty('--gap', (S.zeilenAbstand ?? 8) + 'px');
+      st.setProperty('--align', { links: 'left', mitte: 'center', rechts: 'right' }[S.ausrichtung] || 'left');
+      st.setProperty('--box', hexA(S.boxFarbe, S.boxDeckkraft ?? 70));
+      st.setProperty('--radius', (S.boxRundung ?? 10) + 'px');
+      st.setProperty('--hl', S.hervorhebeFarbe || '#9146ff');
+      st.setProperty('--emote', ((S.emoteGroesse || 140) / 100) + 'em');
+      st.setProperty('--gif', (S.gifGroesse || 140) + 'px');
+      chatEl.className = [
+        `dir-${S.richtung === 'oben' ? 'oben' : 'unten'}`, `align-${S.ausrichtung || 'links'}`,
+        S.hintergrund === 'nachricht' ? 'box-nachricht' : S.hintergrund === 'bereich' ? 'box-bereich' : '',
+        S.kontur ? 'kontur' : '',
+      ].filter(Boolean).join(' ');
+      filters = { bots: new Set(S.filterBots ? listOf(S.botListe) : []), users: new Set(listOf(S.blockUser)), words: listOf(S.blockWoerter) };
+      // vorhandene Nachrichten neu zeichnen (Filter/Abzeichen/Emotes können sich geändert haben)
+      const keep = shown.map((x) => x.m);
+      clearAll();
+      keep.forEach((m) => add(m, { animate: false, keepTime: true }));
+    }
+
+    // ---------------------------------------------------------------- Filter
+    function hidden(m) {
+      const login = (m.user.login || '').toLowerCase();
+      const name = (m.user.name || '').toLowerCase();
+      if (filters.bots.has(login) || filters.bots.has(name)) return true;
+      if (filters.users.has(login) || filters.users.has(name)) return true;
+      if (S.filterBefehle && /^\s*!/.test(m.text || '')) return true;
+      const t = (m.text || '').toLowerCase();
+      if (filters.words.some((w) => t.includes(w))) return true;
+      return false;
+    }
+    const BADGE_ON = { broadcaster: 'badgeBroadcaster', mod: 'badgeMod', vip: 'badgeVip', sub: 'badgeSub', other: 'badgeAndere' };
+    const EMOTE_ON = { twitch: 'emotesTwitch', '7tv': 'emotes7tv', bttv: 'emotesBttv', ffz: 'emotesFfz' };
+    function linkAllowed(m) {
+      const r = m.user.roles || {};
+      switch (S.gifLinksVon) {
+        case 'alle': return true;
+        case 'subs': return r.broadcaster || r.mod || r.vip || r.sub;
+        case 'mods': return r.broadcaster || r.mod || r.vip;
+        default: return false;
+      }
+    }
+
+    // ---------------------------------------------------------------- Darstellung
+    function img(cls, src, alt) {
+      const i = document.createElement('img');
+      i.className = cls;
+      i.src = src;
+      i.alt = alt || '';
+      i.referrerPolicy = 'no-referrer';
+      // Bild lädt nicht: Emote als Text, Abzeichen/GIF einfach weglassen
+      i.onerror = () => {
+        if (cls === 'emote') { const s = document.createElement('span'); s.textContent = alt || ''; i.replaceWith(s); } else i.remove();
+      };
+      return i;
+    }
+    function render(m) {
+      const el = document.createElement('div');
+      el.className = 'msg';
+      if (S.ersteHervorheben && m.flags && m.flags.first) el.classList.add('first');
+      if (m.flags && m.flags.highlighted) el.classList.add('highlighted');
+      if (m.flags && m.flags.me) el.classList.add('me');
+      if (S.nameUmbruch) el.classList.add('umbruch');
+      el.style.setProperty('--namecolor', S.nameFarbe === 'eigene' ? S.nameFarbeEigen : colorFor(m));
+      if (S.namenAnzeigen !== false) {
+        const head = document.createElement('span');
+        head.className = 'name';
+        for (const b of m.user.badges || []) {
+          if (S[BADGE_ON[b.group] || 'badgeAndere']) head.appendChild(img('badge', b.url, b.name));
+        }
+        head.appendChild(document.createTextNode(m.user.name || m.user.login || '?'));
+        el.appendChild(head);
+        const sep = document.createElement('span');
+        sep.className = 'sep';
+        sep.textContent = m.flags && m.flags.me ? '' : ':';
+        el.appendChild(sep);
+      }
+      const text = document.createElement('span');
+      text.className = 'text';
+      const gifs = [];
+      for (const p of m.parts || [{ t: 'text', v: m.text }]) {
+        if (p.t === 'emote') {
+          if (S[EMOTE_ON[p.provider] || 'emotesTwitch'] === false) text.appendChild(document.createTextNode(p.name));
+          else text.appendChild(img('emote', S.emotesAnimiert === false ? (p.urlStatic || p.url) : p.url, p.name));
+        } else if (p.t === 'link') {
+          if (p.image && S.gifs !== 'aus' && linkAllowed(m)) gifs.push(p.v);
+          else if (S.linksAnzeigen !== false) text.appendChild(document.createTextNode(p.v));
+        } else {
+          text.appendChild(document.createTextNode(p.v));
+        }
+      }
+      el.appendChild(text);
+      if (S.gifs !== 'aus') for (const g of [...(m.gifs || []), ...gifs].slice(0, 2)) el.appendChild(img('gif', g, 'GIF'));
+      return el;
+    }
+
+    function add(m, { animate = true, keepTime = false } = {}) {
+      if (!m || !m.user || hidden(m)) return;
+      if (m.id && shown.some((x) => x.m.id === m.id)) return; // schon angezeigt
+      const ttl = (Number(S.anzeigeDauer) || 0) * 1000;
+      const age = Date.now() - (m.at || Date.now());
+      if (ttl && keepTime && age >= ttl) return;
+      const el = render(m);
+      if (animate && S.animation !== 'keine') el.classList.add('in', `anim-${S.animation || 'slide'}`);
+      if (S.richtung === 'oben') listEl.prepend(el); else listEl.appendChild(el);
+      const item = { m, el, timer: null };
+      if (ttl) item.timer = setTimeout(() => fadeOut(item), Math.max(0, ttl - (keepTime ? age : 0)));
+      shown.push(item);
+      const max = Math.max(1, Number(S.maxNachrichten) || 12);
+      while (shown.length > max) drop(shown[0], false);
+      trimOverflow();
+    }
+    // Was oben/unten aus dem Bereich ragt, fliegt raus (damit nichts halb abgeschnitten wird)
+    function trimOverflow() {
+      const gap = parseFloat(getComputedStyle(listEl).rowGap) || 0;
+      const used = () => shown.reduce((sum, x) => sum + x.el.offsetHeight, 0) + gap * Math.max(0, shown.length - 1);
+      let guard = 0;
+      while (shown.length > 1 && used() > listEl.clientHeight + 1 && guard++ < 100) drop(shown[0], false);
+    }
+    function fadeOut(item) {
+      item.el.classList.add('out');
+      setTimeout(() => drop(item, false), 400);
+    }
+    function drop(item) {
+      clearTimeout(item.timer);
+      item.el.remove();
+      shown = shown.filter((x) => x !== item);
+    }
+    function clearAll() {
+      shown.forEach((x) => { clearTimeout(x.timer); x.el.remove(); });
+      shown = [];
+    }
+    function removeWhere(what) {
+      if (what.all) return clearAll();
+      shown.filter((x) => (what.ids && what.ids.includes(x.m.id))
+        || (what.user && (x.m.user.login || '').toLowerCase() === what.user)
+        || (what.userId && x.m.user.id === what.userId)).forEach((x) => drop(x));
+    }
+
+    // ---------------------------------------------------------------- Beispiele für die Vorschau
+    const SAMPLE = [
+      { user: { name: 'Streamer', login: 'streamer', color: '#9146FF', roles: { broadcaster: true }, badges: [{ group: 'broadcaster', name: 'broadcaster', url: 'https://static-cdn.jtvnw.net/badges/v1/5527c58c-fb7d-422d-b71b-f309dcb85cc1/2' }] }, text: 'Willkommen im Stream!', parts: [{ t: 'text', v: 'Willkommen im Stream! ' }, { t: 'emote', name: 'HeyGuys', provider: 'twitch', url: 'https://static-cdn.jtvnw.net/emoticons/v2/30259/default/dark/2.0' }] },
+      { user: { name: 'ModMaxi', login: 'modmaxi', color: '#00C853', roles: { mod: true }, badges: [{ group: 'mod', name: 'moderator', url: 'https://static-cdn.jtvnw.net/badges/v1/3267646d-33f0-4b17-b3df-f923a41db1d0/2' }] }, text: 'Viel Spaß euch allen', parts: [{ t: 'text', v: 'Viel Spaß euch allen ' }, { t: 'emote', name: 'Kappa', provider: 'twitch', url: 'https://static-cdn.jtvnw.net/emoticons/v2/25/default/dark/2.0' }] },
+      { user: { name: 'NeuerZuschauer', login: 'neuerzuschauer', color: '', roles: {}, badges: [] }, text: 'Hallo, bin zum ersten Mal hier!', flags: { first: true } },
+      { user: { name: 'VipVera', login: 'vipvera', color: '#FF6E9C', roles: { vip: true }, badges: [{ group: 'vip', name: 'vip', url: 'https://static-cdn.jtvnw.net/badges/v1/b817aba4-fad8-49e2-b88a-7cc744dfa6ec/2' }] }, text: 'Let\'s gooo PogChamp', parts: [{ t: 'text', v: 'Let\'s gooo ' }, { t: 'emote', name: 'PogChamp', provider: 'twitch', url: 'https://static-cdn.jtvnw.net/emoticons/v2/305954156/default/dark/2.0' }] },
+    ];
+
+    AlertServer.ready(async (ctx) => {
+      apply(ctx.settings);
+      let hist = [];
+      try { hist = await AlertServer.chat.history(100); } catch { /* Server alt/offline */ }
+      if (!hist.length && AlertServer.preview) hist = SAMPLE.map((m, i) => ({ ...m, id: 'bsp' + i, at: Date.now(), flags: m.flags || {} }));
+      hist.forEach((m) => add(m, { animate: false, keepTime: !AlertServer.preview }));
+    });
+    AlertServer.on('settings', apply);
+    AlertServer.on('chat', (m) => add(m));
+    AlertServer.on('chat-delete', removeWhere);
+  </script>
+</body>
+</html>

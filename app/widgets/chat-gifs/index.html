@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Chat-GIFs</title>
+  <style>
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+    #area {
+      position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+      width: var(--w); height: var(--h); display: flex; flex-wrap: wrap; gap: 12px;
+      align-items: center; justify-content: center; align-content: center;
+      font-family: "Segoe UI", Roboto, Arial, sans-serif; color: var(--color); font-size: var(--size);
+    }
+    .item { display: flex; flex-direction: column; align-items: center; max-width: var(--iw); max-height: 100%; transition: opacity .3s, transform .3s; }
+    .item img { max-width: 100%; max-height: calc(var(--h) - 2em); border-radius: 10px; object-fit: contain; }
+    .item .who { margin-top: 6px; font-weight: 800; text-shadow: 0 0 3px #000, 0 1px 4px #000; }
+    .item.pop { animation: pop .35s cubic-bezier(.2, 1.4, .4, 1); }
+    .item.fade { animation: fade .4s ease-out; }
+    .item.out { opacity: 0; transform: scale(.9); }
+    @keyframes pop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
+    @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+  </style>
+</head>
+<body>
+  <div id="area" data-layout-box></div>
+  <script src="/widget-sdk.js"></script>
+  <script>
+    'use strict';
+    const area = document.getElementById('area');
+    let S = {};
+    let active = 0;
+    const queue = [];
+
+    const listOf = (t) => String(t || '').split(/[\n,;]+/).map((x) => x.trim().toLowerCase().replace(/^@/, '')).filter(Boolean);
+    function apply(s) {
+      S = s || {};
+      const st = area.style;
+      st.setProperty('--w', (S.breite || 600) + 'px');
+      st.setProperty('--h', (S.hoehe || 400) + 'px');
+      st.setProperty('--iw', Math.floor((S.breite || 600) / Math.max(1, Math.min(S.gleichzeitig || 1, 2))) - 12 + 'px');
+      st.setProperty('--size', (S.schriftgroesse || 24) + 'px');
+      st.setProperty('--color', S.textFarbe || '#fff');
+    }
+    function linkAllowed(m) {
+      const r = m.user.roles || {};
+      if (S.linksVon === 'alle') return true;
+      if (S.linksVon === 'subs') return r.broadcaster || r.mod || r.vip || r.sub;
+      if (S.linksVon === 'mods') return r.broadcaster || r.mod || r.vip;
+      return false;
+    }
+    function gifsOf(m) {
+      if (listOf(S.blockUser).includes((m.user.login || '').toLowerCase())) return [];
+      const links = linkAllowed(m) ? (m.parts || []).filter((p) => p.t === 'link' && p.image).map((p) => p.v) : [];
+      return [...(m.gifs || []), ...links].slice(0, 2);
+    }
+    function onChat(m) {
+      if (!m || !m.user) return;
+      for (const url of gifsOf(m)) {
+        if (queue.length >= (S.warteschlange ?? 10)) break;
+        queue.push({ url, name: m.user.name || m.user.login, msgId: m.id, login: (m.user.login || '').toLowerCase() });
+      }
+      next();
+    }
+    function next() {
+      while (active < Math.max(1, S.gleichzeitig || 1) && queue.length) show(queue.shift());
+    }
+    function show(g) {
+      active++;
+      const el = document.createElement('div');
+      el.className = 'item' + (S.animation && S.animation !== 'keine' ? ' ' + S.animation : '');
+      el.dataset.msg = g.msgId || '';
+      el.dataset.login = g.login || '';
+      const img = document.createElement('img');
+      img.referrerPolicy = 'no-referrer';
+      img.src = g.url;
+      img.onerror = () => finish();
+      el.appendChild(img);
+      if (S.nameAnzeigen) {
+        const who = document.createElement('div');
+        who.className = 'who';
+        who.textContent = g.name || '';
+        el.appendChild(who);
+      }
+      area.appendChild(el);
+      let done = false;
+      // Platzhalter der Vorschau bleibt stehen (zum Positionieren)
+      const t = g.msgId === 'bsp' ? null : setTimeout(finish, Math.max(1, S.anzeigeDauer || 8) * 1000);
+      function finish() {
+        if (done) return;
+        done = true;
+        clearTimeout(t);
+        el.classList.add('out');
+        setTimeout(() => { el.remove(); active--; next(); }, 300);
+      }
+      el.finish = finish;
+    }
+    // Gelöschte Nachrichten / gebannte Nutzer: GIF sofort entfernen
+    AlertServer.on('chat-delete', (what) => {
+      if (what.all) queue.length = 0;
+      for (let i = queue.length - 1; i >= 0; i--) {
+        const q = queue[i];
+        if ((what.ids && what.ids.includes(q.msgId)) || (what.user && q.login === what.user)) queue.splice(i, 1);
+      }
+      area.querySelectorAll('.item').forEach((el) => {
+        if (what.all || (what.ids && what.ids.includes(el.dataset.msg)) || (what.user && el.dataset.login === what.user)) el.finish && el.finish();
+      });
+    });
+
+    AlertServer.ready((ctx) => {
+      apply(ctx.settings);
+      if (AlertServer.preview) {
+        // Platzhalter, damit sich Größe und Position in der Vorschau einstellen lassen
+        const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="270"><rect width="100%" height="100%" rx="16" fill="#2b1d4a"/>'
+          + '<text x="50%" y="54%" font-family="Segoe UI,Arial" font-size="44" font-weight="700" fill="#cdb6ff" text-anchor="middle">GIF-Vorschau</text></svg>';
+        onChat({ id: 'bsp', user: { name: 'Beispiel-Sub', login: 'beispiel', roles: { sub: true } }, gifs: ['data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)], parts: [] });
+      }
+    });
+    AlertServer.on('settings', apply);
+    AlertServer.on('chat', onChat);
+  </script>
+</body>
+</html>

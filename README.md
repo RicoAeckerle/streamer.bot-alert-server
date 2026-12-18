@@ -40,6 +40,8 @@ Streamer.bot ── Alert + Variablen ──► Alert-Server :8787 ◄── SSE
 - Warnung bei Formaten, die OBS nicht abspielt (H.265/HEVC, ProRes)
 - **Widgets:** eigene HTML/JS-Overlays in zwei Ebenen (*Hintergrund* und *Dauerhaft*), die neben den Alerts laufen
   und sie nie blockieren. Start/Stopp per URL, Einstellungen als Formular, ZIP-Upload, Vorschau
+- **Chat-Overlay** aus Streamer.bot (WebSocket): Abzeichen, Twitch-/7TV-/BTTV-/FFZ-Emotes, GIFs (auch separat),
+  Filter für Bots, `!`-Befehle und Nutzer; **Profile** für verschiedene Größen je Szene
 - **Ereignisse ohne Anzeige** (z. B. erste Chatnachricht) und ein **Stream-Protokoll** aller Alerts und Ereignisse,
   z. B. für einen Abspann mit allen Chattern
 - **KI-Zugriff (MCP):** Claude Code, Claude Desktop & Co. im Heimnetz können Alerts, Medien, Widgets und das
@@ -111,6 +113,7 @@ config/widgets.json    Widgets: Einstellungen, Ebene, läuft/gestoppt
 config/widget-data/    Speicher der Widgets
 config/session.json    Stream-Protokoll
 config/mcp.json        KI-Zugriff: Stufe und Zugangsschlüssel
+config/chat.json       Chat: Verbindung zu Streamer.bot
 config/backups/        Sicherungen vor KI-Änderungen (die letzten 20)
 widgets/               installierte Widgets (je ein Ordner)
 ```
@@ -240,6 +243,21 @@ Dokumentation:
 - Beispiele: [examples/widgets/](examples/widgets/)
 
 > ⚠️ Widgets führen JavaScript aus. Installiere nur Widgets aus Quellen, denen du vertraust.
+
+---
+
+## Chat-Overlay
+
+Der Server holt den Twitch-Chat über den WebSocket-Server von Streamer.bot und zeigt ihn mit dem eingebauten
+Widget **„Chat“** an – eine Verbindung für alle Szenen, der Verlauf kommt beim Einblenden sofort mit.
+
+1. Streamer.bot: *Servers/Clients → WebSocket Server* → Address `0.0.0.0`, Port `8080`, *Auto Start*, *Start Server*
+2. Verwaltung → **Chat**: Adresse des Gaming-PCs eintragen, „Chat aus Streamer.bot holen“, speichern
+3. OBS: Browserquelle `http://UNRAID-IP:8787/widget/chat/view?profil=standard`
+4. Aussehen unter **Widgets → Chat**; für andere Szenen weitere **Profile** anlegen (z. B. `gross`) und die Quelle mit `?profil=gross` nutzen
+
+GIFs (z. B. von T2/T3-Subs) wahlweise im Chat oder frei positioniert über das Widget **„Chat-GIFs“**.
+Details: [docs/chat.md](docs/chat.md).
 
 ---
 

@@ -13,6 +13,7 @@
 | **Keine Verschlüsselung (HTTP)** | Der Server spricht reines HTTP. Das Admin-Passwort und das Anmelde-Cookie gehen unverschlüsselt durchs Netz. |
 | **Ein einziges Admin-Passwort** | Es gibt keine Benutzerverwaltung, keine Zwei-Faktor-Anmeldung und nur einen einfachen Schutz gegen Durchprobieren. |
 | **Datei-Uploads** | Wer in der Verwaltung angemeldet ist, kann Dateien bis zur eingestellten Größe auf deinen Server laden. |
+| **Chat-Verbindung** | Der Server verbindet sich zum WebSocket-Server von Streamer.bot. Dieser sollte nur im Heimnetz erreichbar sein (Firewall: nur privates Netzwerk); mit Passwort ist er zusätzlich geschützt. `/chat/history` (letzte Chatnachrichten) ist wie die anderen Overlay-Adressen ohne Passwort lesbar. |
 | **KI-Zugriff (MCP)** | Standardmäßig aus. Eingeschaltet kann jedes Programm mit dem Zugangsschlüssel – je nach Stufe – Alerts, Medien, Widgets und CSS lesen, ändern oder löschen und (wenn erlaubt) Live-Aktionen auslösen. Den Schlüssel wie ein Passwort behandeln; die Verbindung ist unverschlüsselt (HTTP). Nur die Stufe freischalten, die du brauchst. |
 | **Widgets und HTML-Medien führen JavaScript aus** | Ein Widget bzw. eine HTML-Datei unter *Medien* (HTML-Alert) ist eine Webseite mit beliebigem Code. Es läuft in OBS und in der Verwaltung (Vorschau) und kann alle Adressen dieses Servers aufrufen. Installiere nur Widgets aus Quellen, denen du vertraust, und sieh dir fremden oder KI-generierten Code vorher an. |
 

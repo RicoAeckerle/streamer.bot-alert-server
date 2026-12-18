@@ -25,6 +25,7 @@ const widgets = require('./lib/widgets');
 const session = require('./lib/session');
 const backups = require('./lib/backups');
 const mcp = require('./lib/mcp');
+const chat = require('./lib/chat');
 const { zip } = require('./lib/zip');
 
 // ------------------------------------------------------------ Start
@@ -95,8 +96,10 @@ backups.init(() => {
   widgets.reload();
   queue.reloadCss();
 });
+// Chat aus Streamer.bot (WebSocket) -> Overlays
+chat.init((ev, data) => queue.broadcast(ev, data));
 // KI-Schnittstelle (MCP) – in der Verwaltung schaltbar
-mcp.init({ alerts, media, widgets, queue, session, backups, cssFile: CSS_FILE, logEvent, version: cfg.VERSION });
+mcp.init({ alerts, media, widgets, queue, session, backups, chat, cssFile: CSS_FILE, logEvent, version: cfg.VERSION });
 
 /** Alerts und Ereignisse ins Stream-Protokoll schreiben und an Widgets weiterreichen */
 function logEvent(kind, type, vars) {
@@ -297,7 +300,17 @@ async function handleApi(req, res, url, p) {
     const b = await readBody(req);
     if (action === 'start') return sendJson(res, 200, { ok: true, ...widgets.start(b.id, b.startData) });
     if (action === 'stop') return sendJson(res, 200, { ok: true, ...widgets.stop(b.id) });
-    if (action === 'settings') return sendJson(res, 200, { ok: true, settings: widgets.saveSettings(b.id, b.settings) });
+    if (action === 'settings') return sendJson(res, 200, { ok: true, settings: widgets.saveSettings(b.id, b.settings, b.profile) });
+    if (action === 'profile') {
+      const act = String(b.action || '');
+      let w;
+      if (act === 'create') w = widgets.createProfile(b.id, b.name, b.copyFrom);
+      else if (act === 'rename') w = widgets.renameProfile(b.id, b.from, b.to);
+      else if (act === 'delete') w = widgets.deleteProfile(b.id, b.name);
+      else if (act === 'activate') { widgets.activateProfile(b.id, b.name); w = widgets.describe(b.id); }
+      else throw new HttpError(400, 'Unbekannte Profil-Aktion');
+      return sendJson(res, 200, { ok: true, widget: w });
+    }
     if (action === 'options') return sendJson(res, 200, { ok: true, widget: widgets.setOptions(b.id, b.options) });
     if (action === 'delete') {
       widgets.remove(b.id);
@@ -331,6 +344,19 @@ async function handleApi(req, res, url, p) {
     queue.reloadCss();
     log('custom.css gespeichert');
     return sendJson(res, 200, { ok: true });
+  }
+
+  // --- Chat (Streamer.bot)
+  if (p === '/api/chat' && M === 'GET') return sendJson(res, 200, { ok: true, ...chat.adminState() });
+  if (p === '/api/chat/settings' && M === 'POST') return sendJson(res, 200, { ok: true, ...chat.saveSettings(await readBody(req)) });
+  if (p === '/api/chat/test' && M === 'POST') return sendJson(res, 200, { ok: true, message: chat.testMessage(await readBody(req)) });
+  if (p === '/api/chat/clear' && M === 'POST') {
+    chat.clearHistory();
+    return sendJson(res, 200, { ok: true });
+  }
+  if (p === '/api/chat/emotes/reload' && M === 'POST') {
+    await chat.loadThirdPartyEmotes();
+    return sendJson(res, 200, { ok: true, ...chat.adminState() });
   }
 
   // --- KI-Schnittstelle (MCP)
@@ -412,6 +438,9 @@ async function handle(req, res) {
   // KI-Schnittstelle: eigener Zugangsschlüssel, in der Verwaltung schaltbar
   if (p === '/mcp') return mcp.handle(req, res, clientIp(req), readRaw);
   if (p === '/event') return handleEvent(req, res, url);
+  if (p === '/chat/history' && M === 'GET') {
+    return sendJson(res, 200, { ok: true, messages: chat.getHistory(parseInt(url.searchParams.get('limit') || '50', 10)) });
+  }
   if (p === '/session/events' && M === 'GET') {
     return sendJson(res, 200, { ok: true, ...session.query(Object.fromEntries(url.searchParams)) }, { 'Access-Control-Allow-Origin': '*' });
   }
@@ -422,9 +451,13 @@ async function handle(req, res) {
     return sendJson(res, 200, { ok: true, removed });
   }
   let m;
-  if ((m = /^\/widget\/([^/]+)\/(start|stop|toggle|view)$/.exec(p))) {
+  if ((m = /^\/widget\/([^/]+)\/(start|stop|toggle|view|profil)$/.exec(p))) {
     const id = decodeURIComponent(m[1]);
-    if (m[2] === 'view') return redirect(res, `/overlay?widget=${encodeURIComponent(slugName(id))}`);
+    const prof = url.searchParams.get('profil') || url.searchParams.get('profile') || url.searchParams.get('name') || '';
+    if (m[2] === 'view') {
+      return redirect(res, `/overlay?widget=${encodeURIComponent(slugName(id))}${prof ? `&profil=${encodeURIComponent(prof)}` : ''}`);
+    }
+    if (m[2] === 'profil') return sendJson(res, 200, { ok: true, ...widgets.activateProfile(id, prof) });
     const data = await widgetStartData(req, url);
     const r = m[2] === 'start' ? widgets.start(id, data) : m[2] === 'stop' ? widgets.stop(id) : widgets.toggle(id, data);
     return sendJson(res, 200, { ok: true, ...r });
@@ -434,7 +467,7 @@ async function handle(req, res) {
   }
   if ((m = /^\/widget-api\/([^/]+)\/(context|done|storage)$/.exec(p))) {
     const id = decodeURIComponent(m[1]);
-    if (m[2] === 'context') return sendJson(res, 200, { ok: true, ...widgets.context(id) });
+    if (m[2] === 'context') return sendJson(res, 200, { ok: true, ...widgets.context(id, url.searchParams.get('profil')) });
     if (m[2] === 'done' && M === 'POST') {
       const b = await readBody(req);
       return sendJson(res, 200, { ok: true, stopped: widgets.done(id, String(b.runId || '')) });

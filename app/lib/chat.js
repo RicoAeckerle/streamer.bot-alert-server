@@ -1,0 +1,514 @@
+'use strict';
+/*
+ * Chat über den WebSocket-Server von Streamer.bot (Gaming-PC) -> an alle Overlays/Widgets.
+ *
+ * Der Alert-Server verbindet sich EINMAL mit Streamer.bot, abonniert die Twitch-Chat-Ereignisse,
+ * bereitet die Nachrichten auf (Abzeichen, Emotes inkl. 7TV/BTTV/FFZ, GIFs) und verteilt sie per SSE.
+ * Neue Browserquellen bekommen den Verlauf (letzte Nachrichten) sofort mit.
+ *
+ * Streamer.bot: Servers/Clients → WebSocket Server → Address 0.0.0.0 (oder LAN-IP), Port 8080, Auto Start.
+ */
+const crypto = require('crypto');
+const path = require('path');
+const cfg = require('./config');
+const { HttpError, log, readJson, writeJsonAtomic } = require('./util');
+
+const FILE = path.join(cfg.CONFIG_DIR, 'chat.json');
+const HISTORY_MAX = 150;
+const RAW_MAX = 8;
+const WANTED = {
+  Twitch: ['ChatMessage', 'ChatMessageDeleted', 'UserBanned', 'UserTimedOut', 'ChatCleared'],
+};
+
+let settings = {
+  version: 1, enabled: false, host: '', port: 8080, endpoint: '/', password: '', twitchUserId: '',
+  emotes7tv: true, emotesBttv: true, emotesFfz: true,
+};
+let broadcast = () => {};
+let ws = null;
+let reconnectTimer = null;
+let backoff = 2000;
+let reqSeq = 0;
+const pending = new Map();
+const status = { state: 'aus', error: '', since: Date.now(), sb: null, subscribed: [], lastMessageAt: null, messages: 0, broadcaster: null };
+let history = [];
+let raw = [];
+// Emotes von Drittanbietern: Name -> { url, urlStatic, animated, provider }
+const thirdParty = { '7tv': new Map(), bttv: new Map(), ffz: new Map() };
+const emoteInfo = { loadedAt: null, counts: {}, errors: {} };
+let emoteTimer = null;
+
+// ------------------------------------------------------------ Einstellungen
+function init(broadcastFn) {
+  broadcast = broadcastFn || broadcast;
+  settings = { ...settings, ...readJson(FILE, {}) };
+  if (settings.enabled && settings.host) connect();
+  else setStatus('aus');
+}
+function publicSettings() {
+  const { password, ...rest } = settings;
+  return { ...rest, hasPassword: !!password };
+}
+function adminState() {
+  return {
+    settings: publicSettings(), status: { ...status }, raw: raw.slice().reverse(),
+    emotes: { ...emoteInfo, counts: Object.fromEntries(Object.entries(thirdParty).map(([k, m]) => [k, m.size])) },
+    history: history.length,
+  };
+}
+function saveSettings(input = {}) {
+  const s = { ...settings };
+  if ('enabled' in input) s.enabled = !!input.enabled;
+  if ('host' in input) s.host = String(input.host || '').trim().replace(/^wss?:\/\//i, '').replace(/[/:].*$/, '').slice(0, 200);
+  if ('port' in input) {
+    const p = parseInt(input.port, 10);
+    s.port = p > 0 && p < 65536 ? p : 8080;
+  }
+  if ('endpoint' in input) s.endpoint = `/${String(input.endpoint || '').trim().replace(/^\/+/, '')}`.slice(0, 100);
+  if ('password' in input && input.password !== undefined && input.password !== null && input.password !== '__unverändert__') s.password = String(input.password).slice(0, 200);
+  if ('twitchUserId' in input) s.twitchUserId = String(input.twitchUserId || '').replace(/\D/g, '').slice(0, 20);
+  for (const k of ['emotes7tv', 'emotesBttv', 'emotesFfz']) if (k in input) s[k] = !!input[k];
+  settings = s;
+  writeJsonAtomic(FILE, settings);
+  disconnect();
+  if (settings.enabled && settings.host) connect();
+  else setStatus('aus');
+  return adminState();
+}
+
+function setStatus(state, error = '') {
+  if (status.state !== state || status.error !== error) {
+    status.state = state;
+    status.error = error;
+    status.since = Date.now();
+    broadcast('chat-status', { state, error });
+  }
+}
+
+// ------------------------------------------------------------ WebSocket zu Streamer.bot
+function url() {
+  return `ws://${settings.host}:${settings.port}${settings.endpoint || '/'}`;
+}
+
+function send(obj) {
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
+}
+function request(req, extra = {}, timeout = 8000) {
+  return new Promise((resolve, reject) => {
+    const id = `as-${++reqSeq}`;
+    const t = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error(`Keine Antwort auf ${req}`));
+    }, timeout);
+    pending.set(id, (msg) => {
+      clearTimeout(t);
+      resolve(msg);
+    });
+    send({ request: req, id, ...extra });
+  });
+}
+
+function connect() {
+  clearTimeout(reconnectTimer);
+  if (typeof WebSocket !== 'function') {
+    setStatus('fehler', 'Diese Node-Version hat keinen WebSocket-Client (Node 22 nötig)');
+    return;
+  }
+  setStatus('verbinde');
+  let sock;
+  try {
+    sock = new WebSocket(url());
+  } catch (e) {
+    setStatus('fehler', `Ungültige Adresse: ${e.message}`);
+    return;
+  }
+  ws = sock;
+  let helloTimer = setTimeout(() => {
+    if (ws === sock && status.state === 'verbinde') {
+      setStatus('fehler', 'Keine Begrüßung von Streamer.bot – ist das wirklich der Streamer.bot-WebSocket-Server?');
+      try { sock.close(); } catch { /* egal */ }
+    }
+  }, 8000);
+  sock.addEventListener('message', (ev) => {
+    let msg;
+    try { msg = JSON.parse(typeof ev.data === 'string' ? ev.data : Buffer.from(ev.data).toString('utf8')); } catch { return; }
+    if (msg.id && pending.has(msg.id)) {
+      const cb = pending.get(msg.id);
+      pending.delete(msg.id);
+      cb(msg);
+      return;
+    }
+    if (msg.request === 'Hello') {
+      clearTimeout(helloTimer);
+      helloTimer = null;
+      onHello(msg).catch((e) => {
+        setStatus('fehler', e.message);
+        try { sock.close(); } catch { /* egal */ }
+      });
+      return;
+    }
+    if (msg.event && msg.data) onEvent(msg);
+  });
+  sock.addEventListener('close', () => {
+    if (helloTimer) clearTimeout(helloTimer);
+    if (ws !== sock) return;
+    ws = null;
+    for (const cb of pending.values()) cb({ status: 'error', error: 'Verbindung getrennt' });
+    pending.clear();
+    if (!settings.enabled) return setStatus('aus');
+    if (status.state !== 'fehler') setStatus('getrennt', `Verbindung zu ${settings.host}:${settings.port} getrennt – neuer Versuch …`);
+    reconnectTimer = setTimeout(connect, backoff);
+    backoff = Math.min(backoff * 2, 30000);
+  });
+  sock.addEventListener('error', () => {
+    if (ws === sock && status.state === 'verbinde') {
+      setStatus('getrennt', `${settings.host}:${settings.port} nicht erreichbar – läuft der WebSocket-Server in Streamer.bot (Adresse 0.0.0.0, Port ${settings.port})?`);
+    }
+  });
+}
+
+function disconnect() {
+  clearTimeout(reconnectTimer);
+  clearInterval(emoteTimer);
+  emoteTimer = null;
+  const s = ws;
+  ws = null;
+  if (s) try { s.close(); } catch { /* egal */ }
+}
+
+async function onHello(hello) {
+  status.sb = hello.info ? { name: hello.info.instanceName || '', version: hello.info.version || '', os: hello.info.os || '' } : null;
+  if (hello.authentication && hello.authentication.challenge) {
+    if (!settings.password) throw new Error('Streamer.bot verlangt ein Passwort (WebSocket-Server → Authentifizierung) – bitte in der Verwaltung eintragen');
+    const { salt, challenge } = hello.authentication;
+    const secret = crypto.createHash('sha256').update(settings.password + salt).digest('base64');
+    const auth = crypto.createHash('sha256').update(secret + challenge).digest('base64');
+    const r = await request('Authenticate', { authentication: auth });
+    if (r.status !== 'ok') throw new Error('Passwort falsch – Streamer.bot hat die Anmeldung abgelehnt');
+  }
+  // Nur Ereignisse abonnieren, die diese Streamer.bot-Version kennt
+  let events = WANTED;
+  try {
+    const avail = await request('GetEvents');
+    if (avail && avail.events) {
+      events = {};
+      for (const [src, list] of Object.entries(WANTED)) {
+        const have = avail.events[src] || [];
+        const ok = list.filter((e) => have.includes(e));
+        if (ok.length) events[src] = ok;
+      }
+    }
+  } catch { /* ältere Version: einfach versuchen */ }
+  const sub = await request('Subscribe', { events });
+  if (sub.status && sub.status !== 'ok') throw new Error(`Abonnieren fehlgeschlagen: ${sub.error || sub.status}`);
+  status.subscribed = Object.entries(events).flatMap(([src, l]) => l.map((e) => `${src}.${e}`));
+  try {
+    const b = await request('GetBroadcaster');
+    const tw = b && b.platforms && b.platforms.twitch;
+    if (tw) status.broadcaster = { name: tw.broadcastUserName || tw.broadcastUser || '', id: String(tw.broadcastUserId || '') };
+  } catch { /* optional */ }
+  backoff = 2000;
+  setStatus('verbunden');
+  log(`Chat: verbunden mit Streamer.bot ${status.sb ? status.sb.version : ''} (${settings.host}:${settings.port})`);
+  loadThirdPartyEmotes();
+  clearInterval(emoteTimer);
+  emoteTimer = setInterval(loadThirdPartyEmotes, 30 * 60 * 1000);
+}
+
+// ------------------------------------------------------------ Ereignisse
+function remember(msg) {
+  const copy = JSON.stringify(msg);
+  raw.push({ at: Date.now(), type: `${msg.event.source}.${msg.event.type}`, json: copy.length > 20000 ? copy.slice(0, 20000) + '…' : copy });
+  if (raw.length > RAW_MAX) raw.shift();
+}
+
+function onEvent(msg) {
+  const type = `${msg.event.source}.${msg.event.type}`;
+  remember(msg);
+  const d = msg.data || {};
+  if (type === 'Twitch.ChatMessage') {
+    const m = normalize(d);
+    if (m) push(m);
+  } else if (type === 'Twitch.ChatMessageDeleted') {
+    const id = d.targetMessageId || d.messageId || d.msgId || (d.message && (d.message.msgId || d.message.id)) || d.id;
+    if (id) remove({ ids: [String(id)] });
+  } else if (type === 'Twitch.UserBanned' || type === 'Twitch.UserTimedOut') {
+    const login = String(d.user_login || d.userLogin || d.userName || d.username || (d.user && (d.user.login || d.user.name)) || d.targetUser || '').toLowerCase();
+    const uid = String(d.user_id || d.userId || (d.user && d.user.id) || '');
+    if (login || uid) remove({ user: login, userId: uid });
+  } else if (type === 'Twitch.ChatCleared') {
+    remove({ all: true });
+  }
+}
+
+function push(m) {
+  if (history.some((x) => x.id === m.id)) return; // doppelt zugestellt
+  history.push(m);
+  if (history.length > HISTORY_MAX) history.splice(0, history.length - HISTORY_MAX);
+  status.lastMessageAt = Date.now();
+  status.messages++;
+  broadcast('chat', m);
+}
+function remove(what) {
+  if (what.all) history = [];
+  else history = history.filter((m) => !(
+    (what.ids && what.ids.includes(m.id))
+    || (what.user && m.user.login === what.user)
+    || (what.userId && m.user.id === what.userId)));
+  broadcast('chat-delete', what);
+}
+
+// ------------------------------------------------------------ Aufbereitung
+const BADGE_GROUP = {
+  broadcaster: 'broadcaster', moderator: 'mod', vip: 'vip', subscriber: 'sub', founder: 'sub',
+};
+const ROLE_NAME = { 4: 'broadcaster', 3: 'mod', 2: 'vip' };
+const URL_RE = /\bhttps?:\/\/[^\s<>"']+/gi;
+const GIF_HOST = /(^|\.)(giphy\.com|tenor\.com|klipy\.com|imgur\.com|7tv\.app|betterttv\.net|frankerfacez\.com)$/i;
+const IMG_EXT = /\.(gif|webp|png|jpe?g|avif)(\?|#|$)/i;
+
+const first = (...v) => v.find((x) => x !== undefined && x !== null && x !== '');
+function twitchStatic(u) {
+  return typeof u === 'string' ? u.replace('/default/', '/static/') : u;
+}
+
+/**
+ * Sucht in beliebigen Daten nach Bild-/GIF-Adressen (für Twitch-GIFs, deren Format noch nicht feststeht):
+ * Adressen unter Schlüsseln wie gif, image, media, sticker, attachment – in jeder Tiefe.
+ */
+const MEDIA_KEY = /gif|image|media|sticker|attachment/i;
+const MEDIA_URL = /^(https?:\/\/|data:image\/)/i;
+const MEDIA_SKIP = /^(emotes?|badges?|cheerEmotes|parts|profileImageUrl|user)$/i;
+function findMedia(obj, out = [], depth = 0, hint = false) {
+  if (!obj || depth > 6 || out.length > 5) return out;
+  if (Array.isArray(obj)) {
+    obj.forEach((x) => findMedia(x, out, depth + 1, hint));
+    return out;
+  }
+  if (typeof obj !== 'object') return out;
+  for (const [k, v] of Object.entries(obj)) {
+    if (MEDIA_SKIP.test(k)) continue;
+    const h = hint || MEDIA_KEY.test(k);
+    if (typeof v === 'string') {
+      if (h && MEDIA_URL.test(v) && !/\.(mp3|ogg|wav)(\?|$)/i.test(v)) out.push(v);
+    } else if (v && typeof v === 'object') findMedia(v, out, depth + 1, h);
+  }
+  return out;
+}
+
+function normalize(d) {
+  const m = d.message && typeof d.message === 'object' ? d.message : {};
+  const u = d.user && typeof d.user === 'object' ? d.user : {};
+  const text = String(first(m.message, m.text, typeof d.message === 'string' ? d.message : undefined, d.text, '') || '');
+  const login = String(first(m.username, u.login, u.name, d.userName, d.user_login, '') || '').toLowerCase();
+  const name = String(first(m.displayName, u.display_name, u.displayName, u.name, d.displayName, login) || login);
+  if (!text && !login) return null;
+  const badgesRaw = first(m.badges, u.badges, d.badges, []) || [];
+  const badges = (Array.isArray(badgesRaw) ? badgesRaw : []).map((b) => {
+    const nameB = String(first(b.name, b.setId, b.set_id, b.id, '') || '').toLowerCase();
+    return {
+      name: nameB, version: String(first(b.version, b.info, '') || ''),
+      url: first(b.imageUrl, b.image_url, b.url, b.image_url_2x, ''),
+      group: BADGE_GROUP[nameB] || 'other',
+    };
+  }).filter((b) => b.url);
+  const role = Number(first(m.role, u.role, d.role, 0)) || 0;
+  const roles = {
+    broadcaster: role === 4 || badges.some((b) => b.name === 'broadcaster'),
+    mod: role === 3 || badges.some((b) => b.name === 'moderator'),
+    vip: role === 2 || badges.some((b) => b.name === 'vip'),
+    sub: !!first(m.subscriber, u.subscribed, u.subscriber, d.isSubscribed, false) || badges.some((b) => b.group === 'sub'),
+  };
+  if (!status.broadcaster && roles.broadcaster) {
+    const bid = String(first(m.userId, u.id, d.userId, '') || '');
+    if (bid) {
+      status.broadcaster = { name, id: bid };
+      loadThirdPartyEmotes();
+    }
+  }
+  // Emotes: von Streamer.bot (Twitch, ggf. schon Drittanbieter) nach Namen
+  const emoteMap = new Map();
+  const emotesRaw = first(m.emotes, d.emotes, []) || [];
+  for (const e of Array.isArray(emotesRaw) ? emotesRaw : []) {
+    const nm = first(e.name, e.text, e.code);
+    const url = first(e.imageUrl, e.image_url, e.url);
+    if (!nm || !url) continue;
+    const provider = String(first(e.type, e.provider, 'twitch')).toLowerCase().replace('seventv', '7tv');
+    emoteMap.set(String(nm), {
+      url, urlStatic: provider === 'twitch' ? twitchStatic(url) : url, provider: provider === 'twitch' ? 'twitch' : provider, animated: /animated/.test(url),
+    });
+  }
+  // Text in Teile zerlegen: Wörter -> Emote (Streamer.bot, sonst Drittanbieter), Links -> GIF
+  const gifs = findMedia(d);
+  const parts = [];
+  const pushText = (t) => {
+    if (!t) return;
+    const last = parts[parts.length - 1];
+    if (last && last.t === 'text') last.v += t;
+    else parts.push({ t: 'text', v: t });
+  };
+  for (const token of text.split(/(\s+)/)) {
+    if (!token) continue;
+    if (/^\s+$/.test(token)) { pushText(token); continue; }
+    const e = emoteMap.get(token) || thirdParty['7tv'].get(token) || thirdParty.bttv.get(token) || thirdParty.ffz.get(token);
+    if (e) { parts.push({ t: 'emote', name: token, url: e.url, urlStatic: e.urlStatic || e.url, provider: e.provider, animated: !!e.animated }); continue; }
+    if (/^https?:\/\//i.test(token)) {
+      let host = '';
+      try { host = new URL(token).hostname; } catch { /* kein Link */ }
+      if (IMG_EXT.test(token) || GIF_HOST.test(host)) {
+        parts.push({ t: 'link', v: token, image: true });
+        continue;
+      }
+      parts.push({ t: 'link', v: token });
+      continue;
+    }
+    pushText(token);
+  }
+  return {
+    id: String(first(m.msgId, m.id, d.messageId, d.msgId, d.id, crypto.randomBytes(6).toString('hex'))),
+    at: Date.now(),
+    user: {
+      id: String(first(m.userId, u.id, d.userId, '') || ''), login, name,
+      color: String(first(m.color, u.color, d.color, '') || ''),
+      roles, badges,
+    },
+    text,
+    parts,
+    gifs: [...new Set(gifs)].slice(0, 3),
+    flags: {
+      first: !!first(m.firstMessage, d.isFirst, d.firstMessage, false),
+      highlighted: !!first(m.isHighlighted, d.isHighlighted, false),
+      me: !!first(m.isMe, d.isMe, false),
+      reply: !!first(m.isReply, d.isReply, false),
+      bits: Number(first(m.bits, d.bits, 0)) || 0,
+      tier: String(first(m.subscriptionTier, u.subscriptionTier, d.subscriptionTier, '') || ''),
+    },
+  };
+}
+
+// ------------------------------------------------------------ 7TV / BTTV / FFZ (vom Server geladen)
+async function getJson(u) {
+  const r = await fetch(u, { headers: { 'User-Agent': 'streamerbot-alert-server' }, signal: AbortSignal.timeout(10000) });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+const https = (u) => (String(u).startsWith('//') ? `https:${u}` : u);
+
+async function load7tv(id) {
+  const map = new Map();
+  const add = (list) => {
+    for (const e of list || []) {
+      const host = e.data && e.data.host;
+      if (!host || !host.url) continue;
+      const files = (host.files || []).map((f) => f.name);
+      const pick = (want) => files.find((f) => f === want) || null;
+      const anim = pick('2x.webp') || pick('2x.gif') || files[0];
+      const stat = pick('2x_static.webp') || pick('2x.png') || anim;
+      map.set(e.name, { url: `${https(host.url)}/${anim}`, urlStatic: `${https(host.url)}/${stat}`, provider: '7tv', animated: !!(e.data && e.data.animated) });
+    }
+  };
+  const g = await getJson('https://7tv.io/v3/emote-sets/global');
+  add(g && g.emotes);
+  if (id) {
+    const c = await getJson(`https://7tv.io/v3/users/twitch/${id}`);
+    add(c && c.emote_set && c.emote_set.emotes);
+  }
+  return map;
+}
+async function loadBttv(id) {
+  const map = new Map();
+  const add = (list) => {
+    for (const e of list || []) {
+      map.set(e.code, {
+        url: `https://cdn.betterttv.net/emote/${e.id}/2x.webp`,
+        urlStatic: `https://cdn.betterttv.net/emote/${e.id}/static/2x.webp`,
+        provider: 'bttv', animated: !!e.animated || e.imageType === 'gif',
+      });
+    }
+  };
+  add(await getJson('https://api.betterttv.net/3/cached/emotes/global'));
+  if (id) {
+    const c = await getJson(`https://api.betterttv.net/3/cached/users/twitch/${id}`);
+    if (c) { add(c.channelEmotes); add(c.sharedEmotes); }
+  }
+  return map;
+}
+async function loadFfz(id) {
+  const map = new Map();
+  const addSets = (sets) => {
+    for (const set of Object.values(sets || {})) {
+      for (const e of set.emoticons || []) {
+        const urls = e.animated || e.urls || {};
+        const u = https(urls['2'] || urls['1'] || '');
+        const s = https((e.urls || {})['2'] || (e.urls || {})['1'] || u);
+        if (u) map.set(e.name, { url: u, urlStatic: s, provider: 'ffz', animated: !!e.animated });
+      }
+    }
+  };
+  const g = await getJson('https://api.frankerfacez.com/v1/set/global');
+  if (g) addSets(Object.fromEntries((g.default_sets || []).map((n) => [n, g.sets[n]])));
+  if (id) {
+    const c = await getJson(`https://api.frankerfacez.com/v1/room/id/${id}`);
+    if (c) addSets(c.sets);
+  }
+  return map;
+}
+
+let loadingEmotes = false;
+async function loadThirdPartyEmotes() {
+  if (loadingEmotes) return;
+  loadingEmotes = true;
+  const id = settings.twitchUserId || (status.broadcaster && status.broadcaster.id) || '';
+  const jobs = [['7tv', settings.emotes7tv, load7tv], ['bttv', settings.emotesBttv, loadBttv], ['ffz', settings.emotesFfz, loadFfz]];
+  for (const [key, on, fn] of jobs) {
+    if (!on) {
+      thirdParty[key] = new Map();
+      delete emoteInfo.errors[key];
+      continue;
+    }
+    try {
+      thirdParty[key] = await fn(id);
+      delete emoteInfo.errors[key];
+    } catch (e) {
+      emoteInfo.errors[key] = e.message;
+    }
+  }
+  emoteInfo.loadedAt = Date.now();
+  emoteInfo.channelId = id || null;
+  loadingEmotes = false;
+  log(`Chat-Emotes geladen: 7TV ${thirdParty['7tv'].size}, BTTV ${thirdParty.bttv.size}, FFZ ${thirdParty.ffz.size}${id ? '' : ' (nur globale – Kanal-ID noch unbekannt)'}`);
+}
+
+// ------------------------------------------------------------ Test & Verlauf
+/** Testnachricht aus der Verwaltung (ohne Streamer.bot) */
+function testMessage({ user = 'TestUser', text = 'Hallo Chat! Kappa PogChamp', role = '', gif = '', preview = false } = {}) {
+  const d = {
+    message: {
+      msgId: `test-${crypto.randomBytes(4).toString('hex')}`, userId: '0', username: String(user).toLowerCase(), displayName: String(user),
+      message: String(text).slice(0, 500), color: '#9146FF', role: role === 'mod' ? 3 : role === 'vip' ? 2 : role === 'broadcaster' ? 4 : 1,
+      subscriber: role === 'sub',
+      badges: [
+        role === 'mod' && { name: 'moderator', version: '1', imageUrl: 'https://static-cdn.jtvnw.net/badges/v1/3267646d-33f0-4b17-b3df-f923a41db1d0/2' },
+        role === 'vip' && { name: 'vip', version: '1', imageUrl: 'https://static-cdn.jtvnw.net/badges/v1/b817aba4-fad8-49e2-b88a-7cc744dfa6ec/2' },
+        role === 'broadcaster' && { name: 'broadcaster', version: '1', imageUrl: 'https://static-cdn.jtvnw.net/badges/v1/5527c58c-fb7d-422d-b71b-f309dcb85cc1/2' },
+      ].filter(Boolean),
+      emotes: [
+        { type: 'Twitch', name: 'Kappa', imageUrl: 'https://static-cdn.jtvnw.net/emoticons/v2/25/default/dark/2.0' },
+        { type: 'Twitch', name: 'PogChamp', imageUrl: 'https://static-cdn.jtvnw.net/emoticons/v2/305954156/default/dark/2.0' },
+      ],
+      firstMessage: false,
+    },
+    ...(gif ? { gif: { url: gif } } : {}),
+  };
+  const m = normalize(d);
+  if (!preview) push(m); // preview: nur für die Vorschau in der Verwaltung, nicht an OBS
+  return m;
+}
+const getHistory = (limit = 50) => history.slice(-Math.max(1, Math.min(HISTORY_MAX, limit)));
+const clearHistory = () => remove({ all: true });
+
+module.exports = {
+  init, adminState, saveSettings, testMessage, getHistory, clearHistory, normalize, loadThirdPartyEmotes,
+  get status() { return { ...status }; },
+};

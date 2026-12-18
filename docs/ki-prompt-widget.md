@@ -50,6 +50,9 @@ Browserquelle über dem Stream liegt.
 - Der Hintergrund MUSS transparent bleiben. Nur die eigentlichen Elemente sind sichtbar.
 - Größen relativ zur Fläche oder in px für 1920x1080 auslegen; nichts darf aus dem Bild ragen, wenn es nicht soll.
 - Keine Scrollbalken, keine Maus-/Tastatur-Bedienung (OBS ist nicht interaktiv).
+- Füllt das Widget nicht die ganze Fläche: den sichtbaren Bereich zentriert anlegen und mit dem Attribut
+  data-layout-box markieren (z. B. <div id="box" data-layout-box>), Breite/Höhe als Einstellungsfelder.
+  Position und Größe stellt der Nutzer später per Maus in der Verwaltung ein.
 - Flüssige Animationen über CSS-Animationen/transition oder requestAnimationFrame, keine
   ruckeligen setInterval-Schritte für Bewegung.
 - Texte aus Chat/Ereignissen IMMER mit textContent einsetzen, niemals mit innerHTML (Schutz vor Code im Chat).
@@ -89,6 +92,11 @@ Das SDK stellt window.AlertServer bereit:
     'alert-finished'  ({ id }) der Alert ist vorbei
     'session-reset'   ({}) das Stream-Protokoll wurde geleert (neuer Stream)
     'stop'            ({}) das Widget wird gleich entfernt -> jetzt ausblenden (Zeit: fadeOut Sekunden)
+    'chat'            (nachricht) neue Twitch-Chatnachricht (aus Streamer.bot, bereits aufbereitet):
+                      { id, at, text, user: { login, name, color, roles: {broadcaster,mod,vip,sub}, badges: [{name,group,url}] },
+                        parts: [{t:'text',v} | {t:'emote',name,url,urlStatic,provider} | {t:'link',v,image}], gifs: [url], flags: {first,me,bits} }
+    'chat-delete'     ({ ids } | { user } | { all: true }) Nachricht(en) entfernen
+  AlertServer.chat.history(limit)  Promise -> letzte Chatnachrichten (gleiches Format)
 
   Aufbau eines Ereignis-Eintrags:
     { "id": "a1b2c3d4e5", "at": 1765978123456, "kind": "event" | "alert",

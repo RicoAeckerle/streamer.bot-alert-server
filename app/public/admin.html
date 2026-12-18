@@ -27,6 +27,7 @@
   <a href="#alerts" data-tab="alerts">Alerts</a>
   <a href="#media" data-tab="media">Medien</a>
   <a href="#widgets" data-tab="widgets">Widgets</a>
+  <a href="#chat" data-tab="chat">Chat</a>
   <a href="#queue" data-tab="queue">Warteschlange &amp; Verlauf</a>
   <a href="#style" data-tab="style">Aussehen</a>
   <a href="#mcp" data-tab="mcp">KI-Zugriff</a>
@@ -201,7 +202,20 @@
             <button id="wPreview" class="btn">Vorschau (nur hier)</button>
           </div>
 
-          <div class="sub-box">
+          <div class="sub-box profile-box">
+            <h3>Profil <small>mehrere Einstellungs-Sätze, z.B. „klein“ und „gross“ für verschiedene Szenen</small></h3>
+            <div class="profile-row">
+              <select id="wProfile"></select>
+              <button id="wProfileNew" class="btn small sec" title="Neues Profil als Kopie des gewählten">+ Neu</button>
+              <button id="wProfileRename" class="btn small sec">Umbenennen</button>
+              <button id="wProfileDelete" class="btn small danger">Löschen</button>
+              <button id="wProfileActivate" class="btn small sec" title="Dieses Profil im Haupt-Overlay verwenden">Im Haupt-Overlay verwenden</button>
+            </div>
+            <p class="hint">Einstellungen und Position unten gelten für das gewählte Profil. Eigene Browserquelle für dieses Profil:</p>
+            <div class="copy-row"><code id="wProfileUrl"></code><button class="btn small sec" data-copy="wProfileUrl">Kopieren</button></div>
+          </div>
+
+          <div class="sub-box" id="wStartBox">
             <h3>Startdaten <small>JSON – werden beim Start mitgegeben</small></h3>
             <textarea id="wStartData" rows="3" class="mono" spellcheck="false"></textarea>
             <p class="hint">Per Adresse: <code id="wStartExample"></code></p>
@@ -257,6 +271,7 @@
             </div>
             <label>Daten (JSON)<textarea id="wEvData" rows="2" class="mono" spellcheck="false">{ "user": "TestUser" }</textarea></label>
             <button id="wSendEvent" class="btn small sec">Ereignis an Vorschau senden</button>
+            <button id="wSendChat" class="btn small sec" title="Zufällige Chat-Testnachricht an die Vorschau (für Chat-Widgets)">Chat-Testnachricht an Vorschau</button>
           </div>
 
           <div class="sub-box">
@@ -337,6 +352,85 @@
       <div class="panel preview-panel">
         <div class="panel-head"><h2>Vorschau</h2></div>
         <div class="preview-wrap"><iframe class="preview-frame" src="/overlay?local=1" allow="autoplay"></iframe></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ CHAT -->
+  <section id="tab-chat" class="tab" hidden>
+    <div class="mcp-layout">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Verbindung zu Streamer.bot</h2>
+          <span id="chatStatus" class="status"></span>
+        </div>
+        <p id="chatStatusText" class="hint"></p>
+        <label class="switch-row"><input type="checkbox" id="chatEnabled"> Chat aus Streamer.bot holen</label>
+        <div class="grid2">
+          <label>Adresse des Gaming-PCs <small>IP oder Name, auf dem Streamer.bot läuft</small>
+            <input id="chatHost" placeholder="z.B. 192.168.178.20"></label>
+          <label>Port <small>WebSocket-Server in Streamer.bot</small>
+            <input id="chatPort" type="number" min="1" max="65535" placeholder="8080"></label>
+          <label>Passwort <small>nur falls in Streamer.bot „Authentication“ aktiv ist</small>
+            <input id="chatPassword" type="password" autocomplete="new-password" placeholder=""></label>
+          <label>Twitch-Kanal-ID <small>optional – wird sonst von Streamer.bot geholt</small>
+            <input id="chatTwitchId" placeholder="automatisch"></label>
+        </div>
+        <div class="field">
+          <div class="label">Emotes von Drittanbietern <small>lädt der Server aus dem Internet (Kanal + global)</small></div>
+          <label class="switch-row"><input type="checkbox" id="chat7tv"> 7TV</label>
+          <label class="switch-row"><input type="checkbox" id="chatBttv"> BTTV</label>
+          <label class="switch-row"><input type="checkbox" id="chatFfz"> FFZ</label>
+          <p id="chatEmoteInfo" class="hint"></p>
+        </div>
+        <div class="btn-row">
+          <button id="chatSave" class="btn">💾 Speichern &amp; verbinden</button>
+          <button id="chatEmoteReload" class="btn small sec">Emotes neu laden</button>
+        </div>
+      </div>
+
+      <div class="panel prose">
+        <h2>Einrichten</h2>
+        <ol>
+          <li><b>Streamer.bot</b> (Gaming-PC): <i>Servers/Clients → WebSocket Server</i> →
+            Address <code>0.0.0.0</code>, Port <code>8080</code>, Endpoint <code>/</code>, ✅ <i>Auto Start</i>, dann <i>Start Server</i>.
+            <small class="hint">Bei <code>127.0.0.1</code> ist der Server nur auf dem Gaming-PC selbst erreichbar.</small></li>
+          <li>Falls die Windows-Firewall fragt: Zugriff im <b>privaten</b> Netzwerk erlauben.</li>
+          <li>Hier links die Adresse des Gaming-PCs eintragen, „Chat aus Streamer.bot holen“ anhaken, speichern.
+            Der Status muss auf <b>verbunden</b> springen.</li>
+          <li><b>OBS:</b> Browserquelle (1920 × 1080) mit
+            <div class="copy-row"><code id="chatViewUrl"></code><button class="btn small sec" data-copy="chatViewUrl">Kopieren</button></div>
+            Für andere Szenen im Tab <a href="#widgets">Widgets</a> beim Widget „Chat“ weitere <b>Profile</b> anlegen (z.B. <code>gross</code>)
+            und je Szene die Quelle mit <code>?profil=gross</code> nutzen.</li>
+          <li>Tipp: In den Chat-Quellen ✅ <i>Quelle herunterfahren, wenn nicht sichtbar</i> – spart Leistung; der Verlauf kommt beim Einblenden sofort mit.</li>
+          <li>GIFs (z.B. von T2/T3-Subs) separat und frei positioniert: Widget <b>„Chat-GIFs“</b>, Quelle
+            <div class="copy-row"><code id="chatGifUrl"></code><button class="btn small sec" data-copy="chatGifUrl">Kopieren</button></div></li>
+        </ol>
+      </div>
+
+      <div class="panel">
+        <h2>Test</h2>
+        <div class="grid2">
+          <label>Name<input id="chatTestUser" value="TestUser"></label>
+          <label>Rolle
+            <select id="chatTestRole"><option value="">Zuschauer</option><option value="sub">Sub</option><option value="vip">VIP</option><option value="mod">Mod</option><option value="broadcaster">Broadcaster</option></select></label>
+        </div>
+        <label>Nachricht<input id="chatTestText" value="Hallo Chat! Kappa PogChamp"></label>
+        <label>GIF-Adresse <small>optional – wie ein GIF von Twitch</small><input id="chatTestGif" placeholder="https://…/bild.gif"></label>
+        <div class="btn-row">
+          <button id="chatTestSend" class="btn warn">📡 An alle Chat-Quellen senden</button>
+          <button id="chatClear" class="btn small sec">Chat leeren</button>
+        </div>
+        <p class="hint">Die Testnachricht erscheint in OBS wie eine echte Chatnachricht (auch im Verlauf).</p>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Letzte Rohdaten von Streamer.bot</h2>
+          <button id="chatRawRefresh" class="btn small sec">Aktualisieren</button>
+        </div>
+        <p class="hint">Zur Fehlersuche: So kommen die Ereignisse bei Twitch-Funktionen wie GIFs an. Bei falscher Darstellung diese Daten kopieren.</p>
+        <div id="chatRaw" class="chat-raw"></div>
       </div>
     </div>
   </section>
@@ -471,7 +565,11 @@
       <p>Jedes Widget hat eigene Adressen (siehe Tab <a href="#widgets">Widgets</a>), z.B. <code>/widget/countdown/start?minuten=5</code>, <code>/stop</code>, <code>/toggle</code>.
         Ein Widget lässt sich auch einzeln als eigene Browserquelle nutzen: <code>/widget/ID/view</code>.</p>
 
-      <h2>6. KI-Zugriff (optional)</h2>
+      <h2>6. Chat-Overlay (optional)</h2>
+      <p>Den Twitch-Chat holt der Server über den WebSocket-Server von Streamer.bot – einrichten im Tab <a href="#chat">Chat</a>,
+        Aussehen und Profile je Szene im Tab <a href="#widgets">Widgets</a> beim Widget „Chat“.</p>
+
+      <h2>7. KI-Zugriff (optional)</h2>
       <p>Claude Code, Claude Desktop und andere KI-Programme im Heimnetz können Alerts, Medien und Widgets für dich anlegen und ändern.
         Einschalten, Stufe wählen und verbinden im Tab <a href="#mcp">KI-Zugriff</a>.</p>
 

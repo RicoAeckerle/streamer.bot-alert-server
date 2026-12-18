@@ -6,6 +6,12 @@
  * Alerts liegen immer obenauf.
  *
  * Jedes Widget ist ein Ordner in /data/widgets/<id>/ mit index.html und optional widget.json.
+ * Eingebaute Widgets (z.B. Chat) liegen im Image (app/widgets/<id>/) und sind damit nach jedem Update aktuell;
+ * ein gleichnamiger Ordner in /data/widgets hat Vorrang.
+ *
+ * Profile: Jedes Widget kann mehrere benannte Einstellungs-Sätze (Einstellungen + Position) haben,
+ * z.B. "klein" und "gross". Das Haupt-Overlay nutzt das aktive Profil, eigene Browserquellen wählen
+ * ihr Profil über /widget/<id>/view?profil=<name>.
  */
 const fs = require('fs');
 const path = require('path');
@@ -20,6 +26,8 @@ const FORMAT = 1;
 const LAYERS = ['background', 'persistent'];
 const FIELD_TYPES = ['text', 'textarea', 'number', 'color', 'checkbox', 'select', 'media', 'range'];
 const STORE_MAX = 1024 * 1024;
+const DEFAULT_PROFILE = 'standard';
+const BUILTIN_DIR = path.join(__dirname, '..', 'widgets');
 
 let state = { version: FORMAT, widgets: {} };
 let saver = null;
@@ -38,11 +46,21 @@ function init(changeHandler) {
   log(`${list().length} Widget(s) gefunden${running.length ? `, laufend: ${running.join(', ')}` : ''}`);
 }
 
-const dirOf = (id) => path.join(cfg.WIDGETS_DIR, id);
+const dataDir = (id) => path.join(cfg.WIDGETS_DIR, id);
+const builtinDir = (id) => path.join(BUILTIN_DIR, id);
+const hasIndex = (dir) => fs.existsSync(path.join(dir, 'index.html'));
+/** Eingebaut = nur im Image vorhanden (kein eigener Ordner in /data/widgets) */
+const isBuiltin = (id) => !!id && !hasIndex(dataDir(id)) && hasIndex(builtinDir(id));
+const dirOf = (id) => (isBuiltin(id) ? builtinDir(id) : dataDir(id));
 const st = (id) => (state.widgets[id] = state.widgets[id] || {});
 
 function exists(id) {
-  return !!id && fs.existsSync(path.join(dirOf(id), 'index.html'));
+  return !!id && (hasIndex(dataDir(id)) || hasIndex(builtinDir(id)));
+}
+function needWritable(id) {
+  const wid = need(id);
+  if (isBuiltin(wid)) throw new HttpError(400, `„${wid}“ ist ein eingebautes Widget – seine Dateien kommen mit jedem Update neu und lassen sich nicht ändern. Einstellungen und Profile gehen aber.`);
+  return wid;
 }
 
 function need(id) {
@@ -115,6 +133,10 @@ function manifest(id) {
     fadeOut: fadeOutSec(m),
     fields: normalizeFields(m.fields),
     startData: m.startData && typeof m.startData === 'object' && !Array.isArray(m.startData) ? m.startData : {},
+    alwaysOn: m.alwaysOn === true, // läuft immer (z.B. Chat), kein Starten/Stoppen
+    showInMainDefault: m.showInMain !== false, // im Haupt-Overlay anzeigen (Standard ja)
+    defaultLayout: normalizeLayout(m.layout),
+    builtin: isBuiltin(id),
     mtime: Math.round(mtime),
   };
 }
@@ -126,33 +148,60 @@ function fadeOutSec(m) {
 }
 
 /** Position auf der 1920x1080-Leinwand: Mittelpunkt x/y in Pixeln, Größe in Prozent */
-function normalizeLayout(l) {
+function normalizeLayout(l, d = { x: 960, y: 540, scale: 100 }) {
   const o = l && typeof l === 'object' ? l : {};
-  const n = (v, min, max, d) => (Number.isFinite(Number(v)) ? Math.min(max, Math.max(min, Math.round(Number(v) * 10) / 10)) : d);
-  return { x: n(o.x, -1920, 3840, 960), y: n(o.y, -1080, 2160, 540), scale: n(o.scale, 5, 400, 100) };
+  const n = (v, min, max, def) => (Number.isFinite(Number(v)) ? Math.min(max, Math.max(min, Math.round(Number(v) * 10) / 10)) : def);
+  return { x: n(o.x, -1920, 3840, d.x), y: n(o.y, -1080, 2160, d.y), scale: n(o.scale, 5, 400, d.scale) };
 }
 
-function settingsFor(id, man = manifest(id)) {
-  const saved = st(id).settings || {};
+// ------------------------------------------------------------ Profile
+const profileName = (n) => slugName(n || '').slice(0, 30);
+/** Profile eines Widgets (ältere Daten ohne Profile werden zum Profil "standard") */
+function profilesOf(id) {
+  const s = st(id);
+  if (!s.profiles || typeof s.profiles !== 'object' || !Object.keys(s.profiles).length) {
+    s.profiles = { [DEFAULT_PROFILE]: { settings: s.settings || {}, ...(s.layout ? { layout: s.layout } : {}) } };
+  }
+  delete s.settings;
+  delete s.layout;
+  if (!s.activeProfile || !s.profiles[s.activeProfile]) s.activeProfile = Object.keys(s.profiles)[0];
+  return s.profiles;
+}
+function resolveProfile(id, profile) {
+  const all = profilesOf(id);
+  const p = profileName(profile);
+  if (p && all[p]) return p;
+  return st(id).activeProfile;
+}
+function settingsFor(id, man = manifest(id), profile) {
+  const saved = (profilesOf(id)[resolveProfile(id, profile)] || {}).settings || {};
   const out = {};
   for (const [k, f] of Object.entries(man.fields)) out[k] = k in saved ? coerce(f, saved[k]) : f.default;
   return out;
+}
+function layoutFor(id, man = manifest(id), profile) {
+  const p = profilesOf(id)[resolveProfile(id, profile)] || {};
+  return normalizeLayout(p.layout, man.defaultLayout);
 }
 
 /** Vollständige Beschreibung (Verwaltung) */
 function describe(id) {
   const man = manifest(id);
   const s = st(id);
+  const profiles = {};
+  for (const name of Object.keys(profilesOf(id))) profiles[name] = { settings: settingsFor(id, man, name), layout: layoutFor(id, man, name) };
   return {
     ...man,
     layer: LAYERS.includes(s.layer) ? s.layer : man.layer,
     order: Number.isInteger(s.order) ? s.order : man.order,
     defaultLayer: man.layer,
     defaultOrder: man.order,
-    showInMain: s.showInMain !== false,
-    layout: normalizeLayout(s.layout),
-    running: !!s.running,
-    runId: s.runId || null,
+    showInMain: s.showInMain === undefined ? man.showInMainDefault : s.showInMain !== false,
+    layout: layoutFor(id, man),
+    activeProfile: s.activeProfile,
+    profiles,
+    running: man.alwaysOn || !!s.running,
+    runId: man.alwaysOn ? 'on' : s.runId || null,
     startedAt: s.startedAt || null,
     lastStartData: s.startData || null,
     settings: settingsFor(id, man),
@@ -161,12 +210,13 @@ function describe(id) {
 }
 
 function list() {
-  let dirs = [];
-  try {
-    dirs = fs.readdirSync(cfg.WIDGETS_DIR, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('.'));
-  } catch { return []; }
-  return dirs
-    .map((d) => d.name)
+  const ids = new Set();
+  for (const base of [cfg.WIDGETS_DIR, BUILTIN_DIR]) {
+    try {
+      for (const d of fs.readdirSync(base, { withFileTypes: true })) if (d.isDirectory() && !d.name.startsWith('.')) ids.add(d.name);
+    } catch { /* fehlt */ }
+  }
+  return [...ids]
     .filter((id) => slugName(id) === id && exists(id))
     .map(describe)
     .sort((a, b) => a.name.localeCompare(b.name, 'de'));
@@ -176,8 +226,8 @@ function list() {
 function runningList() {
   return list()
     .filter((w) => w.running)
-    .map(({ id, name, layer, order, runId, startData, lastStartData, settings, showInMain, src, fadeOut, layout }) => ({
-      id, name, layer, order, runId, startData: lastStartData || startData || {}, settings, showInMain, src, fadeOut, layout,
+    .map(({ id, name, layer, order, runId, startData, lastStartData, settings, showInMain, src, fadeOut, layout, profiles, activeProfile }) => ({
+      id, name, layer, order, runId, startData: lastStartData || startData || {}, settings, showInMain, src, fadeOut, layout, profiles, activeProfile,
     }));
 }
 
@@ -189,6 +239,7 @@ function changed() {
 
 function start(id, startData) {
   const wid = need(id);
+  if (manifest(wid).alwaysOn) return { id: wid, runId: 'on', running: true, note: 'läuft immer' };
   const s = st(wid);
   s.running = true;
   s.runId = crypto.randomBytes(5).toString('hex');
@@ -201,6 +252,7 @@ function start(id, startData) {
 
 function stop(id, reason = 'gestoppt') {
   const wid = need(id);
+  if (manifest(wid).alwaysOn) return { id: wid, running: true, note: 'läuft immer – zum Ausblenden „im Haupt-Overlay anzeigen“ abschalten bzw. die Browserquelle ausblenden' };
   const s = st(wid);
   const was = !!s.running;
   s.running = false;
@@ -214,6 +266,7 @@ function stop(id, reason = 'gestoppt') {
 
 function toggle(id, startData) {
   const wid = need(id);
+  if (manifest(wid).alwaysOn) return start(wid);
   return st(wid).running ? stop(wid) : start(wid, startData);
 }
 
@@ -226,14 +279,69 @@ function done(id, runId) {
   return true;
 }
 
-function saveSettings(id, values) {
+function saveSettings(id, values, profile) {
   const wid = need(id);
   const man = manifest(wid);
   const out = {};
   for (const [k, f] of Object.entries(man.fields)) if (values && k in values) out[k] = coerce(f, values[k]);
-  st(wid).settings = { ...(st(wid).settings || {}), ...out };
+  const p = profilesOf(wid)[resolveProfile(wid, profile)];
+  p.settings = { ...(p.settings || {}), ...out };
   changed();
-  return settingsFor(wid, man);
+  return settingsFor(wid, man, profile);
+}
+
+// Profile verwalten
+function createProfile(id, name, copyFrom) {
+  const wid = need(id);
+  const all = profilesOf(wid);
+  const n = profileName(name);
+  if (!n) throw new HttpError(400, 'Bitte einen Profilnamen angeben (a–z, 0–9, -)');
+  if (all[n]) throw new HttpError(409, `Profil „${n}“ gibt es schon`);
+  if (Object.keys(all).length >= 20) throw new HttpError(400, 'Höchstens 20 Profile pro Widget');
+  const src = all[resolveProfile(wid, copyFrom)] || {};
+  all[n] = JSON.parse(JSON.stringify(src));
+  log(`Widget „${wid}“: Profil „${n}“ angelegt`);
+  changed();
+  return describe(wid);
+}
+function renameProfile(id, from, to) {
+  const wid = need(id);
+  const all = profilesOf(wid);
+  const f = profileName(from);
+  const t = profileName(to);
+  if (!all[f]) throw new HttpError(404, `Profil „${from}“ nicht gefunden`);
+  if (!t) throw new HttpError(400, 'Ungültiger Profilname');
+  if (all[t] && t !== f) throw new HttpError(409, `Profil „${t}“ gibt es schon`);
+  if (t !== f) {
+    all[t] = all[f];
+    delete all[f];
+    if (st(wid).activeProfile === f) st(wid).activeProfile = t;
+  }
+  changed();
+  return describe(wid);
+}
+function deleteProfile(id, name) {
+  const wid = need(id);
+  const all = profilesOf(wid);
+  const n = profileName(name);
+  if (!all[n]) throw new HttpError(404, `Profil „${name}“ nicht gefunden`);
+  if (Object.keys(all).length <= 1) throw new HttpError(400, 'Das letzte Profil kann nicht gelöscht werden');
+  delete all[n];
+  if (st(wid).activeProfile === n) st(wid).activeProfile = Object.keys(all)[0];
+  log(`Widget „${wid}“: Profil „${n}“ gelöscht`);
+  changed();
+  return describe(wid);
+}
+/** Profil für das Haupt-Overlay umschalten (z.B. per Streamer.bot: /widget/<id>/profil?name=gross) */
+function activateProfile(id, name) {
+  const wid = need(id);
+  const all = profilesOf(wid);
+  const n = profileName(name);
+  if (!all[n]) throw new HttpError(404, `Profil „${name}“ nicht gefunden – vorhanden: ${Object.keys(all).join(', ')}`);
+  st(wid).activeProfile = n;
+  log(`Widget „${wid}“: Profil „${n}“ aktiv`);
+  changed();
+  return { id: wid, activeProfile: n };
 }
 
 function setOptions(id, opts = {}) {
@@ -242,14 +350,17 @@ function setOptions(id, opts = {}) {
   if ('showInMain' in opts) s.showInMain = !!opts.showInMain;
   if ('layer' in opts) s.layer = LAYERS.includes(opts.layer) ? opts.layer : undefined;
   if ('order' in opts) s.order = opts.order === '' || opts.order === null ? undefined : clampInt(opts.order, -1000, 1000, 0);
-  if ('layout' in opts) s.layout = normalizeLayout(opts.layout);
+  if ('layout' in opts) {
+    const p = profilesOf(wid)[resolveProfile(wid, opts.profile)];
+    p.layout = normalizeLayout(opts.layout, manifest(wid).defaultLayout);
+  }
   changed();
   return describe(wid);
 }
 
 function remove(id) {
-  const wid = need(id);
-  fs.rmSync(dirOf(wid), { recursive: true, force: true });
+  const wid = needWritable(id);
+  fs.rmSync(dataDir(wid), { recursive: true, force: true });
   delete state.widgets[wid];
   try { fs.unlinkSync(path.join(STORE_DIR, `${wid}.json`)); } catch { /* egal */ }
   log(`Widget „${wid}“ gelöscht`);
@@ -292,7 +403,7 @@ function installFiles(files, wantedId, overwrite) {
       fs.mkdirSync(path.dirname(dest), { recursive: true });
       fs.writeFileSync(dest, f.data);
     }
-    const target = dirOf(id);
+    const target = dataDir(id);
     const old = `${target}.old-${Date.now()}`;
     if (fs.existsSync(target)) fs.renameSync(target, old);
     fs.renameSync(tmp, target);
@@ -342,7 +453,7 @@ function readFile(id, rel) {
 }
 /** Dateien in ein bestehendes Widget schreiben (anlegen oder überschreiben, nichts löschen) */
 function writeFiles(id, files) {
-  const wid = need(id);
+  const wid = needWritable(id);
   let n = 0;
   for (const f of files) {
     const { full } = safeRel(wid, f.name);
@@ -355,7 +466,7 @@ function writeFiles(id, files) {
   return describe(wid);
 }
 function deleteFile(id, rel) {
-  const wid = need(id);
+  const wid = needWritable(id);
   const { full, clean } = safeRel(wid, rel);
   if (clean === 'index.html') throw new HttpError(400, 'index.html kann nicht gelöscht werden – dafür das ganze Widget löschen');
   try { fs.unlinkSync(full); } catch (e) {
@@ -371,7 +482,7 @@ function reload() {
   if (!state.widgets || typeof state.widgets !== 'object') state.widgets = {};
   changed();
 }
-const dirPath = (id) => dirOf(slugName(id));
+const dirPath = (id) => dataDir(slugName(id));
 
 function installZip(buf, wantedId, overwrite) {
   return installFiles(unzip(buf, cfg.MAX_WIDGET_MB * 1048576), wantedId, overwrite);
@@ -383,7 +494,7 @@ function installExamples() {
   try {
     for (const d of fs.readdirSync(cfg.EXAMPLES_DIR, { withFileTypes: true })) {
       if (!d.isDirectory() || exists(d.name)) continue;
-      fs.cpSync(path.join(cfg.EXAMPLES_DIR, d.name), dirOf(d.name), { recursive: true });
+      fs.cpSync(path.join(cfg.EXAMPLES_DIR, d.name), dataDir(d.name), { recursive: true });
       n++;
     }
   } catch (e) {
@@ -421,15 +532,21 @@ function storageSet(id, key, value) {
   return storageWrite(id, obj);
 }
 
-function context(id) {
-  const w = describe(need(id));
-  return { id: w.id, name: w.name, runId: w.runId, running: w.running, startData: w.lastStartData || w.startData || {}, settings: w.settings, layer: w.layer };
+function context(id, profile) {
+  const wid = need(id);
+  const w = describe(wid);
+  const p = resolveProfile(wid, profile);
+  return {
+    id: w.id, name: w.name, runId: w.runId, running: w.running, startData: w.lastStartData || w.startData || {},
+    settings: w.profiles[p].settings, layout: w.profiles[p].layout, profile: p, layer: w.layer,
+  };
 }
 
 const flush = () => saver && saver.flush();
 
 module.exports = {
   init, list, runningList, describe, start, stop, toggle, done, saveSettings, setOptions, remove,
+  createProfile, renameProfile, deleteProfile, activateProfile, isBuiltin,
   installZip, installFiles, installExamples, filePath, storageGet, storageWrite, storageSet, context, flush, exists,
   listFiles, readFile, writeFiles, deleteFile, reload, dirPath, STATE_FILE,
 };

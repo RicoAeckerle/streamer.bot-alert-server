@@ -102,6 +102,9 @@ Mindestanforderungen an `index.html`:
 | `order` | Reihenfolge innerhalb der Ebene (−1000 … 1000) | `0` |
 | `fadeOut` | Sekunden zwischen `stop`-Ereignis und Entfernen (Zeit fürs Ausblenden) | `0.5` |
 | `startData` | Startdaten, wenn beim Start keine mitgegeben werden | `{}` |
+| `alwaysOn` | läuft immer (kein Starten/Stoppen), z. B. Chat | `false` |
+| `showInMain` | standardmäßig im Haupt-Overlay anzeigen | `true` |
+| `layout` | Standard-Position `{ "x": 960, "y": 540, "scale": 100 }` (Mittelpunkt auf 1920 × 1080) | Mitte |
 | `fields` | Einstellungen, die in der Verwaltung als Formular erscheinen | `{}` |
 
 **Feldtypen** (`fields.<schlüssel>.type`):
@@ -139,6 +142,8 @@ Ohne Passwort aufrufbar (z. B. aus Streamer.bot mit *Fetch URL*, vom Stream Deck
 | `/widget/<id>/stop` | stoppt es |
 | `/widget/<id>/toggle` | an/aus |
 | `/widget/<id>/view` | eigene Browserquelle nur mit diesem Widget (ohne Alerts) |
+| `/widget/<id>/view?profil=<name>` | eigene Browserquelle mit einem bestimmten [Profil](#profile) |
+| `/widget/<id>/profil?name=<name>` | Profil des Haupt-Overlays umschalten |
 
 **Startdaten** als URL-Parameter oder als JSON-Body (POST):
 
@@ -182,6 +187,8 @@ Einbinden mit `<script src="/widget-sdk.js"></script>`.
 | `AlertServer.storage.set(key, wert)` | Promise; dauerhaft gespeichert (max. 1 MB JSON pro Widget) |
 | `AlertServer.storage.setAll(obj)` / `.clear()` | Promise |
 | `AlertServer.session.events(filter)` | Promise → Liste aus dem [Stream-Protokoll](#stream-protokoll) |
+| `AlertServer.chat.history(limit)` | Promise → letzte Chatnachrichten (siehe [Chat](#chat-in-eigenen-widgets)) |
+| `AlertServer.context.profile` | Name des verwendeten Profils |
 
 **Ereignisse für `on()`:**
 
@@ -194,6 +201,8 @@ Einbinden mit `<script src="/widget-sdk.js"></script>`.
 | `alert-playing` | `{ id, name, text, kind }` | ein Alert wird gerade angezeigt |
 | `alert-finished` | `{ id }` | der Alert ist vorbei |
 | `session-reset` | `{}` | das Stream-Protokoll wurde zurückgesetzt |
+| `chat` | Chatnachricht | neue Nachricht aus dem Twitch-Chat (Streamer.bot) |
+| `chat-delete` | `{ ids }`, `{ user }` oder `{ all: true }` | Nachricht gelöscht, Nutzer gebannt/Timeout, Chat geleert |
 | `stop` | `{}` | das Widget wird gleich entfernt (`fadeOut` Sekunden Zeit zum Ausblenden) |
 
 Ein **Protokolleintrag** sieht so aus:
@@ -205,6 +214,59 @@ Ein **Protokolleintrag** sieht so aus:
 
 `kind` ist `alert` (Alert-Name in `type`, Variablen in `data`) oder `event`.
 Der Speicher (`storage`) ist in der **Vorschau** nur im Arbeitsspeicher, damit Tests nichts verändern.
+
+## Profile
+
+Ein Widget kann mehrere **Profile** haben – jeweils eigene Einstellungen und eigene Position, z. B. `klein` und
+`gross` für verschiedene Szenen. Verwaltung → Widgets → Widget → **Profil**: anlegen (als Kopie), umbenennen,
+löschen. Einstellungen und Position im Editor gelten für das gewählte Profil.
+
+- Eigene Browserquelle je Profil: `/widget/<id>/view?profil=<name>` (empfohlen: eine Quelle pro Szene).
+- Das Haupt-Overlay nutzt das **aktive** Profil; umschalten mit „Im Haupt-Overlay verwenden“ oder
+  `/widget/<id>/profil?name=<name>` (z. B. per Streamer.bot).
+- Im Widget kommt immer das passende `settings` an; den Namen liefert `AlertServer.context.profile`.
+
+## Positionsrahmen
+
+Beim Positionieren in der Vorschau zeigt die Verwaltung einen Rahmen um das Widget. Füllt das Widget nicht die
+ganze Fläche, markiere den sichtbaren Bereich mit `data-layout-box` – dann umfasst der Rahmen genau diesen:
+
+```html
+<div id="chat" data-layout-box style="position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:560px; height:600px">…</div>
+```
+
+Am besten den Bereich in der Mitte der Fläche ausrichten; die Position (`layout`) verschiebt ihn dann.
+
+## Chat in eigenen Widgets
+
+Ist in der Verwaltung unter **Chat** die Verbindung zu Streamer.bot eingerichtet ([chat.md](chat.md)), bekommt
+jedes Widget den Twitch-Chat:
+
+```js
+AlertServer.ready(async () => {
+  (await AlertServer.chat.history(50)).forEach(zeige);   // Verlauf
+});
+AlertServer.on('chat', zeige);                            // neue Nachrichten
+AlertServer.on('chat-delete', (w) => { /* w.ids | w.user | w.all */ });
+```
+
+Eine Chatnachricht ist bereits aufbereitet:
+
+```json
+{
+  "id": "b2c…", "at": 1765978123456, "text": "Hallo Kappa",
+  "user": { "id": "123", "login": "zuschauer", "name": "Zuschauer", "color": "#FF4500",
+            "roles": { "broadcaster": false, "mod": false, "vip": false, "sub": true },
+            "badges": [ { "name": "subscriber", "group": "sub", "url": "https://…" } ] },
+  "parts": [ { "t": "text", "v": "Hallo " },
+             { "t": "emote", "name": "Kappa", "url": "https://…", "urlStatic": "https://…", "provider": "twitch", "animated": false } ],
+  "gifs": [],
+  "flags": { "first": false, "highlighted": false, "me": false, "reply": false, "bits": 0 }
+}
+```
+
+`parts` enthält außerdem `{ "t": "link", "v": "https://…", "image": true|false }`. Text immer mit `textContent`
+einsetzen. Der eingebaute Chat (`app/widgets/chat/`) ist ein vollständiges Beispiel.
 
 ## Ereignisse aus Streamer.bot
 

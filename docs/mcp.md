@@ -123,15 +123,17 @@ Diese Infos bekommt der KI-Client beim Verbinden auch direkt vom Server (MCP-`in
 | `list_widgets`, `get_widget`, `read_widget_file` | Lesen | Widgets, Manifest, Einstellungen, Dateien |
 | `get_css` | Lesen | eigenes CSS |
 | `get_session_events`, `get_queue` | Lesen | Stream-Protokoll, Warteschlange und Verlauf |
+| `get_chat` | Lesen | Status der Streamer.bot-Verbindung, letzte Chatnachrichten |
 | `create_alert` | Anlegen | neuer Alert |
 | `create_media_text` | Anlegen | neue HTML-/SVG-Datei (z. B. HTML-Alert) |
 | `upload_media` | Anlegen | Datei als Base64 hochladen (max. 20 MB; Überschreiben nur mit Stufe Bearbeiten) |
 | `create_widget` | Anlegen | neues Widget aus Dateien |
+| `create_widget_profile` | Anlegen | neues Profil (Einstellungen + Position) als Kopie, z. B. „gross“ |
 | `update_alert` | Bearbeiten | Felder ändern (Position und Testwerte werden zusammengeführt), umbenennen |
 | `write_media_text`, `rename_media` | Bearbeiten | HTML/SVG überschreiben, Dateien umbenennen (Alerts werden angepasst) |
-| `write_widget_files`, `update_widget_settings`, `update_widget_display` | Bearbeiten | Widget-Dateien, Einstellungen, Ebene/Reihenfolge/Position |
+| `write_widget_files`, `update_widget_settings`, `update_widget_display` | Bearbeiten | Widget-Dateien, Einstellungen, Ebene/Reihenfolge/Position (Einstellungen und Position je Profil: Parameter `profile`) |
 | `set_css` | Bearbeiten | CSS ersetzen |
-| `delete_alert`, `delete_media`, `delete_widget`, `delete_widget_file` | Löschen | Löschen |
+| `delete_alert`, `delete_media`, `delete_widget`, `delete_widget_file`, `delete_widget_profile` | Löschen | Löschen |
 | `send_test_alert`, `send_event`, `start_widget`, `stop_widget`, `set_paused`, `skip_current_alert` | Live | wirkt sofort im Stream |
 
 Jede ändernde Antwort enthält eine `backupId` (die zugehörige Sicherung in der Verwaltung).

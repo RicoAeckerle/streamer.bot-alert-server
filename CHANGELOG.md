@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.3.0 – 2026-12-18 (dev)
+
+- **Chat-Overlay:** Der Server verbindet sich mit dem WebSocket-Server von Streamer.bot (mit Passwort-Anmeldung,
+  automatischem Neuverbinden) und verteilt den Twitch-Chat an alle Overlays; Verlauf für neu eingeblendete Quellen
+  - Eingebautes Widget **„Chat“** mit 45 Einstellungen: Anzeigezeit, Anzahl, Richtung, Ausrichtung, Bereichsgröße,
+    Schrift (inkl. Google Fonts), Namen, Abzeichen einzeln (Broadcaster, Mod, VIP, Sub, andere), Twitch-/7TV-/BTTV-/FFZ-Emotes,
+    animiert ja/nein, GIFs, Filter (Bots, `!`-Befehle, Nutzer, Wörter), Box-Hintergrund, Animation, Hervorhebung
+  - Eingebautes Widget **„Chat-GIFs“**: GIFs (z. B. von T2/T3-Subs) separat, frei positioniert, mit eigener Anzeigezeit
+  - Gelöschte Nachrichten, Timeouts, Bans und `/clear` werden sofort entfernt
+  - Tab **„Chat“** in der Verwaltung: Verbindung, Status, Emote-Übersicht, Testnachrichten, Rohdaten zur Fehlersuche
+- **Widget-Profile:** mehrere Einstellungs-Sätze (Einstellungen + Position) pro Widget, eigene Browserquelle je Profil
+  (`/widget/<id>/view?profil=<name>`), Umschalten des Haupt-Overlays per `/widget/<id>/profil?name=<name>`
+- **Eingebaute Widgets** kommen direkt aus dem Image (nach Updates immer aktuell); `widget.json` kennt `alwaysOn`,
+  `showInMain` und `layout`
+- Positionsrahmen umfasst bei Widgets den markierten Bereich (`data-layout-box`) statt der ganzen Fläche
+- Widget-Vorschau übernimmt Änderungen an den Einstellungen sofort
+- SDK: Ereignisse `chat` und `chat-delete`, `AlertServer.chat.history()`
+- KI-Zugriff: Werkzeuge `get_chat`, `create_widget_profile`, `delete_widget_profile`, Profile bei Einstellungen/Position
+- Doku: `docs/chat.md`, Profile und Chat in `docs/widgets.md` und im KI-Prompt
+
 ## 0.2.0 – 2026-12-18 (dev)
 
 - **KI-Zugriff (MCP):** Model-Context-Protocol-Schnittstelle unter `/mcp` (Streamable HTTP) für Claude Code,
