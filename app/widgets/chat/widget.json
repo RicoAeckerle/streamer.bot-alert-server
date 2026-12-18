@@ -14,6 +14,13 @@
     "maxNachrichten": { "type": "number", "label": "Maximale Anzahl Nachrichten", "min": 1, "max": 100, "default": 12 },
     "richtung": { "type": "select", "label": "Neue Nachrichten", "default": "unten",
       "options": [ { "value": "unten", "label": "unten (wandern nach oben)" }, { "value": "oben", "label": "oben (wandern nach unten)" } ] },
+    "anker": { "type": "select", "label": "Nachrichten im Bereich angeheftet", "default": "auto",
+      "options": [
+        { "value": "auto", "label": "an der Seite der neuen Nachrichten" },
+        { "value": "oben", "label": "oben – älteste oben, alles rutscht nach" },
+        { "value": "unten", "label": "unten" }
+      ],
+      "description": "Mit „Neue Nachrichten: unten“ und „oben angeheftet“ füllt sich der Chat von oben; verschwindet die älteste Nachricht, rutscht der Rest nach oben nach." },
     "ausrichtung": { "type": "select", "label": "Textausrichtung", "default": "links",
       "options": [ { "value": "links", "label": "links" }, { "value": "mitte", "label": "zentriert" }, { "value": "rechts", "label": "rechts" } ] },
     "breite": { "type": "number", "label": "Breite des Chat-Bereichs (px)", "min": 100, "max": 1920, "default": 560 },

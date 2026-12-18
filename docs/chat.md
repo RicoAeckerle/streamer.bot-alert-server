@@ -46,7 +46,7 @@ Server die letzten Nachrichten sofort mit, der Chat ist also nie leer.
 
 | Bereich | Einstellungen |
 |---|---|
-| Anzeige | Anzeigezeit pro Nachricht (Sekunden, 0 = immer), maximale Anzahl, neue Nachrichten unten/oben, Textausrichtung, Breite/Höhe des Bereichs |
+| Anzeige | Anzeigezeit pro Nachricht (Sekunden, 0 = immer), maximale Anzahl, neue Nachrichten unten/oben, angeheftet (automatisch/oben/unten – z. B. neue unten, älteste oben angeheftet, Rest rutscht weich nach), Textausrichtung, Breite/Höhe des Bereichs |
 | Schrift | Größe, Schriftart (Auswahl oder eigener Name, optional von Google Fonts), fett, Farbe, Kontur, Abstand |
 | Namen | anzeigen, Twitch-Farbe oder eigene, Nachricht unter dem Namen |
 | Abzeichen | einzeln: Broadcaster, Moderator, VIP, Sub/Founder (deine Sub-Badges), andere |

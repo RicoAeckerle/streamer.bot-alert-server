@@ -13,8 +13,8 @@
     }
     #chat.box-bereich { background: var(--box); border-radius: var(--radius); padding: 12px 14px; }
     #list { display: flex; flex-direction: column; gap: var(--gap); height: 100%; }
-    #chat.dir-unten #list { justify-content: flex-end; }
-    #chat.dir-oben #list { justify-content: flex-start; }
+    #chat.anker-unten #list { justify-content: flex-end; }
+    #chat.anker-oben #list { justify-content: flex-start; }
     /* Name: Nachricht – Folgezeilen beginnen bündig hinter dem Doppelpunkt (hängender Einzug) */
     .msg { display: flex; align-items: baseline; overflow-wrap: anywhere; transition: opacity .4s, transform .4s; }
     .msg > .name, .msg > .sep { flex: none; white-space: nowrap; }
@@ -98,6 +98,8 @@
       st.setProperty('--gif', (S.gifGroesse || 140) + 'px');
       chatEl.className = [
         `dir-${S.richtung === 'oben' ? 'oben' : 'unten'}`, `align-${S.ausrichtung || 'links'}`,
+        // angeheftet: automatisch an der Seite der neuen Nachrichten, oder fest oben/unten
+        `anker-${S.anker === 'oben' || S.anker === 'unten' ? S.anker : S.richtung === 'oben' ? 'oben' : 'unten'}`,
         S.hintergrund === 'nachricht' ? 'box-nachricht' : S.hintergrund === 'bereich' ? 'box-bereich' : '',
         S.kontur ? 'kontur' : '',
       ].filter(Boolean).join(' ');
@@ -211,13 +213,34 @@
       if (!view) return; // nur GIF-Platzhalter, sonst nichts
       const el = render(view);
       if (animate && S.animation !== 'keine') el.classList.add('in', `anim-${S.animation || 'slide'}`);
-      if (S.richtung === 'oben') listEl.prepend(el); else listEl.appendChild(el);
       const item = { m, el, timer: null };
       if (ttl) item.timer = setTimeout(() => fadeOut(item), Math.max(0, ttl - (keepTime ? age : 0)));
-      shown.push(item);
-      const max = Math.max(1, Number(S.maxNachrichten) || 12);
-      while (shown.length > max) drop(shown[0], false);
-      trimOverflow();
+      const insert = () => {
+        if (S.richtung === 'oben') listEl.prepend(el); else listEl.appendChild(el);
+        shown.push(item);
+        const max = Math.max(1, Number(S.maxNachrichten) || 12);
+        while (shown.length > max) drop(shown[0], false);
+        trimOverflow();
+      };
+      if (animate) flip(insert, el); else insert();
+    }
+    /** Weiches Nachrutschen: Positionen vorher merken, ändern, die übrigen Nachrichten von alt nach neu gleiten lassen */
+    function flip(change, skip) {
+      if (S.animation === 'keine') return change();
+      const before = new Map(shown.map((x) => [x.el, x.el.getBoundingClientRect().top]));
+      change();
+      for (const x of shown) {
+        if (x.el === skip || !before.has(x.el)) continue;
+        const d = before.get(x.el) - x.el.getBoundingClientRect().top;
+        if (Math.abs(d) < 1) continue;
+        const st = x.el.style;
+        st.transition = 'none';
+        st.transform = `translateY(${d}px)`;
+        x.el.getBoundingClientRect(); // Layout erzwingen
+        st.transition = 'transform .3s ease';
+        st.transform = '';
+        setTimeout(() => { st.transition = ''; }, 350);
+      }
     }
     // Was oben/unten aus dem Bereich ragt, fliegt raus (damit nichts halb abgeschnitten wird)
     function trimOverflow() {
@@ -228,7 +251,7 @@
     }
     function fadeOut(item) {
       item.el.classList.add('out');
-      setTimeout(() => drop(item, false), 400);
+      setTimeout(() => flip(() => drop(item)), 400);
     }
     function drop(item) {
       clearTimeout(item.timer);
@@ -241,9 +264,10 @@
     }
     function removeWhere(what) {
       if (what.all) return clearAll();
-      shown.filter((x) => (what.ids && what.ids.includes(x.m.id))
+      const gone = shown.filter((x) => (what.ids && what.ids.includes(x.m.id))
         || (what.user && (x.m.user.login || '').toLowerCase() === what.user)
-        || (what.userId && x.m.user.id === what.userId)).forEach((x) => drop(x));
+        || (what.userId && x.m.user.id === what.userId));
+      if (gone.length) flip(() => gone.forEach((x) => drop(x)));
     }
 
     // ---------------------------------------------------------------- Beispiele für die Vorschau

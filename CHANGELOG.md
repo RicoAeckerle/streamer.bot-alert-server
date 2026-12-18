@@ -2,6 +2,8 @@
 
 ## 0.4.2 – noch nicht gebaut
 
+- Chat: Einstellung „Nachrichten im Bereich angeheftet“ (automatisch / oben / unten) – z. B. neue Nachrichten unten,
+  der Chat füllt sich aber von oben; verschwindet die älteste, rutscht der Rest weich nach (auch bei gelöschten Nachrichten)
 - Chat: lange Nachrichten brechen mit hängendem Einzug um – Folgezeilen beginnen bündig hinter „Name:“ statt am linken Rand
   (GIFs stehen in derselben Spalte; „Nachricht unter dem Namen“ bleibt als Alternative für schmale Chats)
 
