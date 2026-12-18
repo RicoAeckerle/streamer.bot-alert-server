@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.0 – noch nicht gebaut
+## 0.4.0 – 2026-12-18 (dev)
 
 - **Overlays:** mehrere Widgets zu einer OBS-Browserquelle zusammenstellen – `/overlay` (Overlay „standard“) und
   `/overlay/<name>`, z. B. eins pro Szene
