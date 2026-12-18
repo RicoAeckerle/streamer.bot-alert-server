@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.0 – 2026-12-18 (dev)
+
+- **KI-Zugriff (MCP):** Model-Context-Protocol-Schnittstelle unter `/mcp` (Streamable HTTP) für Claude Code,
+  Claude Desktop, Cursor, VS Code, LM Studio u. a. im Heimnetz
+  - Stufen *Aus*, *Lesen*, *Anlegen*, *Bearbeiten*, *Bearbeiten + Löschen*, Live-Aktionen separat
+  - 34 Werkzeuge für Alerts, Medien (inkl. HTML-Dateien und Uploads), Widgets (inkl. komplett neu anlegen),
+    CSS, Stream-Protokoll, Warteschlange und Live-Aktionen
+  - Doku als MCP-Ressourcen direkt vom Server, Prompts „HTML-Alert bauen“, „Widget bauen“, „Alert einrichten“
+  - Zugangsschlüssel (neu erzeugbar), Origin-Prüfung, Sperre nach Fehlversuchen
+  - Automatische Sicherung vor jeder Änderung mit „Wiederherstellen“, Protokoll aller Aktionen
+  - Claude-Desktop-Erweiterung (`.mcpb`) und Brücke (`alert-server-mcp-bridge.js`) zum Herunterladen
+  - Neuer Tab „KI-Zugriff“ in der Verwaltung, Anleitung `docs/mcp.md`
+- Build: GitHub Actions auf aktuelle Versionen (Node 24) angehoben
+
 ## 0.1.2 – 2026-12-18 (dev)
 
 - Vorschau: Knöpfe **Pause/Weiter** und **Ton an/Stumm** (Alerts und Widgets)

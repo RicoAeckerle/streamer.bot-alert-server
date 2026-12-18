@@ -36,6 +36,7 @@ module.exports = {
   PUBLIC_DIR: path.join(ROOT, 'public'),
   DEFAULTS_DIR: path.join(ROOT, 'defaults'),
   EXAMPLES_DIR: path.join(ROOT, '..', 'examples', 'widgets'),
+  DOCS_DIR: path.join(ROOT, '..', 'docs'),
 
   ADMIN_PASSWORD: env('ADMIN_PASSWORD', ''),
   SESSION_DAYS: envInt('SESSION_DAYS', 30),
@@ -51,4 +52,7 @@ module.exports = {
   MAX_UPLOAD_MB: envInt('MAX_UPLOAD_MB', 500),
   MAX_WIDGET_MB: envInt('MAX_WIDGET_MB', 100), // max. entpackte Größe eines Widget-ZIPs
   SESSION_MAX_EVENTS: envInt('SESSION_MAX_EVENTS', 5000), // Stream-Protokoll
+  MCP_MAX_UPLOAD_MB: envInt('MCP_MAX_UPLOAD_MB', 20), // Datei-Upload über die KI-Schnittstelle (Base64)
+  BACKUPS_MAX: envInt('BACKUPS_MAX', 20), // Sicherungen vor KI-Änderungen
+  BACKUP_FILE_MAX_MB: envInt('BACKUP_FILE_MAX_MB', 50), // größere Dateien werden nicht mitgesichert
 };

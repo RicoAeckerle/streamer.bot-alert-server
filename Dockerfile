@@ -10,6 +10,8 @@ WORKDIR /app
 COPY package.json ./
 COPY app/ ./app/
 COPY examples/ ./examples/
+# Doku: liest die KI über die MCP-Schnittstelle direkt vom Server
+COPY docs/ ./docs/
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
 

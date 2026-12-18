@@ -13,6 +13,7 @@
 | **Keine Verschlüsselung (HTTP)** | Der Server spricht reines HTTP. Das Admin-Passwort und das Anmelde-Cookie gehen unverschlüsselt durchs Netz. |
 | **Ein einziges Admin-Passwort** | Es gibt keine Benutzerverwaltung, keine Zwei-Faktor-Anmeldung und nur einen einfachen Schutz gegen Durchprobieren. |
 | **Datei-Uploads** | Wer in der Verwaltung angemeldet ist, kann Dateien bis zur eingestellten Größe auf deinen Server laden. |
+| **KI-Zugriff (MCP)** | Standardmäßig aus. Eingeschaltet kann jedes Programm mit dem Zugangsschlüssel – je nach Stufe – Alerts, Medien, Widgets und CSS lesen, ändern oder löschen und (wenn erlaubt) Live-Aktionen auslösen. Den Schlüssel wie ein Passwort behandeln; die Verbindung ist unverschlüsselt (HTTP). Nur die Stufe freischalten, die du brauchst. |
 | **Widgets und HTML-Medien führen JavaScript aus** | Ein Widget bzw. eine HTML-Datei unter *Medien* (HTML-Alert) ist eine Webseite mit beliebigem Code. Es läuft in OBS und in der Verwaltung (Vorschau) und kann alle Adressen dieses Servers aufrufen. Installiere nur Widgets aus Quellen, denen du vertraust, und sieh dir fremden oder KI-generierten Code vorher an. |
 
 ## Pflicht-Empfehlungen
@@ -23,8 +24,10 @@
 4. Den eingebauten Netzwerkfilter **`ALLOWED_NETWORKS`** aktiv lassen. Standardmäßig sind nur private Netze erlaubt.
    Du kannst ihn weiter einschränken, z. B. auf `192.168.178.0/24`.
    `ALLOWED_NETWORKS=all` schaltet den Filter ab und ist **nicht empfohlen**.
-5. Nur **vertrauenswürdige Widgets und HTML-Dateien** installieren bzw. hochladen.
-6. Den Ordner `/data` regelmäßig **sichern**.
+5. Nur **vertrauenswürdige Widgets und HTML-Dateien** installieren bzw. hochladen – das gilt auch für alles,
+   was eine KI über die MCP-Schnittstelle anlegt.
+6. **KI-Zugriff** nur bei Bedarf und nur in der nötigen Stufe einschalten; bei Verdacht den Zugangsschlüssel neu erzeugen.
+7. Den Ordner `/data` regelmäßig **sichern**.
 
 ## Zugriff von unterwegs
 

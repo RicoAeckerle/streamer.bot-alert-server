@@ -42,6 +42,9 @@ Streamer.bot ── Alert + Variablen ──► Alert-Server :8787 ◄── SSE
   und sie nie blockieren. Start/Stopp per URL, Einstellungen als Formular, ZIP-Upload, Vorschau
 - **Ereignisse ohne Anzeige** (z. B. erste Chatnachricht) und ein **Stream-Protokoll** aller Alerts und Ereignisse,
   z. B. für einen Abspann mit allen Chattern
+- **KI-Zugriff (MCP):** Claude Code, Claude Desktop & Co. im Heimnetz können Alerts, Medien, Widgets und das
+  Aussehen lesen und – je nach freigeschalteter Stufe – anlegen, ändern und löschen; mit Zugangsschlüssel,
+  automatischen Sicherungen und Protokoll
 - **Netzwerkfilter:** standardmäßig nur Zugriff aus privaten Netzen
 - Alle Benutzerdaten liegen in **einem** persistenten Ordner (`/data`) und **bleiben bei Updates erhalten**
 - Keine npm-Abhängigkeiten, schlankes Image auf Basis von `node:22-alpine`
@@ -107,6 +110,8 @@ config/assets/         eigene Schriften/Bilder für das CSS (optional)
 config/widgets.json    Widgets: Einstellungen, Ebene, läuft/gestoppt
 config/widget-data/    Speicher der Widgets
 config/session.json    Stream-Protokoll
+config/mcp.json        KI-Zugriff: Stufe und Zugangsschlüssel
+config/backups/        Sicherungen vor KI-Änderungen (die letzten 20)
 widgets/               installierte Widgets (je ein Ordner)
 ```
 Das Plugin **Appdata Backup** sichert ihn automatisch mit.
@@ -238,6 +243,24 @@ Dokumentation:
 
 ---
 
+## KI-Zugriff (MCP)
+
+KI-Programme auf deinen Rechnern im Heimnetz können den Alert-Server über das **Model Context Protocol** steuern,
+z. B. „Bau mir einen HTML-Alert für Check-ins und richte ihn ein“ oder „Leg für alle neuen Ereignisse Alerts an“.
+
+1. Verwaltung → **KI-Zugriff**: Stufe wählen – *Aus* (Standard), *Lesen*, *Anlegen*, *Bearbeiten* oder
+   *Bearbeiten + Löschen*; Live-Aktionen (an OBS senden, Widgets starten …) separat erlauben.
+2. Verbinden – die Verwaltung zeigt alle Befehle mit Adresse und Zugangsschlüssel:
+   - **Claude Code:** `claude mcp add --transport http --scope user alert-server http://UNRAID-IP:8787/mcp --header "Authorization: Bearer <Schlüssel>"`
+   - **Claude Desktop:** Erweiterung (`.mcpb`) aus der Verwaltung herunterladen, doppelklicken, Schlüssel eintragen
+   - **Andere** (Cursor, VS Code, LM Studio …): Streamable HTTP, Adresse `/mcp`, Header `Authorization: Bearer <Schlüssel>`
+3. Vor jeder Änderung wird automatisch gesichert; *Wiederherstellen* und das Protokoll findest du ebenfalls dort.
+
+Nur im Heimnetz und nur mit Zugangsschlüssel – Claude im Browser (claude.ai) kann deshalb nicht zugreifen.
+Die KI holt sich Anleitung und Doku beim Verbinden direkt vom Server. Details: [docs/mcp.md](docs/mcp.md).
+
+---
+
 ## Videos vorbereiten
 - **Mit Transparenz:** WebM (VP9 mit Alpha-Kanal), z. B. aus ProRes 4444:
   ```bash
@@ -257,6 +280,9 @@ Dokumentation:
 | `MAX_UPLOAD_MB` | `500` | Maximale Dateigröße beim Upload |
 | `MAX_WIDGET_MB` | `100` | Maximale entpackte Größe eines Widget-ZIPs |
 | `SESSION_MAX_EVENTS` | `5000` | Maximale Einträge im Stream-Protokoll |
+| `MCP_MAX_UPLOAD_MB` | `20` | Maximale Dateigröße für Uploads über die KI-Schnittstelle |
+| `BACKUPS_MAX` | `20` | Anzahl Sicherungen vor KI-Änderungen |
+| `BACKUP_FILE_MAX_MB` | `50` | Größere Dateien werden vor dem Löschen durch die KI nicht mitgesichert |
 | `SESSION_DAYS` | `30` | So lange bleibst du angemeldet |
 | `PORT` | `8787` | Port im Container |
 | `DEFAULT_DURATION_S` | `6` | Standard-Anzeigedauer in Sekunden (Text, Bild, HTML ohne Video) |

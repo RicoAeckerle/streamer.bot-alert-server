@@ -23,6 +23,9 @@ const auth = require('./lib/auth');
 const netfilter = require('./lib/netfilter');
 const widgets = require('./lib/widgets');
 const session = require('./lib/session');
+const backups = require('./lib/backups');
+const mcp = require('./lib/mcp');
+const { zip } = require('./lib/zip');
 
 // ------------------------------------------------------------ Start
 for (const dir of [cfg.CONFIG_DIR, cfg.MEDIA_DIR]) {
@@ -86,6 +89,14 @@ session.init();
 // Widgets: Änderungen sofort an alle Overlays, neue Overlays bekommen den aktuellen Stand
 widgets.init((list) => queue.broadcast('widgets', { list }));
 queue.onConnect((send) => send('widgets', { list: widgets.runningList() }));
+// Sicherungen vor KI-Änderungen; nach dem Wiederherstellen alles neu einlesen
+backups.init(() => {
+  alerts.reload();
+  widgets.reload();
+  queue.reloadCss();
+});
+// KI-Schnittstelle (MCP) – in der Verwaltung schaltbar
+mcp.init({ alerts, media, widgets, queue, session, backups, cssFile: CSS_FILE, logEvent, version: cfg.VERSION });
 
 /** Alerts und Ereignisse ins Stream-Protokoll schreiben und an Widgets weiterreichen */
 function logEvent(kind, type, vars) {
@@ -322,6 +333,31 @@ async function handleApi(req, res, url, p) {
     return sendJson(res, 200, { ok: true });
   }
 
+  // --- KI-Schnittstelle (MCP)
+  if (p === '/api/mcp' && M === 'GET') return sendJson(res, 200, { ok: true, ...mcp.adminState() });
+  if (p === '/api/mcp/settings' && M === 'POST') {
+    const b = await readBody(req);
+    return sendJson(res, 200, { ok: true, ...mcp.setOptions({ level: b.level, live: b.live }) });
+  }
+  if (p === '/api/mcp/token' && M === 'POST') return sendJson(res, 200, { ok: true, ...mcp.regenerateToken() });
+  if (p === '/api/mcp/activity/clear' && M === 'POST') {
+    mcp.clearActivity();
+    return sendJson(res, 200, { ok: true });
+  }
+  if (p === '/api/mcp/restore' && M === 'POST') {
+    const b = await readBody(req);
+    return sendJson(res, 200, { ok: true, ...backups.restore(String(b.id || '')) });
+  }
+  if ((p === '/api/mcp/extension.mcpb' || p === '/api/mcp/bridge.js') && M === 'GET') {
+    const host = String(req.headers.host || `localhost:${cfg.PORT}`).replace(/[^A-Za-z0-9.:\-[\]]/g, '');
+    const bridge = fs.readFileSync(path.join(cfg.DEFAULTS_DIR, 'mcp-bridge.js'), 'utf8');
+    if (p.endsWith('bridge.js')) {
+      res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Content-Disposition': 'attachment; filename="alert-server-mcp-bridge.js"' });
+      return res.end(bridge);
+    }
+    return sendExtension(res, host, bridge);
+  }
+
   // --- Einrichtung
   if ((p === '/api/streamerbot.cs' || p === '/api/streamerbot-event.cs') && M === 'GET') {
     const host = String(req.headers.host || `localhost:${cfg.PORT}`).replace(/[^A-Za-z0-9.:\-[\]]/g, '');
@@ -373,6 +409,8 @@ async function handle(req, res) {
     return sendJson(res, 200, { ok: true });
   }
   if (p === '/alert') return handleAlert(req, res, url);
+  // KI-Schnittstelle: eigener Zugangsschlüssel, in der Verwaltung schaltbar
+  if (p === '/mcp') return mcp.handle(req, res, clientIp(req), readRaw);
   if (p === '/event') return handleEvent(req, res, url);
   if (p === '/session/events' && M === 'GET') {
     return sendJson(res, 200, { ok: true, ...session.query(Object.fromEntries(url.searchParams)) }, { 'Access-Control-Allow-Origin': '*' });
@@ -450,6 +488,55 @@ async function handle(req, res) {
   throw new HttpError(404, 'Unbekannte Route: ' + p);
 }
 
+/** Claude-Desktop-Erweiterung (.mcpb): Brücke stdio <-> HTTP, Adresse dieses Servers vorbelegt */
+function sendExtension(res, host, bridge) {
+  const manifest = {
+    manifest_version: '0.3',
+    name: 'streamerbot-alert-server',
+    display_name: 'Streamer.bot Alert-Server',
+    version: cfg.VERSION,
+    description: 'Alerts, Medien, Widgets und Aussehen deines Streamer.bot Alert-Servers im Heimnetz verwalten.',
+    long_description: 'Verbindet Claude Desktop mit deinem selbst gehosteten Alert-Server (MCP über HTTP im lokalen Netz). '
+      + 'Was die KI darf (Lesen, Anlegen, Bearbeiten, Löschen, Live-Aktionen), stellst du in der Verwaltung unter „KI-Zugriff“ ein.',
+    author: { name: 'streamer.bot-alert-server', url: 'https://github.com/RicoAeckerle/streamer.bot-alert-server' },
+    repository: { type: 'git', url: 'https://github.com/RicoAeckerle/streamer.bot-alert-server' },
+    documentation: 'https://github.com/RicoAeckerle/streamer.bot-alert-server/blob/main/docs/mcp.md',
+    license: 'MIT',
+    server: {
+      type: 'node',
+      entry_point: 'server/index.js',
+      mcp_config: {
+        command: 'node',
+        args: ['${__dirname}/server/index.js'],
+        env: { ALERT_SERVER_URL: '${user_config.server_url}', ALERT_SERVER_TOKEN: '${user_config.token}' },
+      },
+    },
+    tools_generated: true,
+    prompts_generated: true,
+    compatibility: { platforms: ['win32', 'darwin', 'linux'], runtimes: { node: '>=16.0.0' } },
+    user_config: {
+      server_url: {
+        type: 'string', title: 'Adresse des Alert-Servers', required: true, default: `http://${host}/mcp`,
+        description: 'z.B. http://192.168.178.10:8787/mcp – nur im Heimnetz erreichbar',
+      },
+      token: {
+        type: 'string', title: 'Zugangsschlüssel', required: true, sensitive: true,
+        description: 'Aus der Verwaltung: KI-Zugriff → Zugangsschlüssel kopieren',
+      },
+    },
+  };
+  const buf = zip([
+    { name: 'manifest.json', data: JSON.stringify(manifest, null, 2) },
+    { name: 'server/index.js', data: bridge },
+  ]);
+  res.writeHead(200, {
+    'Content-Type': 'application/zip',
+    'Content-Disposition': 'attachment; filename="streamerbot-alert-server.mcpb"',
+    'Content-Length': buf.length,
+  });
+  res.end(buf);
+}
+
 const deniedLogged = new Map();
 const server = http.createServer((req, res) => {
   const ip = clientIp(req);
@@ -487,6 +574,7 @@ const shutdown = () => {
   alerts.flush();
   widgets.flush();
   session.flush();
+  mcp.flush();
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 2000).unref();
 };

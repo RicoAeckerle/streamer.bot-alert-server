@@ -244,6 +244,36 @@ function remove(name) {
   }
 }
 
+/** Datei aus einem Puffer speichern (z.B. über die MCP-Schnittstelle) */
+function writeBuffer(name, buf, overwrite = false) {
+  const { name: safe, exists } = checkName(name);
+  if (exists && !overwrite) throw new HttpError(409, `Datei existiert bereits: ${safe}`, { exists: true, name: safe });
+  if (!buf || !buf.length) throw new HttpError(400, 'Leere Datei');
+  if (buf.length > cfg.MAX_UPLOAD_MB * 1024 * 1024) throw new HttpError(413, `Datei zu groß (max. ${cfg.MAX_UPLOAD_MB} MB)`);
+  const dest = path.join(cfg.MEDIA_DIR, safe);
+  const tmp = path.join(cfg.MEDIA_DIR, `.upload-${crypto.randomBytes(6).toString('hex')}.tmp`);
+  try {
+    fs.writeFileSync(tmp, buf);
+    fs.renameSync(tmp, dest);
+  } catch (e) {
+    try { fs.unlinkSync(tmp); } catch { /* egal */ }
+    throw writeError(e);
+  }
+  return { name: safe, size: buf.length, replaced: exists };
+}
+
+/** Textinhalt einer HTML-/SVG-Datei aus den Medien (max. 1 MB) */
+const TEXT_EXT = new Set(['.html', '.htm', '.svg']);
+function readText(name) {
+  const full = flatPath(name);
+  if (!TEXT_EXT.has(path.extname(full).toLowerCase())) throw new HttpError(400, 'Nur HTML- und SVG-Dateien lassen sich als Text lesen');
+  let st;
+  try { st = fs.statSync(full); } catch { throw new HttpError(404, `Datei nicht gefunden: ${name}`); }
+  if (st.size > 1024 * 1024) throw new HttpError(413, 'Datei zu groß zum Lesen (max. 1 MB)');
+  return fs.readFileSync(full, 'utf8');
+}
+const fullPath = (name) => flatPath(name);
+
 /** Liefert eine Datei aus – mit Range-Support (wichtig für Videos) */
 function serveFile(req, res, full, cache = 'no-cache') {
   fs.stat(full, (err, st) => {
@@ -292,4 +322,6 @@ function serveFile(req, res, full, cache = 'no-cache') {
   });
 }
 
-module.exports = { MIME, kindOf, resolveMedia, playable, list, checkName, saveUpload, rename, remove, serveFile };
+module.exports = {
+  MIME, TEXT_EXT, kindOf, resolveMedia, playable, list, checkName, saveUpload, writeBuffer, readText, fullPath, rename, remove, serveFile,
+};

@@ -29,6 +29,7 @@
   <a href="#widgets" data-tab="widgets">Widgets</a>
   <a href="#queue" data-tab="queue">Warteschlange &amp; Verlauf</a>
   <a href="#style" data-tab="style">Aussehen</a>
+  <a href="#mcp" data-tab="mcp">KI-Zugriff</a>
   <a href="#setup" data-tab="setup">Einrichtung</a>
 </nav>
 </div>
@@ -340,6 +341,90 @@
     </div>
   </section>
 
+  <!-- ============================================================ KI-ZUGRIFF (MCP) -->
+  <section id="tab-mcp" class="tab" hidden>
+    <div class="mcp-layout">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>KI-Zugriff (MCP)</h2>
+          <span id="mcpStatus" class="status"></span>
+        </div>
+        <p class="hint">KI-Programme auf deinen Rechnern im Heimnetz (z.B. Claude Code, Claude Desktop, Cursor, LM Studio) können
+          Alerts, Medien, Widgets und das Aussehen über das <b>Model Context Protocol</b> lesen und – wenn du es erlaubst – ändern.
+          Nur mit Zugangsschlüssel, nur aus den erlaubten Netzen. Vor jeder Änderung wird automatisch gesichert.</p>
+        <div id="mcpLevels" class="mcp-levels"></div>
+        <label class="switch-row mcp-live"><input type="checkbox" id="mcpLive">
+          <span><b>Live-Aktionen erlauben</b> – Test-Alerts an OBS senden, Ereignisse senden, Widgets starten/stoppen, Pausieren, Überspringen.
+          <small class="hint">Wirkt sofort im Stream.</small></span></label>
+        <p class="hint">Änderungen gelten sofort. Werkzeuge, die die Stufe nicht erlaubt, sieht die KI gar nicht erst.</p>
+      </div>
+
+      <div class="panel prose">
+        <h2>Verbinden</h2>
+        <p>Adresse: <code id="mcpUrl"></code> <button class="btn small sec" data-copy="mcpUrl">Kopieren</button></p>
+        <p>Zugangsschlüssel: <code id="mcpTokenShown" class="mono"></code>
+          <button id="mcpTokenToggle" class="btn small sec">👁 Anzeigen</button>
+          <button class="btn small sec" data-copy="mcpToken">Kopieren</button>
+          <button id="mcpTokenNew" class="btn small danger">Neu erzeugen</button>
+          <code id="mcpToken" hidden></code></p>
+        <p class="hint">Den Schlüssel wie ein Passwort behandeln. „Neu erzeugen“ sperrt alle bisher verbundenen Programme aus.</p>
+
+        <h3>Claude Code (Windows, Mac, Linux)</h3>
+        <p>Im Terminal (PowerShell) einmal ausführen – danach steht der Alert-Server in allen Projekten zur Verfügung:</p>
+        <div class="copy-row"><code id="mcpClaudeCode"></code><button class="btn small sec" data-copy="mcpClaudeCode">Kopieren</button></div>
+        <p class="hint">Prüfen mit <code>claude mcp list</code>; in Claude Code mit <code>/mcp</code> den Status ansehen.</p>
+
+        <h3>Claude Desktop</h3>
+        <ol>
+          <li><a class="btn small" href="/api/mcp/extension.mcpb">⬇ Erweiterung herunterladen (.mcpb)</a> – Adresse dieses Servers ist vorbelegt.</li>
+          <li>Datei doppelklicken (oder Claude Desktop → <i>Einstellungen → Erweiterungen</i> → hineinziehen) → <i>Installieren</i>.</li>
+          <li>Bei „Zugangsschlüssel“ den Schlüssel von oben einfügen, Erweiterung aktivieren.</li>
+        </ol>
+        <details>
+          <summary>Alternative ohne Erweiterung (braucht Node.js)</summary>
+          <p><a class="btn small sec" href="/api/mcp/bridge.js">⬇ alert-server-mcp-bridge.js</a> z.B. nach <code>C:\Tools\</code> speichern und in
+            <code>claude_desktop_config.json</code> (Claude Desktop → <i>Einstellungen → Entwickler → Konfiguration bearbeiten</i>) eintragen:</p>
+          <pre id="mcpDesktopJson" class="mono code-block"></pre>
+          <button class="btn small sec" data-copy="mcpDesktopJson">Kopieren</button>
+        </details>
+
+        <h3>Andere Programme (Cursor, VS Code, LM Studio, …)</h3>
+        <p>Transport <b>Streamable HTTP</b>, Adresse wie oben, Header <code>Authorization: Bearer &lt;Schlüssel&gt;</code>. Beispiel:</p>
+        <pre id="mcpGenericJson" class="mono code-block"></pre>
+        <button class="btn small sec" data-copy="mcpGenericJson">Kopieren</button>
+
+        <p class="banner-inline">Claude im Browser (claude.ai) kann <b>nicht</b> zugreifen – der Server ist absichtlich nur im Heimnetz erreichbar.
+          Nutze Claude Code oder Claude Desktop auf einem PC im selben Netz.</p>
+        <p class="hint">Anleitung für KI und Mensch: <a href="https://github.com/RicoAeckerle/streamer.bot-alert-server/blob/main/docs/mcp.md" target="_blank" rel="noopener">docs/mcp.md</a>
+          – die KI kann die Doku auch direkt vom Server lesen (Ressourcen <code>alertserver://docs/…</code>).</p>
+      </div>
+
+      <div class="panel">
+        <h2>Was die KI darf</h2>
+        <div id="mcpTools" class="mcp-tools"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Sicherungen</h2>
+          <span class="hint">vor jeder KI-Änderung, die letzten 20</span>
+        </div>
+        <table class="table"><thead><tr><th>Zeit</th><th>Änderung</th><th></th></tr></thead><tbody id="mcpBackups"></tbody></table>
+        <p id="mcpBackupsEmpty" class="hint">Noch keine Sicherungen.</p>
+        <p class="hint">„Wiederherstellen“ setzt den Stand <b>vor</b> dieser Änderung zurück (auch das lässt sich wieder rückgängig machen).</p>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Protokoll</h2>
+          <button id="mcpClearLog" class="btn small sec">Leeren</button>
+        </div>
+        <table class="table"><thead><tr><th>Zeit</th><th>Aktion</th><th>Details</th></tr></thead><tbody id="mcpLog"></tbody></table>
+        <p id="mcpLogEmpty" class="hint">Noch keine Aktionen.</p>
+      </div>
+    </div>
+  </section>
+
   <!-- ============================================================ EINRICHTUNG -->
   <section id="tab-setup" class="tab" hidden>
     <div class="panel prose">
@@ -385,6 +470,10 @@
       <h2>5. Widgets steuern</h2>
       <p>Jedes Widget hat eigene Adressen (siehe Tab <a href="#widgets">Widgets</a>), z.B. <code>/widget/countdown/start?minuten=5</code>, <code>/stop</code>, <code>/toggle</code>.
         Ein Widget lässt sich auch einzeln als eigene Browserquelle nutzen: <code>/widget/ID/view</code>.</p>
+
+      <h2>6. KI-Zugriff (optional)</h2>
+      <p>Claude Code, Claude Desktop und andere KI-Programme im Heimnetz können Alerts, Medien und Widgets für dich anlegen und ändern.
+        Einschalten, Stufe wählen und verbinden im Tab <a href="#mcp">KI-Zugriff</a>.</p>
 
       <h2>Ohne C# (Fetch URL)</h2>
       <p><i>Core → Network → Fetch URL</i> – Leerzeichen als <code>+</code>:</p>

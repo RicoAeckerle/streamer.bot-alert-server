@@ -20,6 +20,13 @@ function init() {
   log(`${data.alerts.length} Alert(s) geladen`);
 }
 
+/** Neu einlesen (nach dem Wiederherstellen einer Sicherung) */
+function reload() {
+  data = readJson(FILE, { version: FORMAT, alerts: [] });
+  if (!Array.isArray(data.alerts)) data.alerts = [];
+  migrate();
+}
+
 /** Hebt ältere Datenformate auf den aktuellen Stand (Updates dürfen keine Daten verlieren) */
 function migrate() {
   const from = data.version || 0;
@@ -258,7 +265,7 @@ function buildPlayable(def, vars = {}, key = def.name || '') {
 const flush = () => saver && saver.flush();
 
 module.exports = {
-  init, flush, placeholders, renderTemplate, renderParams, cleanVars, normalize, list, get, save, remove, DEFAULT_LAYOUT,
+  init, reload, FILE, flush, placeholders, renderTemplate, renderParams, cleanVars, normalize, list, get, save, remove, DEFAULT_LAYOUT,
   recordReceived, recordUnknown, listUnknown, dismissUnknown,
   mediaUsage, renameMediaRefs, removeMediaRefs, buildPlayable,
 };

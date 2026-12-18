@@ -269,7 +269,7 @@
   }
 
   // ================================================================ Tabs
-  const TABS = ['alerts', 'media', 'widgets', 'queue', 'style', 'setup'];
+  const TABS = ['alerts', 'media', 'widgets', 'queue', 'style', 'mcp', 'setup'];
   function showTab(name) {
     if (!TABS.includes(name)) name = 'alerts';
     TABS.forEach((t) => ($(`#tab-${t}`).hidden = t !== name));
@@ -280,6 +280,7 @@
     if (name === 'widgets') widgetFormFor = null;
     if (name === 'media') loadMedia();
     if (name === 'style') loadCss();
+    if (name === 'mcp') loadMcp();
     if (name === 'queue') { renderQueue(true); loadSession(); }
     if (name === 'widgets') loadWidgets();
     requestAnimationFrame(scalePreviews);
@@ -1222,6 +1223,121 @@
     $('#clearUrl').textContent = `${o}/clear`;
     $('#sessionResetUrl').textContent = `${o}/session/reset`;
   }
+
+  // ================================================================ KI-Zugriff (MCP)
+  let mcpState = null;
+  let mcpTokenVisible = false;
+  const LEVEL_DESC = {
+    off: 'Die Schnittstelle ist abgeschaltet.',
+    read: 'Alerts, Medien, Widgets, Aussehen, Verlauf und Stream-Protokoll lesen.',
+    create: 'Zusätzlich Neues anlegen: Alerts, HTML-Dateien, Uploads, Widgets. Bestehendes bleibt unangetastet.',
+    edit: 'Zusätzlich Bestehendes ändern (Alerts, Dateien, Widgets, Einstellungen, Position, CSS) – ohne Löschen.',
+    full: 'Zusätzlich löschen (Alerts, Dateien, Widgets).',
+  };
+  async function loadMcp() {
+    try {
+      mcpState = await api('GET', '/api/mcp');
+    } catch (e) { return fail(e); }
+    renderMcp();
+  }
+  function renderMcp() {
+    const s = mcpState;
+    if (!s) return;
+    $('#mcpLevels').innerHTML = s.levels.map((l) => `
+      <label class="mcp-level ${l.value === s.level ? 'active' : ''}">
+        <input type="radio" name="mcpLevel" value="${l.value}" ${l.value === s.level ? 'checked' : ''}>
+        <span><b>${esc(l.label)}</b><small>${esc(LEVEL_DESC[l.value] || '')}</small></span>
+      </label>`).join('');
+    $('#mcpLive').checked = !!s.live;
+    $('#mcpLive').disabled = s.level === 'off';
+    const label = (s.levels.find((l) => l.value === s.level) || {}).label;
+    $('#mcpStatus').textContent = s.level === 'off' ? 'aus' : `aktiv: ${label}${s.live ? ' + Live' : ''}`;
+    $('#mcpStatus').className = 'status ' + (s.level === 'off' ? 'entfernt' : 'gespielt');
+    const url = `${location.origin}/mcp`;
+    $('#mcpUrl').textContent = url;
+    $('#mcpToken').textContent = s.token;
+    $('#mcpTokenShown').textContent = mcpTokenVisible ? s.token : s.token.slice(0, 8) + '…' + '•'.repeat(12);
+    $('#mcpTokenToggle').textContent = mcpTokenVisible ? '🙈 Verbergen' : '👁 Anzeigen';
+    $('#mcpClaudeCode').textContent = `claude mcp add --transport http --scope user alert-server ${url} --header "Authorization: Bearer ${s.token}"`;
+    $('#mcpDesktopJson').textContent = JSON.stringify({
+      mcpServers: {
+        'alert-server': {
+          command: 'node',
+          args: ['C:\\Tools\\alert-server-mcp-bridge.js'],
+          env: { ALERT_SERVER_URL: url, ALERT_SERVER_TOKEN: s.token },
+        },
+      },
+    }, null, 2);
+    $('#mcpGenericJson').textContent = JSON.stringify({
+      mcpServers: { 'alert-server': { type: 'http', url, headers: { Authorization: `Bearer ${s.token}` } } },
+    }, null, 2);
+    // Werkzeuge nach Stufe
+    const rank = (l) => s.levels.findIndex((x) => x.value === l);
+    const groups = [['read', 'Lesen'], ['create', 'Anlegen'], ['edit', 'Bearbeiten'], ['full', 'Löschen'], ['live', 'Live-Aktionen']];
+    $('#mcpTools').innerHTML = groups.map(([g, title]) => {
+      const tools = s.tools.filter((t) => (g === 'live' ? t.live : !t.live && t.level === g));
+      const on = g === 'live' ? s.live && s.level !== 'off' : rank(s.level) >= rank(g);
+      return `<div class="mcp-group ${on ? 'on' : 'off'}"><h4>${on ? '✅' : '⛔'} ${title}</h4>
+        <ul>${tools.map((t) => `<li title="${esc(t.name)}">${esc(t.title)}</li>`).join('')}</ul></div>`;
+    }).join('');
+    // Sicherungen
+    $('#mcpBackupsEmpty').hidden = s.backups.length > 0;
+    $('#mcpBackups').innerHTML = s.backups.map((b) => `
+      <tr data-id="${esc(b.id)}">
+        <td>${esc(new Date(b.at).toLocaleString('de-DE'))}</td>
+        <td>${esc(b.summary)}${b.items.some((i) => i.skipped) ? ' <span class="warn-icon" title="Große Datei nicht mitgesichert">⚠️</span>' : ''}</td>
+        <td class="actions"><button class="btn small sec" data-act="restore">Wiederherstellen</button></td>
+      </tr>`).join('');
+    // Protokoll
+    $('#mcpLogEmpty').hidden = s.activity.length > 0;
+    $('#mcpLog').innerHTML = s.activity.map((a) => `
+      <tr>
+        <td>${esc(fmtTime(a.at))}</td>
+        <td>${a.ok ? '✅' : '⛔'} <code>${esc(a.tool)}</code></td>
+        <td><small>${esc(a.error || Object.entries(a.args || {}).map(([k, v]) => `${k}: ${v}`).join(' · '))}</small></td>
+      </tr>`).join('');
+  }
+  $('#mcpLevels').addEventListener('change', async (e) => {
+    if (e.target.name !== 'mcpLevel') return;
+    try {
+      mcpState = await api('POST', '/api/mcp/settings', { level: e.target.value });
+      toast(e.target.value === 'off' ? 'KI-Zugriff ausgeschaltet' : 'KI-Zugriff geändert');
+      renderMcp();
+    } catch (err) { fail(err); }
+  });
+  $('#mcpLive').addEventListener('change', async (e) => {
+    try {
+      mcpState = await api('POST', '/api/mcp/settings', { live: e.target.checked });
+      renderMcp();
+    } catch (err) { fail(err); }
+  });
+  $('#mcpTokenToggle').onclick = () => { mcpTokenVisible = !mcpTokenVisible; renderMcp(); };
+  $('#mcpTokenNew').onclick = async () => {
+    if (!confirm('Neuen Zugangsschlüssel erzeugen? Alle verbundenen KI-Programme müssen danach neu eingerichtet werden.')) return;
+    try {
+      mcpState = await api('POST', '/api/mcp/token');
+      mcpTokenVisible = true;
+      toast('Neuer Zugangsschlüssel erzeugt');
+      renderMcp();
+    } catch (e) { fail(e); }
+  };
+  $('#mcpClearLog').onclick = async () => {
+    await api('POST', '/api/mcp/activity/clear').catch(fail);
+    loadMcp();
+  };
+  $('#mcpBackups').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-act=restore]');
+    if (!b) return;
+    const id = b.closest('tr').dataset.id;
+    const item = mcpState.backups.find((x) => x.id === id);
+    if (!confirm(`Stand VOR dieser Änderung wiederherstellen?\n\n${item ? item.summary : id}`)) return;
+    try {
+      const r = await api('POST', '/api/mcp/restore', { id });
+      toast(r.skipped && r.skipped.length ? `Wiederhergestellt – nicht gesichert (zu groß): ${r.skipped.join(', ')}` : 'Wiederhergestellt');
+      await Promise.all([loadMcp(), loadAlerts(), loadMedia()]);
+    } catch (err) { fail(err); }
+  });
+
   document.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-copy]');
     if (!b) return;

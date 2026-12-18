@@ -307,6 +307,72 @@ function installFiles(files, wantedId, overwrite) {
   return describe(id);
 }
 
+// ------------------------------------------------------------ Einzelne Dateien (MCP)
+const TEXT_FILE = /\.(html?|css|js|mjs|json|txt|md|svg|xml|csv)$/i;
+function safeRel(id, rel) {
+  const base = dirOf(id);
+  const clean = path.posix.normalize(String(rel || '').replace(/\\/g, '/').replace(/^\/+/, ''));
+  const full = path.resolve(base, clean);
+  if (!clean || clean === '.' || clean.startsWith('..') || clean.includes('\0') || !full.startsWith(base + path.sep)) {
+    throw new HttpError(400, `Ungültiger Dateipfad: ${rel}`);
+  }
+  return { full, clean };
+}
+function listFiles(id) {
+  const wid = need(id);
+  const out = [];
+  const walk = (dir, prefix) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const rel = prefix ? `${prefix}/${e.name}` : e.name;
+      if (e.isDirectory()) walk(path.join(dir, e.name), rel);
+      else if (e.isFile()) out.push({ path: rel, size: fs.statSync(path.join(dir, e.name)).size });
+    }
+  };
+  walk(dirOf(wid), '');
+  return out.sort((a, b) => a.path.localeCompare(b.path));
+}
+function readFile(id, rel) {
+  const wid = need(id);
+  const { full, clean } = safeRel(wid, rel);
+  if (!TEXT_FILE.test(clean)) throw new HttpError(400, 'Nur Textdateien (html, css, js, json, …) lassen sich lesen');
+  let st;
+  try { st = fs.statSync(full); } catch { throw new HttpError(404, `Datei nicht gefunden: ${clean}`); }
+  if (st.size > 1024 * 1024) throw new HttpError(413, 'Datei zu groß zum Lesen (max. 1 MB)');
+  return fs.readFileSync(full, 'utf8');
+}
+/** Dateien in ein bestehendes Widget schreiben (anlegen oder überschreiben, nichts löschen) */
+function writeFiles(id, files) {
+  const wid = need(id);
+  let n = 0;
+  for (const f of files) {
+    const { full } = safeRel(wid, f.name);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, f.data);
+    n++;
+  }
+  log(`Widget „${wid}“: ${n} Datei(en) geschrieben`);
+  changed();
+  return describe(wid);
+}
+function deleteFile(id, rel) {
+  const wid = need(id);
+  const { full, clean } = safeRel(wid, rel);
+  if (clean === 'index.html') throw new HttpError(400, 'index.html kann nicht gelöscht werden – dafür das ganze Widget löschen');
+  try { fs.unlinkSync(full); } catch (e) {
+    if (e.code === 'ENOENT') throw new HttpError(404, `Datei nicht gefunden: ${clean}`);
+    throw e;
+  }
+  log(`Widget „${wid}“: ${clean} gelöscht`);
+  changed();
+}
+/** Zustand neu einlesen (nach dem Wiederherstellen einer Sicherung) */
+function reload() {
+  state = readJson(STATE_FILE, { version: FORMAT, widgets: {} });
+  if (!state.widgets || typeof state.widgets !== 'object') state.widgets = {};
+  changed();
+}
+const dirPath = (id) => dirOf(slugName(id));
+
 function installZip(buf, wantedId, overwrite) {
   return installFiles(unzip(buf, cfg.MAX_WIDGET_MB * 1048576), wantedId, overwrite);
 }
@@ -364,5 +430,6 @@ const flush = () => saver && saver.flush();
 
 module.exports = {
   init, list, runningList, describe, start, stop, toggle, done, saveSettings, setOptions, remove,
-  installZip, installExamples, filePath, storageGet, storageWrite, storageSet, context, flush, exists,
+  installZip, installFiles, installExamples, filePath, storageGet, storageWrite, storageSet, context, flush, exists,
+  listFiles, readFile, writeFiles, deleteFile, reload, dirPath, STATE_FILE,
 };
