@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.2 – noch nicht gebaut
+## 0.1.2 – 2026-12-18 (dev)
 
 - Vorschau: Knöpfe **Pause/Weiter** und **Ton an/Stumm** (Alerts und Widgets)
 - „Vorschau (nur hier)“ spielt einmal mit Ton; „In der Vorschau anzeigen & positionieren“ läuft endlos und stumm
