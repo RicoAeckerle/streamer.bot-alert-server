@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.1 – noch nicht gebaut
+## 0.4.1 – 2026-12-18 (dev)
 
 - **Overlays: Einstellungen werden vom Widget geerbt** – auch spätere Änderungen am Widget wirken in allen Overlays.
   Pro Instanz lässt sich jedes Feld einzeln überschreiben („Überschreiben“ / „↺ Widget-Wert“, aufklappbare Liste);
