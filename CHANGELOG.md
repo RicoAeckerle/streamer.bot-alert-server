@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.3 – noch nicht gebaut
+## 0.4.3 – 2026-12-18 (dev, beta)
 
 - Chat: Umbrochene Zeilen beginnen wieder **am linken Rand** des Widgets (Text läuft direkt hinter „Name:“ weiter);
   der Einzug hinter dem Namen aus 0.4.2 ist jetzt eine Option („Umbrochene Zeilen beginnen: eingerückt hinter dem Namen“)
