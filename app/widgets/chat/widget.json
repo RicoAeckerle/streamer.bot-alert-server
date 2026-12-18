@@ -56,7 +56,13 @@
     "gifGroesse": { "type": "range", "label": "Max. GIF-Höhe im Chat (px)", "min": 40, "max": 400, "step": 10, "default": 140 },
     "linksAnzeigen": { "type": "checkbox", "label": "Andere Links als Text anzeigen", "default": true },
 
-    "filterBefehle": { "type": "checkbox", "label": "!Befehle ausblenden", "default": true },
+    "befehle": { "type": "select", "label": "!Befehle ausblenden", "default": "nur",
+      "options": [
+        { "value": "nur", "label": "nur, wenn die Nachricht nur aus dem Befehl besteht (z.B. „!lurk“)" },
+        { "value": "immer", "label": "immer, wenn sie mit einem Befehl beginnt (auch „!so @name“)" },
+        { "value": "nie", "label": "nie (Befehle anzeigen)" }
+      ],
+      "description": "„nur“ blendet „!lurk“ aus, zeigt aber „!so @name Danke für den Raid“." },
     "filterBots": { "type": "checkbox", "label": "Bots ausblenden", "default": true },
     "botListe": { "type": "textarea", "label": "Bot-Namen (einer pro Zeile oder mit Komma)", "default": "nightbot\nstreamelements\nstreamlabs\nmoobot\nfossabot\nsery_bot\nwizebot\nsoundalerts\nkofistreambot\nbotrixoficial\npokemoncommunitygame\nstreamstickers\ncommanderroot",
       "description": "Trag hier auch deinen eigenen Bot-Account (z.B. für Streamer.bot) ein." },

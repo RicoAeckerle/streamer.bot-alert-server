@@ -110,7 +110,10 @@
       const name = (m.user.name || '').toLowerCase();
       if (filters.bots.has(login) || filters.bots.has(name)) return true;
       if (filters.users.has(login) || filters.users.has(name)) return true;
-      if (S.filterBefehle && /^\s*!/.test(m.text || '')) return true;
+      // !Befehle: "nur" = Nachricht ist ausschließlich ein Befehl, "immer" = beginnt mit einem Befehl
+      const t0 = (m.text || '').trim();
+      if (S.befehle === 'immer' && /^![^\s!]/.test(t0)) return true;
+      if ((S.befehle || 'nur') === 'nur' && /^![^\s!]\S*$/.test(t0)) return true;
       const t = (m.text || '').toLowerCase();
       if (filters.words.some((w) => t.includes(w))) return true;
       return false;

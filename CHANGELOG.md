@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1 – noch nicht gebaut
+
+- Chat: „!Befehle ausblenden“ mit Auswahl – *nur reine Befehle* (Standard, z. B. `!lurk`; `!so @name Danke` bleibt sichtbar),
+  *immer* (jede Nachricht, die mit einem Befehl beginnt) oder *nie*
+
 ## 0.3.0 – 2026-12-18 (dev)
 
 - **Chat-Overlay:** Der Server verbindet sich mit dem WebSocket-Server von Streamer.bot (mit Passwort-Anmeldung,
