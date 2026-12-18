@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.2 – noch nicht gebaut
+
+- Chat: lange Nachrichten brechen mit hängendem Einzug um – Folgezeilen beginnen bündig hinter „Name:“ statt am linken Rand
+  (GIFs stehen in derselben Spalte; „Nachricht unter dem Namen“ bleibt als Alternative für schmale Chats)
+
 ## 0.4.1 – 2026-12-18 (dev)
 
 - **Overlays: Einstellungen werden vom Widget geerbt** – auch spätere Änderungen am Widget wirken in allen Overlays.

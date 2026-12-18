@@ -15,7 +15,11 @@
     #list { display: flex; flex-direction: column; gap: var(--gap); height: 100%; }
     #chat.dir-unten #list { justify-content: flex-end; }
     #chat.dir-oben #list { justify-content: flex-start; }
-    .msg { overflow-wrap: anywhere; transition: opacity .4s, transform .4s; }
+    /* Name: Nachricht – Folgezeilen beginnen bündig hinter dem Doppelpunkt (hängender Einzug) */
+    .msg { display: flex; align-items: baseline; overflow-wrap: anywhere; transition: opacity .4s, transform .4s; }
+    .msg > .name, .msg > .sep { flex: none; white-space: nowrap; }
+    .msg > .body { flex: 1 1 auto; min-width: 0; }
+    .msg.umbruch { display: block; }
     #chat.kontur .msg { text-shadow: 0 0 3px rgba(0,0,0,.95), 0 1px 4px rgba(0,0,0,.85); }
     #chat.box-nachricht .msg { background: var(--box); border-radius: var(--radius); padding: .25em .55em; }
     #chat.align-links .msg { align-self: flex-start; }
@@ -178,10 +182,13 @@
           text.appendChild(document.createTextNode(p.v));
         }
       }
-      el.appendChild(text);
+      const body = document.createElement('div');
+      body.className = 'body';
+      body.appendChild(text);
+      el.appendChild(body);
       // Nur ein GIF, kein Text: Doppelpunkt hinter dem Namen weglassen
       if (!text.textContent.trim()) { const sp = el.querySelector('.sep'); if (sp) sp.textContent = ''; }
-      if (S.gifs !== 'aus') for (const g of [...(m.gifs || []), ...gifs].slice(0, 2)) el.appendChild(img('gif', g, 'GIF'));
+      if (S.gifs !== 'aus') for (const g of [...(m.gifs || []), ...gifs].slice(0, 2)) body.appendChild(img('gif', g, 'GIF'));
       return el;
     }
 
