@@ -42,6 +42,11 @@
       "options": [ { "value": "twitch", "label": "Twitch-Farbe des Nutzers" }, { "value": "eigene", "label": "eigene Farbe" } ] },
     "nameFarbeEigen": { "type": "color", "label": "Eigene Namensfarbe", "default": "#bf94ff" },
     "nameUmbruch": { "type": "checkbox", "label": "Nachricht unter dem Namen (statt dahinter)", "default": false },
+    "folgezeilen": { "type": "select", "label": "Umbrochene Zeilen beginnen", "default": "rand",
+      "options": [
+        { "value": "rand", "label": "am linken Rand des Widgets" },
+        { "value": "einzug", "label": "eingerückt hinter dem Namen" }
+      ] },
 
     "badgeBroadcaster": { "type": "checkbox", "label": "Abzeichen: Broadcaster", "default": true },
     "badgeMod": { "type": "checkbox", "label": "Abzeichen: Moderator", "default": true },

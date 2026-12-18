@@ -15,11 +15,14 @@
     #list { display: flex; flex-direction: column; gap: var(--gap); height: 100%; }
     #chat.anker-unten #list { justify-content: flex-end; }
     #chat.anker-oben #list { justify-content: flex-start; }
-    /* Name: Nachricht – Folgezeilen beginnen bündig hinter dem Doppelpunkt (hängender Einzug) */
-    .msg { display: flex; align-items: baseline; overflow-wrap: anywhere; transition: opacity .4s, transform .4s; }
-    .msg > .name, .msg > .sep { flex: none; white-space: nowrap; }
-    .msg > .body { flex: 1 1 auto; min-width: 0; }
-    .msg.umbruch { display: block; }
+    /* Standard: Text läuft direkt hinter "Name:" weiter, Folgezeilen beginnen am linken Rand des Widgets */
+    .msg { overflow-wrap: anywhere; transition: opacity .4s, transform .4s; }
+    .msg > .body { display: inline; }
+    /* Option "eingerückt": Folgezeilen bündig hinter dem Doppelpunkt (hängender Einzug) */
+    .msg.einzug { display: flex; align-items: baseline; }
+    .msg.einzug > .name, .msg.einzug > .sep { flex: none; white-space: nowrap; }
+    .msg.einzug > .body { display: block; flex: 1 1 auto; min-width: 0; }
+    .msg.umbruch > .body { display: block; }
     #chat.kontur .msg { text-shadow: 0 0 3px rgba(0,0,0,.95), 0 1px 4px rgba(0,0,0,.85); }
     #chat.box-nachricht .msg { background: var(--box); border-radius: var(--radius); padding: .25em .55em; }
     #chat.align-links .msg { align-self: flex-start; }
@@ -156,6 +159,7 @@
       if (m.flags && m.flags.highlighted) el.classList.add('highlighted');
       if (m.flags && m.flags.me) el.classList.add('me');
       if (S.nameUmbruch) el.classList.add('umbruch');
+      else if (S.folgezeilen === 'einzug') el.classList.add('einzug');
       el.style.setProperty('--namecolor', S.nameFarbe === 'eigene' ? S.nameFarbeEigen : colorFor(m));
       if (S.namenAnzeigen !== false) {
         const head = document.createElement('span');
