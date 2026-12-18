@@ -24,10 +24,8 @@ Einen fertigen Prompt, um ein Widget mit einer KI (ChatGPT, Claude …) bauen zu
 | **Dauerhaft** | `persistent` | Rahmen, Info-Leiste, Logo | über dem Hintergrund |
 | **Hintergrund** | `background` | Intro-Timer, Abspann, „Pause“-Bildschirm | ganz unten |
 
-Innerhalb einer Ebene entscheidet `order` (höher = weiter oben). Ebene, Reihenfolge und ob das Widget in der
-Haupt-Browserquelle erscheint, lassen sich in der Verwaltung pro Widget überschreiben – ebenso **Position und
-Größe**: unter *Anzeige* → „In der Vorschau positionieren“, dann den Rahmen ziehen bzw. an einer Ecke (oder mit
-dem Mausrad) skalieren und „Anzeige speichern“. Das gilt sofort auch im laufenden Stream.
+Innerhalb einer Ebene entscheidet `order` (höher = weiter oben). Ebene, Reihenfolge, Position und Einstellungen
+legst du pro Instanz in einem [Overlay](#overlays) fest.
 
 Mehrere Widgets können gleichzeitig laufen. Jedes Widget läuft in einem eigenen, randlosen `<iframe>` über
 die ganze Fläche der Browserquelle.
@@ -103,8 +101,8 @@ Mindestanforderungen an `index.html`:
 | `fadeOut` | Sekunden zwischen `stop`-Ereignis und Entfernen (Zeit fürs Ausblenden) | `0.5` |
 | `startData` | Startdaten, wenn beim Start keine mitgegeben werden | `{}` |
 | `alwaysOn` | läuft immer (kein Starten/Stoppen), z. B. Chat | `false` |
-| `showInMain` | standardmäßig im Haupt-Overlay anzeigen | `true` |
-| `layout` | Standard-Position `{ "x": 960, "y": 540, "scale": 100 }` (Mittelpunkt auf 1920 × 1080) | Mitte |
+| `showInMain` | beim Update von 0.3 ins Overlay „standard“ übernehmen | `true` |
+| `layout` | Standard-Position `{ "x": 960, "y": 540, "scale": 100 }` (Mittelpunkt auf 1920 × 1080) für Einzelansicht und neue Instanzen | Mitte |
 | `fields` | Einstellungen, die in der Verwaltung als Formular erscheinen | `{}` |
 
 **Feldtypen** (`fields.<schlüssel>.type`):
@@ -141,9 +139,7 @@ Ohne Passwort aufrufbar (z. B. aus Streamer.bot mit *Fetch URL*, vom Stream Deck
 | `/widget/<id>/start` | startet das Widget (läuft es schon: Neustart mit neuen Startdaten) |
 | `/widget/<id>/stop` | stoppt es |
 | `/widget/<id>/toggle` | an/aus |
-| `/widget/<id>/view` | eigene Browserquelle nur mit diesem Widget (ohne Alerts) |
-| `/widget/<id>/view?profil=<name>` | eigene Browserquelle mit einem bestimmten [Profil](#profile) |
-| `/widget/<id>/profil?name=<name>` | Profil des Haupt-Overlays umschalten |
+| `/widget/<id>/view` | eigene Browserquelle nur mit diesem Widget (Standard-Einstellungen, ohne Alerts) – mehrere Widgets zusammen: [Overlays](#overlays) |
 
 **Startdaten** als URL-Parameter oder als JSON-Body (POST):
 
@@ -188,7 +184,7 @@ Einbinden mit `<script src="/widget-sdk.js"></script>`.
 | `AlertServer.storage.setAll(obj)` / `.clear()` | Promise |
 | `AlertServer.session.events(filter)` | Promise → Liste aus dem [Stream-Protokoll](#stream-protokoll) |
 | `AlertServer.chat.history(limit)` | Promise → letzte Chatnachrichten (siehe [Chat](#chat-in-eigenen-widgets)) |
-| `AlertServer.context.profile` | Name des verwendeten Profils |
+| `AlertServer.context.instance` / `.overlay` | ID der Instanz und Name des Overlays (leer in der Einzelansicht) |
 
 **Ereignisse für `on()`:**
 
@@ -215,16 +211,29 @@ Ein **Protokolleintrag** sieht so aus:
 `kind` ist `alert` (Alert-Name in `type`, Variablen in `data`) oder `event`.
 Der Speicher (`storage`) ist in der **Vorschau** nur im Arbeitsspeicher, damit Tests nichts verändern.
 
-## Profile
+## Overlays
 
-Ein Widget kann mehrere **Profile** haben – jeweils eigene Einstellungen und eigene Position, z. B. `klein` und
-`gross` für verschiedene Szenen. Verwaltung → Widgets → Widget → **Profil**: anlegen (als Kopie), umbenennen,
-löschen. Einstellungen und Position im Editor gelten für das gewählte Profil.
+Ein **Overlay** ist eine Zusammenstellung mehrerer Widgets für **eine** OBS-Browserquelle – z. B. eins pro Szene:
 
-- Eigene Browserquelle je Profil: `/widget/<id>/view?profil=<name>` (empfohlen: eine Quelle pro Szene).
-- Das Haupt-Overlay nutzt das **aktive** Profil; umschalten mit „Im Haupt-Overlay verwenden“ oder
-  `/widget/<id>/profil?name=<name>` (z. B. per Streamer.bot).
-- Im Widget kommt immer das passende `settings` an; den Namen liefert `AlertServer.context.profile`.
+| Browserquelle | Inhalt (Beispiel) |
+|---|---|
+| `/overlay` | Overlay „standard“ |
+| `/overlay/gameplay` | Chat klein unten links, Rahmen, Alerts |
+| `/overlay/just-chatting` | Chat groß rechts, Chat-GIFs, Alerts |
+| `/widget/<id>/view` | nur ein Widget mit seinen Standard-Einstellungen (ohne Alerts) |
+
+Verwaltung → **Overlays**: Overlay anlegen (der Name wird Teil der Adresse), Widgets hinzufügen, in der Vorschau
+anklicken, verschieben und skalieren, Einstellungen der gewählten Instanz ändern, speichern.
+
+- Jede **Instanz** hat eigene Einstellungen, Position, Ebene (`background`/`persistent`) und Reihenfolge.
+  Dasselbe Widget darf mehrfach vorkommen (z. B. zwei Rahmen).
+- Neue Instanzen starten mit den **Standard-Einstellungen** des Widgets (Verwaltung → Widgets).
+- **Alerts** lassen sich pro Overlay ein- und ausschalten. Overlays ohne Alerts zählen nicht für die Warteschlange.
+- **Starten/Stoppen** bleibt pro Widget: `/widget/countdown/start` zeigt den Countdown in allen Overlays, die ihn
+  enthalten. Widgets mit `alwaysOn` (z. B. Chat) sind immer sichtbar.
+- Im Widget kommen die Einstellungen der Instanz an (`AlertServer.settings`); `AlertServer.context.instance`
+  unterscheidet mehrere Instanzen (z. B. für `storage`-Schlüssel).
+- Beim Update von 0.3 wurde aus dem bisherigen Haupt-Overlay das Overlay „standard“.
 
 ## Positionsrahmen
 

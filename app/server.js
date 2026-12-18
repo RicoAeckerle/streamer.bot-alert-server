@@ -26,6 +26,7 @@ const session = require('./lib/session');
 const backups = require('./lib/backups');
 const mcp = require('./lib/mcp');
 const chat = require('./lib/chat');
+const overlays = require('./lib/overlays');
 const { zip } = require('./lib/zip');
 
 // ------------------------------------------------------------ Start
@@ -89,17 +90,23 @@ auth.init();
 session.init();
 // Widgets: Änderungen sofort an alle Overlays, neue Overlays bekommen den aktuellen Stand
 widgets.init((list) => queue.broadcast('widgets', { list }));
-queue.onConnect((send) => send('widgets', { list: widgets.runningList() }));
+// Overlays = Zusammenstellungen von Widget-Instanzen (/overlay/<name>); beim Update von 0.3 entsteht "standard"
+overlays.init(widgets, (all) => queue.broadcast('overlays', { overlays: all }));
+queue.onConnect((send) => {
+  send('widgets', { list: widgets.runningList() });
+  send('overlays', { overlays: overlays.publicList() });
+});
 // Sicherungen vor KI-Änderungen; nach dem Wiederherstellen alles neu einlesen
 backups.init(() => {
   alerts.reload();
+  overlays.reload();
   widgets.reload();
   queue.reloadCss();
 });
 // Chat aus Streamer.bot (WebSocket) -> Overlays
 chat.init((ev, data) => queue.broadcast(ev, data));
 // KI-Schnittstelle (MCP) – in der Verwaltung schaltbar
-mcp.init({ alerts, media, widgets, queue, session, backups, chat, cssFile: CSS_FILE, logEvent, version: cfg.VERSION });
+mcp.init({ alerts, media, widgets, overlays, queue, session, backups, chat, cssFile: CSS_FILE, logEvent, version: cfg.VERSION });
 
 /** Alerts und Ereignisse ins Stream-Protokoll schreiben und an Widgets weiterreichen */
 function logEvent(kind, type, vars) {
@@ -289,7 +296,7 @@ async function handleApi(req, res, url, p) {
   }
 
   // --- Widgets
-  if (p === '/api/widgets' && M === 'GET') return sendJson(res, 200, { ok: true, widgets: widgets.list() });
+  if (p === '/api/widgets' && M === 'GET') return sendJson(res, 200, { ok: true, widgets: widgets.list().map((w) => ({ ...w, usedIn: overlays.usage(w.id) })) });
   if (p === '/api/widgets/upload' && (M === 'PUT' || M === 'POST')) {
     const buf = await readRaw(req, cfg.MAX_WIDGET_MB * 1048576 + 1048576);
     const w = widgets.installZip(buf, url.searchParams.get('id') || '', url.searchParams.get('overwrite') === '1');
@@ -300,22 +307,36 @@ async function handleApi(req, res, url, p) {
     const b = await readBody(req);
     if (action === 'start') return sendJson(res, 200, { ok: true, ...widgets.start(b.id, b.startData) });
     if (action === 'stop') return sendJson(res, 200, { ok: true, ...widgets.stop(b.id) });
-    if (action === 'settings') return sendJson(res, 200, { ok: true, settings: widgets.saveSettings(b.id, b.settings, b.profile) });
-    if (action === 'profile') {
-      const act = String(b.action || '');
-      let w;
-      if (act === 'create') w = widgets.createProfile(b.id, b.name, b.copyFrom);
-      else if (act === 'rename') w = widgets.renameProfile(b.id, b.from, b.to);
-      else if (act === 'delete') w = widgets.deleteProfile(b.id, b.name);
-      else if (act === 'activate') { widgets.activateProfile(b.id, b.name); w = widgets.describe(b.id); }
-      else throw new HttpError(400, 'Unbekannte Profil-Aktion');
-      return sendJson(res, 200, { ok: true, widget: w });
-    }
+    if (action === 'settings') return sendJson(res, 200, { ok: true, settings: widgets.saveSettings(b.id, b.settings) });
     if (action === 'options') return sendJson(res, 200, { ok: true, widget: widgets.setOptions(b.id, b.options) });
     if (action === 'delete') {
       widgets.remove(b.id);
+      overlays.removeWidget(slugName(b.id));
       return sendJson(res, 200, { ok: true });
     }
+  }
+
+  // --- Overlays (Zusammenstellungen)
+  if (p === '/api/overlays' && M === 'GET') {
+    const ws = widgets.list().map((w) => ({ ...w, usedIn: overlays.usage(w.id) }));
+    return sendJson(res, 200, { ok: true, overlays: overlays.list(), widgets: ws });
+  }
+  if (p === '/api/overlays/create' && M === 'POST') {
+    const b = await readBody(req);
+    return sendJson(res, 200, { ok: true, overlay: overlays.create(b.name, b.copyFrom) });
+  }
+  if (p === '/api/overlays/rename' && M === 'POST') {
+    const b = await readBody(req);
+    return sendJson(res, 200, { ok: true, overlay: overlays.rename(b.from, b.to) });
+  }
+  if (p === '/api/overlays/delete' && M === 'POST') {
+    const b = await readBody(req);
+    overlays.remove(b.name);
+    return sendJson(res, 200, { ok: true });
+  }
+  if (p.startsWith('/api/overlays/') && M === 'PUT') {
+    const name = decodeURIComponent(p.slice('/api/overlays/'.length));
+    return sendJson(res, 200, { ok: true, overlay: overlays.put(name, await readBody(req, 2 * 1024 * 1024)) });
   }
 
   // --- Stream-Protokoll
@@ -410,7 +431,8 @@ async function handle(req, res) {
   // ---- öffentlich
   if (p === '/') return redirect(res, '/admin');
   if (p === '/health') return sendJson(res, 200, { ok: true, version: cfg.VERSION });
-  if (p === '/overlay') return media.serveFile(req, res, page('overlay.html'));
+  // /overlay = Overlay "standard", /overlay/<name> = weitere Zusammenstellungen
+  if (p === '/overlay' || /^\/overlay\/[^/]+\/?$/.test(p)) return media.serveFile(req, res, page('overlay.html'));
   if (p === '/widget-sdk.js') return media.serveFile(req, res, page('widget-sdk.js'));
   if (p.startsWith('/static/')) return media.serveFile(req, res, page(path.basename(p)));
   if (p === '/custom.css') {
@@ -428,7 +450,12 @@ async function handle(req, res) {
     const { full } = media.resolveMedia(decodeURIComponent(p.slice('/media/'.length)));
     return media.serveFile(req, res, full);
   }
-  if (p === '/events') return queue.addClient(req, res, url.searchParams.get('ack') !== '0');
+  if (p === '/events') {
+    // Nur Overlays mit eingeschalteten Alerts melden "fertig" und zählen für die Warteschlange
+    const ov = url.searchParams.get('overlay');
+    const ack = url.searchParams.get('ack') !== '0' && (!ov || overlays.alertsEnabled(ov));
+    return queue.addClient(req, res, ack);
+  }
   if (p === '/done' && M === 'POST') {
     const b = await readBody(req);
     queue.finish(String(b.id || ''));
@@ -451,13 +478,9 @@ async function handle(req, res) {
     return sendJson(res, 200, { ok: true, removed });
   }
   let m;
-  if ((m = /^\/widget\/([^/]+)\/(start|stop|toggle|view|profil)$/.exec(p))) {
+  if ((m = /^\/widget\/([^/]+)\/(start|stop|toggle|view)$/.exec(p))) {
     const id = decodeURIComponent(m[1]);
-    const prof = url.searchParams.get('profil') || url.searchParams.get('profile') || url.searchParams.get('name') || '';
-    if (m[2] === 'view') {
-      return redirect(res, `/overlay?widget=${encodeURIComponent(slugName(id))}${prof ? `&profil=${encodeURIComponent(prof)}` : ''}`);
-    }
-    if (m[2] === 'profil') return sendJson(res, 200, { ok: true, ...widgets.activateProfile(id, prof) });
+    if (m[2] === 'view') return redirect(res, `/overlay?widget=${encodeURIComponent(slugName(id))}`);
     const data = await widgetStartData(req, url);
     const r = m[2] === 'start' ? widgets.start(id, data) : m[2] === 'stop' ? widgets.stop(id) : widgets.toggle(id, data);
     return sendJson(res, 200, { ok: true, ...r });
@@ -467,7 +490,7 @@ async function handle(req, res) {
   }
   if ((m = /^\/widget-api\/([^/]+)\/(context|done|storage)$/.exec(p))) {
     const id = decodeURIComponent(m[1]);
-    if (m[2] === 'context') return sendJson(res, 200, { ok: true, ...widgets.context(id, url.searchParams.get('profil')) });
+    if (m[2] === 'context') return sendJson(res, 200, { ok: true, ...widgets.context(id) });
     if (m[2] === 'done' && M === 'POST') {
       const b = await readBody(req);
       return sendJson(res, 200, { ok: true, stopped: widgets.done(id, String(b.runId || '')) });

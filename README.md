@@ -41,7 +41,9 @@ Streamer.bot ── Alert + Variablen ──► Alert-Server :8787 ◄── SSE
 - **Widgets:** eigene HTML/JS-Overlays in zwei Ebenen (*Hintergrund* und *Dauerhaft*), die neben den Alerts laufen
   und sie nie blockieren. Start/Stopp per URL, Einstellungen als Formular, ZIP-Upload, Vorschau
 - **Chat-Overlay** aus Streamer.bot (WebSocket): Abzeichen, Twitch-/7TV-/BTTV-/FFZ-Emotes, GIFs (auch separat),
-  Filter für Bots, `!`-Befehle und Nutzer; **Profile** für verschiedene Größen je Szene
+  Filter für Bots, `!`-Befehle und Nutzer
+- **Overlays:** mehrere Widgets zu einer Browserquelle zusammenstellen (`/overlay/<name>`, z. B. eine pro Szene),
+  jede Instanz mit eigenen Einstellungen und eigener Position, Alerts pro Overlay an/aus
 - **Ereignisse ohne Anzeige** (z. B. erste Chatnachricht) und ein **Stream-Protokoll** aller Alerts und Ereignisse,
   z. B. für einen Abspann mit allen Chattern
 - **KI-Zugriff (MCP):** Claude Code, Claude Desktop & Co. im Heimnetz können Alerts, Medien, Widgets und das
@@ -220,6 +222,22 @@ Zurücksetzen beim Streamstart: `http://UNRAID-IP:8787/session/reset` (z. B. Tri
 
 ---
 
+## Overlays (Zusammenstellungen)
+
+Ein Overlay fasst mehrere Widgets zu **einer** OBS-Browserquelle zusammen – typischerweise eins pro Szene:
+
+| Adresse | Beispiel |
+|---|---|
+| `/overlay` | Overlay „standard“ (Alerts + deine Grund-Widgets) |
+| `/overlay/gameplay` | Chat klein unten links, Rahmen, Alerts |
+| `/overlay/pause` | Countdown und Chat groß, **ohne** Alerts |
+
+Verwaltung → **Overlays**: anlegen, Widgets hinzufügen, in der Vorschau anklicken, verschieben, skalieren und pro
+Instanz einstellen, speichern. Dasselbe Widget darf mehrfach vorkommen; Alerts lassen sich pro Overlay abschalten.
+Ein einzelnes Widget gibt es weiterhin unter `/widget/<id>/view`.
+
+---
+
 ## Widgets (eigene HTML/JS-Overlays)
 
 Widgets laufen **parallel** zu den Alerts in derselben Browserquelle und blockieren sie nie:
@@ -253,8 +271,8 @@ Widget **„Chat“** an – eine Verbindung für alle Szenen, der Verlauf kommt
 
 1. Streamer.bot: *Servers/Clients → WebSocket Server* → Address `0.0.0.0`, Port `8080`, *Auto Start*, *Start Server*
 2. Verwaltung → **Chat**: Adresse des Gaming-PCs eintragen, „Chat aus Streamer.bot holen“, speichern
-3. OBS: Browserquelle `http://UNRAID-IP:8787/widget/chat/view?profil=standard`
-4. Aussehen unter **Widgets → Chat**; für andere Szenen weitere **Profile** anlegen (z. B. `gross`) und die Quelle mit `?profil=gross` nutzen
+3. Verwaltung → **Overlays**: Chat in ein Overlay einfügen, Größe, Position und Aussehen einstellen
+4. OBS: Browserquelle mit der Overlay-Adresse, z. B. `http://UNRAID-IP:8787/overlay/gameplay` – pro Szene ein eigenes Overlay
 
 GIFs (z. B. von T2/T3-Subs) wahlweise im Chat oder frei positioniert über das Widget **„Chat-GIFs“**.
 Details: [docs/chat.md](docs/chat.md).

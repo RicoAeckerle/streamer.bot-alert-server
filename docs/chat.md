@@ -2,12 +2,12 @@
 
 Der Alert-Server holt den Twitch-Chat über den **WebSocket-Server von Streamer.bot** und zeigt ihn mit dem
 eingebauten Widget **„Chat“** an – mit Abzeichen, Twitch-, 7TV-, BTTV- und FFZ-Emotes, GIFs und Filtern.
-Für verschiedene Szenen gibt es **Profile** (z. B. „klein“ im Gameplay, „gross“ im Just-Chatting).
+Für verschiedene Szenen gibt es **Overlays** (z. B. Chat klein im Gameplay, groß im Just-Chatting).
 
 ```
 Gaming-PC                          Unraid                                   Stream-PC (OBS)
-Streamer.bot WebSocket :8080  ◄──  Alert-Server (eine Verbindung)  ──SSE──►  /widget/chat/view?profil=klein
-                                   bereitet auf, merkt sich Verlauf          /widget/chat/view?profil=gross
+Streamer.bot WebSocket :8080  ◄──  Alert-Server (eine Verbindung)  ──SSE──►  /overlay/gameplay       (Chat klein)
+                                   bereitet auf, merkt sich Verlauf          /overlay/just-chatting  (Chat groß)
 ```
 
 ## Einrichten
@@ -19,31 +19,29 @@ Streamer.bot WebSocket :8080  ◄──  Alert-Server (eine Verbindung)  ──S
    - Fragt die Windows-Firewall: Zugriff im **privaten** Netzwerk erlauben
 2. **Verwaltung → Chat**: Adresse des Gaming-PCs, Port und ggf. Passwort eintragen, „Chat aus Streamer.bot holen“
    anhaken, speichern. Der Status springt auf **verbunden**.
-3. **OBS**: Browserquelle 1920 × 1080 mit `http://UNRAID-IP:8787/widget/chat/view?profil=standard`.
-4. Aussehen einstellen: **Verwaltung → Widgets → Chat** (Einstellungen, Position per Maus in der Vorschau).
+3. **Verwaltung → Overlays**: den Chat in ein Overlay einfügen (z. B. „standard“ oder ein eigenes je Szene),
+   Größe, Position und Aussehen einstellen, speichern.
+4. **OBS**: Browserquelle 1920 × 1080 mit der Adresse des Overlays, z. B. `http://UNRAID-IP:8787/overlay/gameplay`.
+   Nur der Chat allein (Standard-Einstellungen): `http://UNRAID-IP:8787/widget/chat/view`.
 
-Der Chat läuft immer (kein Starten nötig) und erscheint standardmäßig **nicht** im Haupt-Overlay – er wird
-über eigene Browserquellen eingebunden. Wer ihn im Haupt-Overlay will, schaltet dort „im Haupt-Overlay anzeigen“ ein.
+Der Chat läuft immer (kein Starten nötig) und erscheint in jedem Overlay, in das du ihn einfügst.
 
-## Profile: verschiedene Größen je Szene
+## Verschiedene Größen je Szene
 
-Im Widget-Editor oben **Profil → „+ Neu“** (Kopie des gewählten Profils), z. B. `gross`. Einstellungen und
-Position unten gelten dann für dieses Profil. In OBS bekommt jede Szene ihre eigene Browserquelle:
+Leg pro Szene ein **Overlay** an (Verwaltung → Overlays), füge dort den Chat ein und stell Größe, Position und
+Aussehen für diese Szene ein. In OBS bekommt jede Szene ihre eigene Browserquelle:
 
 | Szene | Browserquelle |
 |---|---|
-| Gameplay | `…/widget/chat/view?profil=standard` |
-| Just Chatting | `…/widget/chat/view?profil=gross` |
+| Gameplay | `…/overlay/gameplay` |
+| Just Chatting | `…/overlay/just-chatting` |
 
 **Warum eigene Quellen statt Umschalten per Streamer.bot-Trigger?** Das Umschalten passiert in OBS sofort und ohne
 Umweg, Szenenübergänge bleiben sauber, und es braucht keine OBS-Verbindung in Streamer.bot. Mit
 ✅ *Quelle herunterfahren, wenn nicht sichtbar* läuft immer nur die sichtbare Quelle – beim Einblenden schickt der
 Server die letzten Nachrichten sofort mit, der Chat ist also nie leer.
 
-Wer trotzdem lieber **eine** Quelle umschaltet: `GET /widget/chat/profil?name=gross` setzt das Profil des
-Haupt-Overlays (z. B. per Streamer.bot *Fetch URL* bei einem Szenenwechsel-Trigger).
-
-## Einstellungen (pro Profil)
+## Einstellungen (pro Instanz im Overlay)
 
 | Bereich | Einstellungen |
 |---|---|
@@ -89,4 +87,4 @@ Jedes Widget kann den Chat nutzen (siehe [widgets.md](widgets.md#chat-in-eigenen
 | „Passwort falsch“ | Passwort in Streamer.bot (*WebSocket Server → Authentication*) und in der Verwaltung vergleichen |
 | Chat leer, Status verbunden | In Twitch schreiben – oder unter *Chat → Test* eine Testnachricht senden. Filter (Bots, `!`) prüfen |
 | 7TV/BTTV/FFZ fehlen | Unter *Chat* steht, wie viele geladen sind und ob ein Fehler auftrat (Internet am Server?) |
-| Quelle zeigt falsche Größe | Adresse mit `?profil=…` prüfen; ohne Profil gilt das aktive Profil |
+| Quelle zeigt falsche Größe | Adresse prüfen (`/overlay/<name>`); die Einstellungen gelten pro Overlay |

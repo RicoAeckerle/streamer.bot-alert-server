@@ -1,0 +1,211 @@
+'use strict';
+/*
+ * Overlays: Zusammenstellungen mehrerer Widgets für eine OBS-Browserquelle.
+ *
+ *   /overlay            -> Overlay "standard"
+ *   /overlay/<name>     -> Overlay <name>, z.B. /overlay/gameplay
+ *
+ * Ein Overlay enthält Instanzen von Widgets, jede mit eigenen Einstellungen, Position (Mittelpunkt auf 1920x1080,
+ * Größe in %), Ebene (background/persistent) und Reihenfolge. Dasselbe Widget darf mehrfach vorkommen.
+ * Starten/Stoppen bleibt pro Widget: eine Instanz ist sichtbar, wenn ihr Widget läuft.
+ * "alerts" schaltet die Alert-Ebene (Warteschlange) für dieses Overlay ein oder aus.
+ */
+const path = require('path');
+const crypto = require('crypto');
+const cfg = require('./config');
+const { HttpError, log, slugName, clampInt, readJson, writeJsonAtomic } = require('./util');
+
+const FILE = path.join(cfg.CONFIG_DIR, 'overlays.json');
+const FORMAT = 1;
+const STANDARD = 'standard';
+const MAX_ITEMS = 40;
+const MAX_OVERLAYS = 50;
+
+let data = { version: FORMAT, overlays: {} };
+let widgets = null;
+let onChange = () => {};
+
+const iid = () => crypto.randomBytes(4).toString('hex');
+const nameOf = (n) => slugName(n || '').slice(0, 40);
+
+function init(widgetsModule, changeHandler) {
+  widgets = widgetsModule;
+  onChange = changeHandler || onChange;
+  const existing = readJson(FILE, null);
+  if (existing && existing.overlays && typeof existing.overlays === 'object') {
+    data = { version: FORMAT, overlays: existing.overlays };
+  } else {
+    // Erster Start bzw. Update von 0.3: bisheriges Haupt-Overlay wird zum Overlay "standard"
+    const items = widgets.legacyMainItems().map((it) => ({ iid: iid(), ...it }));
+    data = { version: FORMAT, overlays: { [STANDARD]: { alerts: true, items } } };
+    save();
+    widgets.clearLegacy();
+    log(`Overlay „${STANDARD}“ angelegt${items.length ? ` mit ${items.length} Widget(s): ${items.map((i) => i.widget).join(', ')}` : ''}`);
+  }
+  if (!data.overlays[STANDARD]) data.overlays[STANDARD] = { alerts: true, items: [] };
+  log(`${Object.keys(data.overlays).length} Overlay(s): ${Object.keys(data.overlays).join(', ')}`);
+}
+
+function save() {
+  writeJsonAtomic(FILE, data);
+}
+function changed() {
+  save();
+  onChange(publicList());
+}
+
+// ------------------------------------------------------------ Lesen
+function normalizeItem(raw) {
+  const widget = slugName(raw && raw.widget);
+  if (!widget || !widgets.exists(widget)) return null;
+  const w = widgets.describe(widget);
+  return {
+    iid: /^[a-f0-9]{4,16}$/.test(String(raw.iid || '')) ? String(raw.iid) : iid(),
+    widget,
+    settings: widgets.coerceSettings(widget, raw.settings || {}),
+    layout: widgets.normalizeLayout(raw.layout, w.defaultLayout),
+    layer: widgets.LAYERS.includes(raw.layer) ? raw.layer : w.layer,
+    order: clampInt(raw.order, -1000, 1000, w.order),
+  };
+}
+/** Overlay mit vollständigen Einstellungen (Standardwerte ergänzt, nicht mehr vorhandene Widgets entfernt) */
+function get(name) {
+  const n = nameOf(name) || STANDARD;
+  const o = data.overlays[n];
+  if (!o) return null;
+  return {
+    name: n,
+    alerts: o.alerts !== false,
+    items: (o.items || []).map(normalizeItem).filter(Boolean),
+  };
+}
+function need(name) {
+  const o = get(name);
+  if (!o) throw new HttpError(404, `Overlay „${name}“ nicht gefunden`);
+  return o;
+}
+function list() {
+  return Object.keys(data.overlays)
+    .sort((a, b) => (a === STANDARD ? -1 : b === STANDARD ? 1 : a.localeCompare(b, 'de')))
+    .map(get);
+}
+/** Für die Overlay-Seiten (SSE) */
+const publicList = () => Object.fromEntries(list().map((o) => [o.name, o]));
+const alertsEnabled = (name) => {
+  const o = data.overlays[nameOf(name) || STANDARD];
+  return !o || o.alerts !== false;
+};
+/** In welchen Overlays steckt ein Widget? */
+function usage(widgetId) {
+  return list().filter((o) => o.items.some((i) => i.widget === widgetId)).map((o) => ({ name: o.name, count: o.items.filter((i) => i.widget === widgetId).length }));
+}
+
+// ------------------------------------------------------------ Ändern
+function create(name, copyFrom) {
+  const n = nameOf(name);
+  if (!n) throw new HttpError(400, 'Bitte einen Namen angeben (a–z, 0–9, -) – er wird Teil der Adresse /overlay/<name>');
+  if (data.overlays[n]) throw new HttpError(409, `Overlay „${n}“ gibt es schon`);
+  if (Object.keys(data.overlays).length >= MAX_OVERLAYS) throw new HttpError(400, `Höchstens ${MAX_OVERLAYS} Overlays`);
+  const src = copyFrom ? need(copyFrom) : { alerts: true, items: [] };
+  data.overlays[n] = { alerts: src.alerts, items: src.items.map((i) => ({ ...JSON.parse(JSON.stringify(i)), iid: iid() })) };
+  log(`Overlay „${n}“ angelegt${copyFrom ? ` (Kopie von „${copyFrom}“)` : ''}`);
+  changed();
+  return get(n);
+}
+function rename(from, to) {
+  const f = nameOf(from);
+  const t = nameOf(to);
+  if (!data.overlays[f]) throw new HttpError(404, `Overlay „${from}“ nicht gefunden`);
+  if (f === STANDARD) throw new HttpError(400, 'Das Overlay „standard“ (Adresse /overlay) kann nicht umbenannt werden');
+  if (!t) throw new HttpError(400, 'Ungültiger Name');
+  if (data.overlays[t] && t !== f) throw new HttpError(409, `Overlay „${t}“ gibt es schon`);
+  if (t !== f) {
+    data.overlays[t] = data.overlays[f];
+    delete data.overlays[f];
+    log(`Overlay „${f}“ heißt jetzt „${t}“`);
+    changed();
+  }
+  return get(t);
+}
+function remove(name) {
+  const n = nameOf(name);
+  if (n === STANDARD) throw new HttpError(400, 'Das Overlay „standard“ (Adresse /overlay) kann nicht gelöscht werden');
+  if (!data.overlays[n]) throw new HttpError(404, `Overlay „${name}“ nicht gefunden`);
+  delete data.overlays[n];
+  log(`Overlay „${n}“ gelöscht`);
+  changed();
+}
+/** Overlay komplett speichern (aus dem Editor): { alerts, items: [{ iid, widget, settings, layout, layer, order }] } */
+function put(name, input = {}) {
+  const n = nameOf(name);
+  if (!data.overlays[n]) throw new HttpError(404, `Overlay „${name}“ nicht gefunden`);
+  const items = Array.isArray(input.items) ? input.items : [];
+  if (items.length > MAX_ITEMS) throw new HttpError(400, `Höchstens ${MAX_ITEMS} Widgets pro Overlay`);
+  const seen = new Set();
+  const clean = [];
+  for (const raw of items) {
+    const it = normalizeItem(raw);
+    if (!it) continue;
+    if (seen.has(it.iid)) it.iid = iid();
+    seen.add(it.iid);
+    clean.push(it);
+  }
+  data.overlays[n] = { alerts: input.alerts !== false, items: clean };
+  changed();
+  return get(n);
+}
+/** Einzelne Instanz hinzufügen (KI-Schnittstelle): Standard-Einstellungen des Widgets + Abweichungen */
+function addItem(name, widgetId, opts = {}) {
+  const o = need(name);
+  const w = widgets.describe(slugName(widgetId));
+  const it = normalizeItem({
+    widget: w.id, settings: { ...w.settings, ...(opts.settings || {}) }, layout: { ...w.layout, ...(opts.layout || {}) },
+    layer: opts.layer || w.layer, order: opts.order ?? w.order,
+  });
+  return { overlay: put(o.name, { alerts: o.alerts, items: [...o.items, it] }), iid: it.iid };
+}
+function updateItem(name, itemId, changes = {}) {
+  const o = need(name);
+  const idx = o.items.findIndex((i) => i.iid === itemId);
+  if (idx < 0) throw new HttpError(404, `Instanz „${itemId}“ nicht in Overlay „${o.name}“`);
+  const cur = o.items[idx];
+  o.items[idx] = {
+    ...cur,
+    settings: { ...cur.settings, ...(changes.settings || {}) },
+    layout: { ...cur.layout, ...(changes.layout || {}) },
+    layer: changes.layer || cur.layer,
+    order: changes.order ?? cur.order,
+  };
+  return put(o.name, o);
+}
+function removeItem(name, itemId) {
+  const o = need(name);
+  if (!o.items.some((i) => i.iid === itemId)) throw new HttpError(404, `Instanz „${itemId}“ nicht in Overlay „${o.name}“`);
+  return put(o.name, { alerts: o.alerts, items: o.items.filter((i) => i.iid !== itemId) });
+}
+function setAlerts(name, on) {
+  const o = need(name);
+  return put(o.name, { alerts: !!on, items: o.items });
+}
+/** Widget gelöscht: aus allen Overlays entfernen */
+function removeWidget(widgetId) {
+  let n = 0;
+  for (const o of Object.values(data.overlays)) {
+    const before = (o.items || []).length;
+    o.items = (o.items || []).filter((i) => i.widget !== widgetId);
+    n += before - o.items.length;
+  }
+  if (n) changed();
+}
+/** Nach dem Wiederherstellen einer Sicherung */
+function reload() {
+  const existing = readJson(FILE, null);
+  if (existing && existing.overlays) data = { version: FORMAT, overlays: existing.overlays };
+  if (!data.overlays[STANDARD]) data.overlays[STANDARD] = { alerts: true, items: [] };
+  onChange(publicList());
+}
+
+module.exports = {
+  init, get, list, publicList, alertsEnabled, usage, create, rename, remove, put, addItem, updateItem, removeItem,
+  setAlerts, removeWidget, reload, FILE, STANDARD,
+};

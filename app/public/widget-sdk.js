@@ -43,7 +43,8 @@
       case 'init':
         setContext({
           id: msg.id, runId: msg.runId, startData: msg.startData || {}, settings: msg.settings || {}, preview: !!msg.preview,
-          layer: msg.layer, kind: msg.kind || 'widget', vars: msg.vars || {}, alert: msg.alert || null, profile: msg.profile || null,
+          layer: msg.layer, kind: msg.kind || 'widget', vars: msg.vars || {}, alert: msg.alert || null,
+          instance: msg.instance || null, overlay: msg.overlay || null,
         });
         break;
       case 'settings':
@@ -92,8 +93,8 @@
     }, 0);
   } else {
     // Direkt im Browser geöffnet (Entwicklung): eigene Verbindung zum Server
-    json('GET', '/widget-api/' + encodeURIComponent(ID) + '/context' + (params.get('profil') ? '?profil=' + encodeURIComponent(params.get('profil')) : '')).then(function (c) {
-      setContext({ id: c.id, runId: c.runId, startData: c.startData, settings: c.settings, preview: params.has('preview'), layer: c.layer, profile: c.profile });
+    json('GET', '/widget-api/' + encodeURIComponent(ID) + '/context').then(function (c) {
+      setContext({ id: c.id, runId: c.runId, startData: c.startData, settings: c.settings, preview: params.has('preview'), layer: c.layer });
     }).catch(function (e) {
       console.warn('[widget] Kein Kontext vom Server:', e.message);
       setContext({ id: ID, runId: null, startData: {}, settings: {}, preview: true });
@@ -116,7 +117,7 @@
   window.AlertServer = {
     /** Name (Ordner) des Widgets */
     id: ID,
-    /** Kontext: { id, runId, startData, settings, preview, layer } */
+    /** Kontext: { id, runId, startData, settings, preview, layer, instance, overlay } – instance/overlay: Instanz im Overlay */
     get context() { return ctx; },
     get settings() { return ctx ? ctx.settings : {}; },
     get startData() { return ctx ? ctx.startData : {}; },

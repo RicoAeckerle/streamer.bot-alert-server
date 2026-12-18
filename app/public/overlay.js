@@ -3,13 +3,13 @@
   const params = new URLSearchParams(location.search);
   // ?ack=0          -> reine Vorschau (meldet nicht "fertig", steuert die Warteschlange nicht)
   // ?local=1        -> keine Server-Verbindung, alles per postMessage (Vorschau in der Verwaltung)
-  // ?widget=<id>    -> nur dieses eine Widget anzeigen (eigene Browserquelle), keine Alerts
-  // ?profil=<name>  -> mit ?widget: dieses Profil des Widgets (Einstellungen + Position) verwenden
+  // /overlay        -> Overlay "standard";  /overlay/<name> -> Overlay <name> (Zusammenstellung aus Widgets)
+  // ?widget=<id>    -> nur dieses eine Widget mit seinen Standard-Einstellungen (Einzelansicht), keine Alerts
   // ?layers=a,b     -> nur bestimmte Ebenen: background, persistent, alerts (Standard: alle)
   // ?debug          -> Statuszeile unten links
   const LOCAL = params.has('local');
   const ONLY = params.get('widget');
-  const PROFILE = params.get('profil') || params.get('profile') || '';
+  const OVERLAY = ONLY ? null : decodeURIComponent((location.pathname.match(/^\/overlay\/([^/]+)/) || [])[1] || '') || 'standard';
   const LAYERS = (params.get('layers') || 'background,persistent,alerts').split(',').map((s) => s.trim());
   const SHOW_ALERTS = !ONLY && LAYERS.includes('alerts');
   const ACK = !LOCAL && SHOW_ALERTS && params.get('ack') !== '0';
@@ -23,7 +23,14 @@
   const textPos = document.getElementById('text-pos');
   const dbg = document.getElementById('debug');
   if (DEBUG) document.body.classList.add('debug');
-  if (!SHOW_ALERTS) document.getElementById('layer-alerts').hidden = true;
+  // Alerts: Overlay-Einstellung "alerts" (kommt per Server); Änderung -> Seite lädt neu (Server entscheidet bei der Verbindung)
+  let alertsOn = SHOW_ALERTS;
+  let alertsFlag = null;
+  const setAlertsVisible = (on) => {
+    alertsOn = SHOW_ALERTS && on;
+    document.getElementById('layer-alerts').hidden = !alertsOn;
+  };
+  setAlertsVisible(true);
 
   const fadeMs = () => {
     const v = getComputedStyle(document.documentElement).getPropertyValue('--alert-fade').trim();
@@ -152,53 +159,92 @@
   };
   const broadcastToWidgets = (data) => mounted.forEach((m) => msg(m.frame, data));
 
-  function mountWidget(w, preview = false) {
-    const layer = document.getElementById(`layer-${w.layer === 'persistent' ? 'persistent' : 'background'}`);
+  // Widgets (Metadaten, Status läuft/gestoppt) und Overlay-Definitionen vom Server
+  let widgetsMeta = {};
+  let overlayDefs = {};
+
+  /**
+   * Instanz einbinden. key = Instanz-ID im Overlay (oder Widget-ID in der Einzelansicht/Vorschau),
+   * w = Widget (src, runId, fadeOut, startData), item = Instanz (settings, layout, layer, order)
+   */
+  function mountWidget(key, w, item, preview = false) {
+    const layer = document.getElementById(`layer-${item.layer === 'persistent' ? 'persistent' : 'background'}`);
     const frame = document.createElement('iframe');
     frame.className = 'widget-frame';
     frame.dataset.widget = w.id;
+    frame.dataset.key = key;
     frame.allow = 'autoplay';
-    frame.style.zIndex = String(500 + (w.order || 0));
-    frame.style.transform = widgetTransform(w.layout);
+    frame.style.zIndex = String(500 + (item.order || 0));
+    frame.style.transform = widgetTransform(item.layout);
     frame.src = w.src + (w.src.includes('?') ? '&' : '?') + (preview ? 'preview=1' : `run=${w.runId}`);
     if (LOCAL) frame.addEventListener('load', () => { try { watchDoc(frame.contentDocument); } catch (_) { /* fremd */ } previewState(); });
     layer.appendChild(frame);
-    mounted.set(w.id, { w, frame, preview });
-    status(`Widget ${w.id} gestartet`);
+    mounted.set(key, { key, w, item: { ...item }, frame, preview });
+    status(`Widget ${w.id} (${key}) eingebunden`);
   }
 
-  function unmountWidget(id) {
-    const m = mounted.get(id);
+  function unmountWidget(key) {
+    const m = mounted.get(key);
     if (!m) return;
-    mounted.delete(id);
+    mounted.delete(key);
     msg(m.frame, { type: 'stop' });
     setTimeout(() => { m.frame.remove(); previewState(); }, Math.max(0, (m.w.fadeOut ?? 0.5) * 1000));
-    status(`Widget ${id} gestoppt`);
+    status(`Widget ${m.w.id} (${key}) entfernt`);
   }
 
-  /** Einstellungen/Position des gewählten Profils (eigene Quelle) bzw. des aktiven Profils (Haupt-Overlay) */
-  function effective(w) {
-    const p = PROFILE && w.profiles && w.profiles[PROFILE] ? PROFILE : w.activeProfile;
-    const prof = (w.profiles && w.profiles[p]) || {};
-    return { ...w, profile: p || null, settings: prof.settings || w.settings, layout: prof.layout || w.layout };
+  /** Instanz anpassen, ohne sie neu zu laden (Einstellungen, Position, Reihenfolge) */
+  function updateMounted(m, item) {
+    if (JSON.stringify(item.settings) !== JSON.stringify(m.item.settings)) msg(m.frame, { type: 'settings', settings: item.settings });
+    m.frame.style.zIndex = String(500 + (item.order || 0));
+    m.frame.style.transform = widgetTransform(item.layout);
+    m.item = { ...item };
   }
 
-  function applyWidgets(rawList) {
-    const list = rawList.map(effective);
-    const want = list.filter((w) => (ONLY ? w.id === ONLY : w.showInMain && LAYERS.includes(w.layer)));
-    for (const [id, m] of mounted) {
+  /** Was dieses Overlay zeigen soll: laufende Widgets seiner Instanzen (bzw. das eine Widget der Einzelansicht) */
+  function desired() {
+    const out = [];
+    if (ONLY) {
+      const w = widgetsMeta[ONLY];
+      if (w && w.running) out.push({ key: `w-${w.id}`, w, item: { settings: w.settings, layout: w.layout, layer: w.layer, order: w.order } });
+      return out;
+    }
+    const def = overlayDefs[OVERLAY];
+    for (const it of (def && def.items) || []) {
+      const w = widgetsMeta[it.widget];
+      if (w && w.running && LAYERS.includes(it.layer)) out.push({ key: it.iid, w, item: it });
+    }
+    return out;
+  }
+
+  function syncWidgets() {
+    const want = desired();
+    for (const [key, m] of mounted) {
       if (m.preview) continue;
-      const w = want.find((x) => x.id === id);
-      if (!w || w.runId !== m.w.runId || w.layer !== m.w.layer) {
-        unmountWidget(id);
-      } else {
-        if (JSON.stringify(w.settings) !== JSON.stringify(m.w.settings)) msg(m.frame, { type: 'settings', settings: w.settings });
-        if (w.order !== m.w.order) m.frame.style.zIndex = String(500 + (w.order || 0));
-        m.frame.style.transform = widgetTransform(w.layout);
-        m.w = w;
+      const d = want.find((x) => x.key === key);
+      if (!d || d.w.runId !== m.w.runId || d.item.layer !== m.item.layer || d.w.src !== m.w.src) unmountWidget(key);
+      else {
+        m.w = d.w;
+        updateMounted(m, d.item);
       }
     }
-    for (const w of want) if (!mounted.has(w.id)) mountWidget(w);
+    for (const d of want) if (!mounted.has(d.key)) mountWidget(d.key, d.w, d.item);
+  }
+
+  function applyOverlays(all) {
+    overlayDefs = all || {};
+    if (!ONLY) {
+      const def = overlayDefs[OVERLAY];
+      if (!def) status(`Overlay „${OVERLAY}“ gibt es (noch) nicht – in der Verwaltung unter „Overlays“ anlegen`);
+      const flag = def ? def.alerts !== false : true;
+      if (alertsFlag !== null && flag !== alertsFlag) {
+        status('Alerts für dieses Overlay umgeschaltet – lade neu');
+        setTimeout(() => location.reload(), 300);
+        return;
+      }
+      alertsFlag = flag;
+      setAlertsVisible(flag);
+    }
+    syncWidgets();
   }
 
   // Nachrichten aus den Widget-Rahmen (SDK)
@@ -223,9 +269,12 @@
       const m = [...mounted.values()].find((x) => x.frame.contentWindow === e.source);
       if (!m) return;
       if (d.type === 'hello') {
-        msg(m.frame, { type: 'init', id: m.w.id, runId: m.w.runId || null, startData: m.w.startData || {}, settings: m.w.settings || {}, preview: m.preview, layer: m.w.layer, profile: m.w.profile || null });
+        msg(m.frame, {
+          type: 'init', id: m.w.id, runId: m.w.runId || null, startData: m.w.startData || {}, settings: m.item.settings || {},
+          preview: m.preview, layer: m.item.layer, instance: m.key, overlay: OVERLAY,
+        });
       } else if (d.type === 'done') {
-        if (m.preview) unmountWidget(m.w.id);
+        if (m.preview) unmountWidget(m.key);
         else {
           fetch(`/widget-api/${encodeURIComponent(m.w.id)}/done`, {
             method: 'POST',
@@ -249,24 +298,41 @@
     else if (d.type === 'alert-layout') {
       applyAlertLayout(d.layout);
       if (current) current.alert.layout = d.layout;
-    } else if (d.type === 'widget-layout' && mounted.has(d.id)) {
-      const m = mounted.get(d.id);
-      m.w.layout = d.layout;
+    } else if (d.type === 'widget-layout' && mounted.has(d.key || d.id)) {
+      const m = mounted.get(d.key || d.id);
+      m.item.layout = d.layout;
       m.frame.style.transform = widgetTransform(d.layout);
     }
     else if (d.type === 'css') reloadCss();
     else if (d.type === 'widget-preview' && d.widget) {
+      // Einzelnes Widget (Tab Widgets)
       resetPreview(d.muted);
       [...mounted.keys()].forEach(unmountWidget);
-      mountWidget({ ...d.widget, runId: null }, true);
+      const w = d.widget;
+      mountWidget(w.id, { ...w, runId: null }, { settings: w.settings, layout: w.layout, layer: w.layer, order: w.order }, true);
+    } else if (d.type === 'overlay-preview' && Array.isArray(d.items)) {
+      // Ganzes Overlay (Tab Overlays): alle Instanzen
+      resetPreview(d.muted);
+      [...mounted.keys()].forEach(unmountWidget);
+      for (const it of d.items) mountWidget(it.key, { ...it.w, runId: null }, it.item, true);
+    } else if (d.type === 'overlay-item' && d.key) {
+      // Instanz geändert (Ebene/Reihenfolge/Einstellungen) – bei anderer Ebene neu einbinden
+      const m = mounted.get(d.key);
+      if (m && d.item && d.item.layer !== m.item.layer) {
+        unmountWidget(d.key);
+        setTimeout(() => mountWidget(d.key, m.w, d.item, true), 50);
+      } else if (m && d.item) updateMounted(m, d.item);
+      else if (!m && d.item && d.w) mountWidget(d.key, { ...d.w, runId: null }, d.item, true);
+    } else if (d.type === 'overlay-item-remove' && d.key) {
+      unmountWidget(d.key);
     } else if (d.type === 'widget-stop') {
       [...mounted.keys()].forEach(unmountWidget);
     } else if (d.type === 'widget-event' && d.event) {
       broadcastToWidgets({ type: 'event', event: d.event });
-    } else if (d.type === 'widget-settings' && mounted.has(d.id)) {
-      const m = mounted.get(d.id);
-      m.w.settings = d.settings || {};
-      msg(m.frame, { type: 'settings', settings: m.w.settings });
+    } else if (d.type === 'widget-settings' && mounted.has(d.key || d.id)) {
+      const m = mounted.get(d.key || d.id);
+      m.item.settings = d.settings || {};
+      msg(m.frame, { type: 'settings', settings: m.item.settings });
     } else if (d.type === 'widget-chat' && d.message) {
       broadcastToWidgets({ type: 'chat', message: d.message });
     }
@@ -398,7 +464,7 @@
   }
 
   function show(a, { hold = false, autoPause = false } = {}) {
-    if (!SHOW_ALERTS) return;
+    if (!alertsOn) return;
     if (current) {
       current.done = true;
       cleanup(current);
@@ -478,7 +544,10 @@
   }
 
   // ================================================================ Server-Verbindung
-  const es = new EventSource('/events' + (ACK ? '' : '?ack=0'));
+  const qs = new URLSearchParams();
+  if (!ACK) qs.set('ack', '0');
+  if (OVERLAY) qs.set('overlay', OVERLAY);
+  const es = new EventSource('/events' + (qs.toString() ? `?${qs}` : ''));
   // Nach einem Update des Servers (neue Version) lädt sich das Overlay selbst neu – sonst liefe in OBS weiter
   // das alte Script, weil sich die Verbindung automatisch wiederherstellt, die Seite aber nicht neu lädt.
   let serverVersion = null;
@@ -504,7 +573,11 @@
     if (current && current.id === id) finish(current, false);
     broadcastToWidgets({ type: 'alert-finished', alert: { id } });
   });
-  es.addEventListener('widgets', (e) => applyWidgets(JSON.parse(e.data).list || []));
+  es.addEventListener('widgets', (e) => {
+    widgetsMeta = Object.fromEntries((JSON.parse(e.data).list || []).map((w) => [w.id, w]));
+    syncWidgets();
+  });
+  es.addEventListener('overlays', (e) => applyOverlays(JSON.parse(e.data).overlays || {}));
   es.addEventListener('event', (e) => broadcastToWidgets({ type: 'event', event: JSON.parse(e.data) }));
   es.addEventListener('session-reset', () => broadcastToWidgets({ type: 'session-reset' }));
   es.addEventListener('chat', (e) => broadcastToWidgets({ type: 'chat', message: JSON.parse(e.data) }));

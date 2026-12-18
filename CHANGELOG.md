@@ -1,10 +1,26 @@
 # Changelog
 
-## 0.3.1 – noch nicht gebaut
+## 0.4.0 – noch nicht gebaut
+
+- **Overlays:** mehrere Widgets zu einer OBS-Browserquelle zusammenstellen – `/overlay` (Overlay „standard“) und
+  `/overlay/<name>`, z. B. eins pro Szene
+  - jede Widget-Instanz mit eigenen Einstellungen, eigener Position, Ebene und Reihenfolge; dasselbe Widget mehrfach möglich
+  - Alerts pro Overlay an/aus (Overlays ohne Alerts zählen nicht für die Warteschlange)
+  - neuer Tab „Overlays“: Vorschau des ganzen Overlays, Instanz per Klick wählen, verschieben, skalieren, einstellen
+  - Update von 0.3: das bisherige Haupt-Overlay wird zum Overlay „standard“ (gleiche Adresse `/overlay`)
+- **Widget-Profile entfernt:** Widgets haben Standard-Einstellungen und eine Standard-Position (Einzelansicht
+  `/widget/<id>/view`, Vorlage für neue Instanzen); das aktive Profil wurde zum Standard
+- KI-Zugriff: Werkzeuge für Overlays (`list_overlays`, `get_overlay`, `create_overlay`, `add_overlay_widget`,
+  `update_overlay_widget`, `update_overlay`, `remove_overlay_widget`, `delete_overlay`) statt Profil-Werkzeugen
+- Positionsrahmen: kleinere Rahmen liegen oben, Auswahl per Klick
+- **Behoben:** Chat verband sich nicht neu, wenn Streamer.bot beim Start des Servers noch nicht lief oder nicht erreichbar war
+
+### Aus 0.3.1 (nicht separat gebaut)
+
 
 - Verwaltung: **eine Speicherleiste pro Seite** statt einzelner Speichern-Knöpfe – unter der Vorschau bzw. unten rechts
   angeheftet, immer sichtbar, listet alle Änderungen (alt → neu), aktiv nur bei Änderungen, mit „Verwerfen“ und Strg+S;
-  gilt für Alerts, Widgets (pro Profil), Chat, Aussehen und KI-Zugriff (Stufe/Live werden jetzt erst beim Speichern übernommen)
+  gilt für Alerts, Overlays, Widgets, Chat, Aussehen und KI-Zugriff (Stufe/Live werden jetzt erst beim Speichern übernommen)
 - Nachfrage beim Wechseln von Seite, Alert, Widget oder Profil mit ungespeicherten Änderungen
 - Chat: „!Befehle ausblenden“ mit Auswahl – *nur reine Befehle* (Standard, z. B. `!lurk`; `!so @name Danke` bleibt sichtbar),
   *immer* (jede Nachricht, die mit einem Befehl beginnt) oder *nie*

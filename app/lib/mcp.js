@@ -109,6 +109,13 @@ function fileList(files, what = 'files') {
 }
 const alertPath = () => deps.alerts.FILE;
 const widgetState = () => deps.widgets.STATE_FILE;
+const overlayFile = () => deps.overlays.FILE;
+const ITEM_FIELDS = {
+  settings: S_OBJ('Einstellungen dieser Instanz (Feldname -> Wert); fehlende = Standard des Widgets'),
+  layout: null, layer: { type: 'string', description: '"background" oder "persistent"' },
+  order: { type: 'number', description: 'Reihenfolge -1000…1000 (höher = weiter oben)' },
+};
+function S_OBJ(description) { return { type: 'object', description, properties: {} }; }
 function backup(tool, summary, targets) {
   try {
     deps.alerts.flush();
@@ -186,6 +193,7 @@ const TOOLS = [
       hints: [
         'Alerts laufen in einer Warteschlange; Widgets (HTML/JS) laufen parallel in den Ebenen background/persistent darunter.',
         'HTML-Alerts: HTML-Datei in die Medien (create_media_text), im Alert anhaken und htmlParams setzen.',
+        'Overlays (list_overlays): pro Szene eine Zusammenstellung aus Widget-Instanzen mit eigener Position und eigenen Einstellungen.',
         'Vor dem Bauen von Widgets/HTML-Alerts die Ressource alertserver://docs/widgets bzw. overlay-typen lesen.',
         'Jede Änderung legt eine Sicherung an, die der Nutzer in der Verwaltung wiederherstellen kann.',
       ],
@@ -246,20 +254,20 @@ const TOOLS = [
   },
   {
     name: 'list_widgets', level: 'read', title: 'Widgets auflisten', annotations: RO,
-    description: 'Installierte Widgets mit Ebene, Reihenfolge, Status (läuft), Position und Namen der Einstellungsfelder.',
+    description: 'Installierte Widgets mit Standard-Ebene, Status (läuft), Einstellungsfeldern und in welchen Overlays sie stecken.',
     inputSchema: S.obj('', {}),
     run: () => ({
       widgets: deps.widgets.list().map((w) => ({
-        id: w.id, name: w.name, description: w.description, layer: w.layer, order: w.order, running: w.running,
-        showInMain: w.showInMain, layout: w.layout, fields: Object.keys(w.fields || {}),
+        id: w.id, name: w.name, description: w.description, layer: w.layer, order: w.order, running: w.running, alwaysOn: w.alwaysOn,
+        builtin: w.builtin, fields: Object.keys(w.fields || {}), usedIn: deps.overlays.usage(w.id),
       })),
     }),
   },
   {
     name: 'get_widget', level: 'read', title: 'Widget lesen', annotations: RO,
-    description: 'Ein Widget vollständig: Manifest (widget.json), Einstellungsfelder, aktuelle Einstellungen, Startdaten, Position und Dateiliste.',
+    description: 'Ein Widget vollständig: Manifest (widget.json), Einstellungsfelder, Standard-Einstellungen und -Position, Startdaten, Dateiliste, Verwendung in Overlays.',
     inputSchema: S.obj('', { id: S.str('Widget-ID (Ordnername)') }, { required: ['id'] }),
-    run: (a) => ({ ...deps.widgets.describe(slugName(needArg(a, 'id'))), files: deps.widgets.listFiles(a.id) }),
+    run: (a) => ({ ...deps.widgets.describe(slugName(needArg(a, 'id'))), files: deps.widgets.listFiles(a.id), usedIn: deps.overlays.usage(slugName(a.id)) }),
   },
   {
     name: 'read_widget_file', level: 'read', title: 'Widget-Datei lesen', annotations: RO,
@@ -285,6 +293,27 @@ const TOOLS = [
       since: S.num('nur neuer als dieser Zeitstempel (ms, optional)'), limit: S.num('max. Anzahl (Standard 100)'),
     }),
     run: (a) => deps.session.query({ kind: a.kind, type: a.type, since: a.since, limit: a.limit || 100 }),
+  },
+  {
+    name: 'list_overlays', level: 'read', title: 'Overlays auflisten', annotations: RO,
+    description: 'Overlays (Zusammenstellungen für je eine OBS-Browserquelle /overlay/<name>) mit Alerts an/aus und ihren Widget-Instanzen.',
+    inputSchema: S.obj('', {}),
+    run: () => ({
+      overlays: deps.overlays.list().map((o) => ({
+        name: o.name, url: o.name === 'standard' ? '/overlay' : `/overlay/${o.name}`, alerts: o.alerts,
+        items: o.items.map((i) => ({ iid: i.iid, widget: i.widget, layer: i.layer, order: i.order, layout: i.layout })),
+      })),
+    }),
+  },
+  {
+    name: 'get_overlay', level: 'read', title: 'Overlay lesen', annotations: RO,
+    description: 'Ein Overlay vollständig: Alerts an/aus und alle Widget-Instanzen mit iid, Einstellungen, Position, Ebene, Reihenfolge.',
+    inputSchema: S.obj('', { name: S.str('Overlay-Name, z.B. "standard" oder "gameplay"') }, { required: ['name'] }),
+    run: (a) => {
+      const o = deps.overlays.get(needArg(a, 'name'));
+      if (!o) throw new HttpError(404, `Overlay „${a.name}“ nicht gefunden`);
+      return o;
+    },
   },
   {
     name: 'get_chat', level: 'read', title: 'Chat lesen', annotations: RO,
@@ -405,45 +434,65 @@ const TOOLS = [
   },
   {
     name: 'update_widget_settings', level: 'edit', title: 'Widget-Einstellungen ändern', annotations: WR,
-    description: 'Werte der Einstellungsfelder eines Widgets setzen (wirken sofort, auch live). Ohne profile: das aktive Profil.',
-    inputSchema: S.obj('', { id: S.str('Widget-ID'), settings: S.obj('Feldname -> Wert'), profile: S.str('Profilname (optional)') }, { required: ['id', 'settings'] }),
+    description: 'Standard-Einstellungen eines Widgets setzen (Einzelansicht /widget/<id>/view und Vorlage für neue Instanzen). Für ein Widget in einem Overlay: update_overlay_widget.',
+    inputSchema: S.obj('', { id: S.str('Widget-ID'), settings: S.obj('Feldname -> Wert') }, { required: ['id', 'settings'] }),
     run: (a) => {
       const id = slugName(needArg(a, 'id'));
-      const backupId = backup('update_widget_settings', `Widget „${id}“: Einstellungen${a.profile ? ` (${a.profile})` : ''}`, [{ path: widgetState() }]);
-      return { settings: deps.widgets.saveSettings(id, needArg(a, 'settings'), a.profile), backupId };
+      const backupId = backup('update_widget_settings', `Widget „${id}“: Standard-Einstellungen`, [{ path: widgetState() }]);
+      return { settings: deps.widgets.saveSettings(id, needArg(a, 'settings')), backupId };
     },
   },
   {
-    name: 'update_widget_display', level: 'edit', title: 'Widget-Anzeige ändern', annotations: WR,
-    description: 'Ebene (background/persistent), Reihenfolge, Anzeige im Haupt-Overlay und Position/Größe eines Widgets.',
-    inputSchema: S.obj('', {
-      id: S.str('Widget-ID'), layer: S.str('"background" oder "persistent"'), order: S.num('Reihenfolge -1000…1000 (höher = weiter oben)'),
-      showInMain: S.bool('im Haupt-Overlay anzeigen'), layout: POS, profile: S.str('Profil, für das die Position gilt (optional, sonst das aktive)'),
-    }, { required: ['id'] }),
+    name: 'update_widget_display', level: 'edit', title: 'Widget-Position (Einzelansicht)', annotations: WR,
+    description: 'Standard-Position eines Widgets für die Einzelansicht /widget/<id>/view. Für ein Widget in einem Overlay: update_overlay_widget.',
+    inputSchema: S.obj('', { id: S.str('Widget-ID'), layout: POS }, { required: ['id', 'layout'] }),
     run: (a) => {
       const id = slugName(needArg(a, 'id'));
-      const opts = {};
-      for (const k of ['layer', 'order', 'showInMain']) if (a[k] !== undefined) opts[k] = a[k];
-      if (a.layout) {
-        const w = deps.widgets.describe(id);
-        const cur = (a.profile && w.profiles[a.profile] && w.profiles[a.profile].layout) || w.layout || {};
-        opts.layout = { ...cur, ...a.layout };
-        if (a.profile) opts.profile = a.profile;
-      }
-      const backupId = backup('update_widget_display', `Widget „${id}“: Anzeige`, [{ path: widgetState() }]);
-      const w = deps.widgets.setOptions(id, opts);
-      return { widget: { id: w.id, layer: w.layer, order: w.order, showInMain: w.showInMain, layout: w.layout }, backupId };
+      const backupId = backup('update_widget_display', `Widget „${id}“: Position (Einzelansicht)`, [{ path: widgetState() }]);
+      const w = deps.widgets.setOptions(id, { layout: { ...deps.widgets.describe(id).layout, ...needArg(a, 'layout') } });
+      return { widget: { id: w.id, layout: w.layout }, backupId };
     },
   },
   {
-    name: 'create_widget_profile', level: 'create', title: 'Widget-Profil anlegen', annotations: WR,
-    description: 'Neues Profil (Einstellungen + Position) für ein Widget anlegen, als Kopie eines bestehenden – z.B. "gross" für eine andere Szene. Eigene Browserquelle: /widget/<id>/view?profil=<name>.',
-    inputSchema: S.obj('', { id: S.str('Widget-ID'), name: S.str('Profilname (a–z, 0–9, -)'), copyFrom: S.str('Vorlage (optional, sonst das aktive Profil)') }, { required: ['id', 'name'] }),
+    name: 'create_overlay', level: 'create', title: 'Overlay anlegen', annotations: WR,
+    description: 'Neues Overlay anlegen (leer oder als Kopie). Der Name wird Teil der Adresse: /overlay/<name>, z.B. "gameplay". Danach mit add_overlay_widget füllen.',
+    inputSchema: S.obj('', { name: S.str('Name (a–z, 0–9, -)'), copyFrom: S.str('Vorlage (optional)') }, { required: ['name'] }),
     run: (a) => {
-      const id = slugName(needArg(a, 'id'));
-      const backupId = backup('create_widget_profile', `Widget „${id}“: Profil „${a.name}“ angelegt`, [{ path: widgetState() }]);
-      const w = deps.widgets.createProfile(id, needArg(a, 'name'), a.copyFrom);
-      return { profiles: Object.keys(w.profiles), activeProfile: w.activeProfile, backupId };
+      const backupId = backup('create_overlay', `Overlay „${a.name}“ angelegt`, [{ path: overlayFile() }]);
+      return { overlay: deps.overlays.create(needArg(a, 'name'), a.copyFrom), backupId };
+    },
+  },
+  {
+    name: 'add_overlay_widget', level: 'edit', title: 'Widget zu Overlay hinzufügen', annotations: WR,
+    description: 'Widget als neue Instanz in ein Overlay einfügen. Startet mit den Standard-Einstellungen des Widgets; settings/layout/layer/order überschreiben sie. Dasselbe Widget darf mehrfach vorkommen.',
+    inputSchema: S.obj('', { overlay: S.str('Overlay-Name'), widget: S.str('Widget-ID'), settings: ITEM_FIELDS.settings, layout: POS, layer: ITEM_FIELDS.layer, order: ITEM_FIELDS.order }, { required: ['overlay', 'widget'] }),
+    run: (a) => {
+      const backupId = backup('add_overlay_widget', `Overlay „${a.overlay}“: ${a.widget} hinzugefügt`, [{ path: overlayFile() }]);
+      const r = deps.overlays.addItem(needArg(a, 'overlay'), needArg(a, 'widget'), { settings: a.settings, layout: a.layout, layer: a.layer, order: a.order });
+      return { iid: r.iid, overlay: r.overlay.name, items: r.overlay.items.length, backupId };
+    },
+  },
+  {
+    name: 'update_overlay_widget', level: 'edit', title: 'Widget im Overlay ändern', annotations: WR,
+    description: 'Eine Widget-Instanz in einem Overlay ändern (nur angegebene Felder; settings und layout werden zusammengeführt). iid aus get_overlay.',
+    inputSchema: S.obj('', { overlay: S.str('Overlay-Name'), iid: S.str('Instanz-ID'), settings: ITEM_FIELDS.settings, layout: POS, layer: ITEM_FIELDS.layer, order: ITEM_FIELDS.order }, { required: ['overlay', 'iid'] }),
+    run: (a) => {
+      const backupId = backup('update_overlay_widget', `Overlay „${a.overlay}“: Instanz ${a.iid} geändert`, [{ path: overlayFile() }]);
+      const o = deps.overlays.updateItem(needArg(a, 'overlay'), needArg(a, 'iid'), { settings: a.settings, layout: a.layout, layer: a.layer, order: a.order });
+      return { item: o.items.find((i) => i.iid === a.iid), backupId };
+    },
+  },
+  {
+    name: 'update_overlay', level: 'edit', title: 'Overlay ändern', annotations: WR,
+    description: 'Alerts in einem Overlay ein-/ausschalten und/oder das Overlay umbenennen (nicht "standard"; die OBS-Adresse ändert sich dann).',
+    inputSchema: S.obj('', { name: S.str('Overlay-Name'), alerts: S.bool('Alerts anzeigen'), newName: S.str('neuer Name (optional)') }, { required: ['name'] }),
+    run: (a) => {
+      const backupId = backup('update_overlay', `Overlay „${a.name}“ geändert`, [{ path: overlayFile() }]);
+      let o = deps.overlays.get(needArg(a, 'name'));
+      if (!o) throw new HttpError(404, `Overlay „${a.name}“ nicht gefunden`);
+      if (a.alerts !== undefined) o = deps.overlays.setAlerts(o.name, a.alerts);
+      if (a.newName) o = deps.overlays.rename(o.name, a.newName);
+      return { overlay: { name: o.name, alerts: o.alerts }, backupId };
     },
   },
   {
@@ -487,20 +536,30 @@ const TOOLS = [
     inputSchema: S.obj('', { id: S.str('Widget-ID') }, { required: ['id'] }),
     run: (a) => {
       const id = slugName(needArg(a, 'id'));
-      const backupId = backup('delete_widget', `Widget „${id}“ gelöscht`, [{ path: deps.widgets.dirPath(id), dir: true }, { path: widgetState() }]);
+      const backupId = backup('delete_widget', `Widget „${id}“ gelöscht`, [{ path: deps.widgets.dirPath(id), dir: true }, { path: widgetState() }, { path: overlayFile() }]);
       deps.widgets.remove(id);
+      deps.overlays.removeWidget(id);
       return { deleted: id, backupId };
     },
   },
   {
-    name: 'delete_widget_profile', level: 'full', title: 'Widget-Profil löschen', annotations: DEL,
-    description: 'Profil eines Widgets löschen (das letzte Profil bleibt immer).',
-    inputSchema: S.obj('', { id: S.str('Widget-ID'), name: S.str('Profilname') }, { required: ['id', 'name'] }),
+    name: 'remove_overlay_widget', level: 'full', title: 'Widget aus Overlay entfernen', annotations: DEL,
+    description: 'Eine Widget-Instanz aus einem Overlay entfernen (das Widget selbst bleibt installiert).',
+    inputSchema: S.obj('', { overlay: S.str('Overlay-Name'), iid: S.str('Instanz-ID') }, { required: ['overlay', 'iid'] }),
     run: (a) => {
-      const id = slugName(needArg(a, 'id'));
-      const backupId = backup('delete_widget_profile', `Widget „${id}“: Profil „${a.name}“ gelöscht`, [{ path: widgetState() }]);
-      const w = deps.widgets.deleteProfile(id, needArg(a, 'name'));
-      return { profiles: Object.keys(w.profiles), backupId };
+      const backupId = backup('remove_overlay_widget', `Overlay „${a.overlay}“: Instanz ${a.iid} entfernt`, [{ path: overlayFile() }]);
+      const o = deps.overlays.removeItem(needArg(a, 'overlay'), needArg(a, 'iid'));
+      return { overlay: o.name, items: o.items.length, backupId };
+    },
+  },
+  {
+    name: 'delete_overlay', level: 'full', title: 'Overlay löschen', annotations: DEL,
+    description: 'Overlay löschen ("standard" geht nicht). Die OBS-Quelle /overlay/<name> zeigt danach nichts mehr.',
+    inputSchema: S.obj('', { name: S.str('Overlay-Name') }, { required: ['name'] }),
+    run: (a) => {
+      const backupId = backup('delete_overlay', `Overlay „${a.name}“ gelöscht`, [{ path: overlayFile() }]);
+      deps.overlays.remove(needArg(a, 'name'));
+      return { deleted: a.name, backupId };
     },
   },
   {
@@ -570,7 +629,7 @@ const DOCS = [
   { uri: 'alertserver://docs/mcp', file: 'mcp.md', name: 'mcp', title: 'KI-Schnittstelle: Stufen, Werkzeuge, Arbeitsweise' },
   { uri: 'alertserver://docs/overlay-typen', file: 'overlay-typen.md', name: 'overlay-typen', title: 'Overlay-Typen: Anforderungen an Video, Audio, Bild, Text, HTML-Alert, Widget' },
   { uri: 'alertserver://docs/widgets', file: 'widgets.md', name: 'widgets', title: 'Widgets bauen: widget.json, SDK, Ereignisse, Stream-Protokoll' },
-  { uri: 'alertserver://docs/chat', file: 'chat.md', name: 'chat', title: 'Chat-Overlay aus Streamer.bot: Einrichtung, Profile, Einstellungen, GIFs' },
+  { uri: 'alertserver://docs/chat', file: 'chat.md', name: 'chat', title: 'Chat-Overlay aus Streamer.bot: Einrichtung, Einstellungen, GIFs, Overlays je Szene' },
   { uri: 'alertserver://docs/ki-prompt-widget', file: 'ki-prompt-widget.md', name: 'ki-prompt-widget', title: 'Vorgaben für KI-generierte Widgets und HTML-Alerts' },
   { uri: 'alertserver://sdk/widget-sdk.js', file: null, name: 'widget-sdk', title: 'Quelltext des Widget-SDK (/widget-sdk.js)', mime: 'text/javascript' },
 ];
@@ -635,7 +694,9 @@ const INSTRUCTIONS = `Streamer.bot Alert-Server: selbst gehosteter Alert-Dienst 
 - Alerts: Medium (Video/Sound/Bild/HTML) + Text-Vorlage mit Variablen aus Streamer.bot ({user}, {user|Ersatz}, **hervorheben**). Laufen in einer Warteschlange.
 - HTML-Alerts: HTML-Datei in den Medien, im Alert anhaken, Werte über htmlParams ("name={user}&count={count}") oder AlertServer.vars.
 - Widgets: HTML/JS-Overlays in den Ebenen background (z.B. Intro, Abspann) und persistent (z.B. Rahmen), laufen parallel unter den Alerts.
-  Widgets haben Profile (Einstellungen + Position), je Szene eine Browserquelle /widget/<id>/view?profil=<name>. Eingebaut: "chat" und "chat-gifs" (Chat aus Streamer.bot).
+- Overlays: Zusammenstellungen für je eine OBS-Browserquelle (/overlay = "standard", /overlay/<name>), z.B. eins pro Szene.
+  Jede Widget-Instanz im Overlay hat eigene Einstellungen, Position, Ebene, Reihenfolge; Alerts pro Overlay an/aus.
+  Einzelnes Widget mit Standard-Einstellungen: /widget/<id>/view. Eingebaut: "chat" und "chat-gifs" (Chat aus Streamer.bot).
 - Position/Größe: Mittelpunkt x/y auf 1920x1080 und scale in Prozent.
 - Zeitangaben in Sekunden.
 Arbeitsweise: zuerst server_info aufrufen. Vor dem Bauen von Widgets/HTML-Alerts die Ressourcen alertserver://docs/widgets und alertserver://docs/overlay-typen lesen.

@@ -1,6 +1,6 @@
 {
   "name": "Chat-GIFs",
-  "description": "Zeigt GIFs aus dem Chat (z.B. von T2/T3-Subs) getrennt vom Chat an – frei positionierbar, mit eigener Anzeigezeit. Browserquelle: /widget/chat-gifs/view (oder im Haupt-Overlay einschalten).",
+  "description": "Zeigt GIFs aus dem Chat (z.B. von T2/T3-Subs) getrennt vom Chat an – frei positionierbar, mit eigener Anzeigezeit. Im Tab „Overlays“ in ein Overlay einfügen oder einzeln: /widget/chat-gifs/view.",
   "version": "1.0.0",
   "author": "streamer.bot-alert-server",
   "layer": "persistent",

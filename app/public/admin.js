@@ -149,7 +149,7 @@
       layer = document.createElement('div');
       layer.className = 'layout-layer';
       layer.innerHTML = c.targets.map((t) => `
-        <div class="layout-handle t-${t.key}" data-key="${t.key}" hidden>
+        <div class="layout-handle ${t.cls || `t-${t.key}`}" data-key="${t.key}" hidden>
           <span class="lh-label"></span>${['nw', 'ne', 'sw', 'se'].map((c) => `<span class="lh-corner c-${c}" title="Größe ändern (oder Mausrad)"></span>`).join('')}
         </div>`).join('');
       wrap.appendChild(layer);
@@ -184,6 +184,10 @@
         const visible = r && r.width > 2 && r.height > 2;
         h.hidden = !visible;
         if (!visible) continue;
+        const sel = !!(cfg.isSelected && cfg.isSelected(t.key));
+        h.classList.toggle('sel', sel);
+        // kleinere Rahmen liegen oben, damit sie innerhalb großer (z.B. Vollbild-Widgets) anklickbar bleiben
+        h.style.zIndex = String((sel ? 2000000 : 1000000) - Math.min(999999, Math.round((r.width * r.height) / 4)));
         h.style.left = r.left * sc + 'px';
         h.style.top = r.top * sc + 'px';
         h.style.width = r.width * sc + 'px';
@@ -199,6 +203,7 @@
       const t = cfg.targets.find((x) => x.key === h.dataset.key);
       if (!t) return;
       e.preventDefault();
+      if (cfg.select) cfg.select(t.key);
       const box = h.getBoundingClientRect();
       drag = {
         t,
@@ -342,8 +347,12 @@
       box.classList.toggle('has-changes', n > 0);
       $('#saveTitle').textContent = list === null ? (t.empty || 'Nichts ausgewählt') : n ? `${n} ungespeicherte Änderung${n > 1 ? 'en' : ''}` : 'Keine Änderungen';
       $('#saveScope').textContent = t.scope ? t.scope() : '';
-      $('#saveList').innerHTML = (list || []).slice(0, 40).map((c) => `<li><b>${esc(c.label)}</b>${c.from !== undefined || c.to !== undefined
-        ? `: ${c.from !== undefined ? `<span class="from">${esc(fmtVal(c.from))}</span> → ` : ''}<span class="to">${esc(fmtVal(c.to))}</span>` : ''}</li>`).join('');
+      const val = (c) => {
+        if (c.from === undefined && c.to === undefined) return '';
+        if (c.to === undefined) return `: <span class="from">${esc(fmtVal(c.from))}</span>`;
+        return `: ${c.from !== undefined ? `<span class="from">${esc(fmtVal(c.from))}</span> → ` : ''}<span class="to">${esc(fmtVal(c.to))}</span>`;
+      };
+      $('#saveList').innerHTML = (list || []).slice(0, 40).map((c) => `<li><b>${esc(c.label)}</b>${val(c)}</li>`).join('');
       $('#saveBtn').disabled = busy || !n;
       $('#discardBtn').disabled = busy || !n;
       place();
@@ -384,7 +393,7 @@
   })();
 
   // ================================================================ Tabs
-  const TABS = ['alerts', 'media', 'widgets', 'chat', 'queue', 'style', 'mcp', 'setup'];
+  const TABS = ['alerts', 'media', 'overlays', 'widgets', 'chat', 'queue', 'style', 'mcp', 'setup'];
   function showTab(name) {
     if (!TABS.includes(name)) name = 'alerts';
     if (name !== currentTab && typeof saveBar !== 'undefined' && !saveBar.confirmLeave('Seite wechseln und ungespeicherte Änderungen verwerfen?')) {
@@ -401,6 +410,7 @@
     if (name === 'media') loadMedia();
     if (name === 'style') loadCss();
     if (name === 'mcp') loadMcp();
+    if (name === 'overlays') loadOverlays(true);
     if (name === 'chat') { chatFormFilled = false; loadChat(); }
     if (name === 'queue') { renderQueue(true); loadSession(); }
     if (name === 'widgets') loadWidgets();
@@ -985,6 +995,7 @@
     if (!$('#tab-queue').hidden) { renderQueue(); loadSession(); }
     if (!$('#tab-widgets').hidden && Date.now() - (window.__wLast || 0) > 3000) { window.__wLast = Date.now(); loadWidgets(); }
     if (!$('#tab-chat').hidden && Date.now() - (window.__cLast || 0) > 3000) { window.__cLast = Date.now(); loadChat(); }
+    if (!$('#tab-overlays').hidden && Date.now() - (window.__oLast || 0) > 5000) { window.__oLast = Date.now(); loadOverlays(); }
   }
 
   function renderQueue(force = false) {
@@ -1054,10 +1065,9 @@
   let selWidget = null; // id
   let widgetFormFor = null; // für welches Widget das Formular gefüllt ist
   let widgetLayout = { ...LAYOUT_DEFAULT.widget }; // Position im Formular (noch nicht gespeichert)
-  let widgetProfile = null; // im Editor gewähltes Profil
-  /** Rahmen eines Widgets: markierter Bereich (data-layout-box) im Widget, sonst die ganze Fläche */
-  function widgetRect(doc, id) {
-    const frame = doc.querySelector(`iframe.widget-frame[data-widget="${CSS.escape(id)}"]`);
+  /** Rahmen einer Widget-Instanz: markierter Bereich (data-layout-box) im Widget, sonst die ganze Fläche */
+  function widgetRect(doc, key) {
+    const frame = doc.querySelector(`iframe.widget-frame[data-key="${CSS.escape(key)}"]`);
     if (!frame) return null;
     const fr = frame.getBoundingClientRect();
     try {
@@ -1075,7 +1085,7 @@
     widgetLayout = p;
     fillLayoutRow($('#widgetLayout .layout-row'), p);
     saveBar.refresh();
-    widgetFrame().contentWindow.postMessage({ type: 'widget-layout', id: selWidget, layout: p }, location.origin);
+    widgetFrame().contentWindow.postMessage({ type: 'widget-layout', key: selWidget, layout: p }, location.origin);
   }
 
   async function loadWidgets() {
@@ -1110,8 +1120,8 @@
     renderWidgetEditor();
   });
 
-  function fieldInput(key, f, value) {
-    const id = `wf-${key}`;
+  function fieldInput(key, f, value, prefix = 'wf') {
+    const id = `${prefix}-${key}`;
     const desc = f.description ? `<span class="field-desc">${esc(f.description)}</span>` : '';
     const label = (inner) => `<label for="${id}">${esc(f.label)}${inner}${desc}</label>`;
     switch (f.type) {
@@ -1140,9 +1150,9 @@
     }
   }
 
-  function readWidgetFields() {
+  function readWidgetFields(container = '#wFields') {
     const out = {};
-    $$('#wFields [data-key]').forEach((el) => {
+    $$(`${container} [data-key]`).forEach((el) => {
       const k = el.dataset.key;
       if (el.type === 'checkbox') out[k] = el.checked;
       else if (el.type === 'number' || el.type === 'range') out[k] = Number(el.value);
@@ -1155,12 +1165,9 @@
       const out = $(`[data-out="${e.target.dataset.key}"]`, $('#wFields'));
       if (out) out.textContent = e.target.value;
     }
-    // Vorschau zeigt Änderungen sofort (gespeichert wird erst mit „Einstellungen speichern“)
+    // Vorschau zeigt Änderungen sofort (gespeichert wird über die Speicherleiste)
     const w = widgetsList.find((x) => x.id === selWidget);
-    if (w) {
-      const prof = (w.profiles || {})[widgetProfile] || {};
-      widgetFrame().contentWindow.postMessage({ type: 'widget-settings', id: w.id, settings: { ...(prof.settings || w.settings), ...readWidgetFields() } }, location.origin);
-    }
+    if (w) widgetFrame().contentWindow.postMessage({ type: 'widget-settings', key: w.id, settings: { ...w.settings, ...readWidgetFields() } }, location.origin);
   });
   $('#wFields').addEventListener('change', (e) => {
     if (e.target.type === 'checkbox' || e.target.tagName === 'SELECT') $('#wFields').dispatchEvent(new Event('input'));
@@ -1176,13 +1183,10 @@
     $('#wStatus').className = 'status ' + (w.running ? 'gespielt' : 'entfernt');
     if (widgetFormFor === w.id) return; // Formular nicht beim Tippen überschreiben
     widgetFormFor = w.id;
-    const names = Object.keys(w.profiles || {});
-    if (!widgetProfile || !names.includes(widgetProfile)) widgetProfile = w.activeProfile || names[0];
-    const prof = (w.profiles || {})[widgetProfile] || { settings: w.settings, layout: w.layout };
-    $('#wProfile').innerHTML = names.map((n) => `<option value="${esc(n)}" ${n === widgetProfile ? 'selected' : ''}>${esc(n)}${n === w.activeProfile ? ' (Haupt-Overlay)' : ''}</option>`).join('');
-    $('#wProfileDelete').disabled = names.length <= 1;
-    $('#wProfileActivate').disabled = widgetProfile === w.activeProfile;
-    $('#wProfileUrl').textContent = `${location.origin}/widget/${w.id}/view?profil=${encodeURIComponent(widgetProfile)}`;
+    const used = w.usedIn || [];
+    $('#wUsedIn').innerHTML = used.length
+      ? `In Overlays: ${used.map((u) => `<a href="#overlays" data-ov="${esc(u.name)}">${esc(u.name)}</a>${u.count > 1 ? ` (${u.count}×)` : ''}`).join(', ')}`
+      : 'In keinem Overlay – im Tab <a href="#overlays">Overlays</a> hinzufügen oder einzeln über die Adresse unten einbinden.';
     $('#wStart').hidden = !!w.alwaysOn;
     $('#wStop').hidden = !!w.alwaysOn;
     $('#wStartBox').hidden = !!w.alwaysOn;
@@ -1193,23 +1197,20 @@
     const sd = Object.entries(w.startData || {}).slice(0, 3).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
     $('#wStartExample').textContent = `${location.origin}/widget/${w.id}/start${sd ? '?' + sd : ''}`;
     const keys = Object.keys(w.fields || {});
-    $('#wFields').innerHTML = keys.map((k) => fieldInput(k, w.fields[k], prof.settings[k])).join('');
+    $('#wFields').innerHTML = keys.map((k) => fieldInput(k, w.fields[k], w.settings[k])).join('');
     $('#wNoFields').hidden = keys.length > 0;
-    $('#wLayer').value = w.layer;
-    $('#wOrder').value = w.order;
-    $('#wShowInMain').checked = w.showInMain;
-    widgetLayout = { ...LAYOUT_DEFAULT.widget, ...(prof.layout || {}) };
+    widgetLayout = { ...LAYOUT_DEFAULT.widget, ...(w.layout || {}) };
     fillLayoutRow($('#widgetLayout .layout-row'), widgetLayout);
     widgetBase = null;
     requestAnimationFrame(() => {
-      widgetBase = { settings: readWidgetFields(), layer: w.layer, order: w.order, showInMain: w.showInMain, layout: { ...widgetLayout } };
+      widgetBase = { settings: readWidgetFields(), layout: { ...widgetLayout } };
       saveBar.refresh();
     });
     if (!$('#tab-widgets').hidden) {
       layoutEd.attach({
         frame: widgetFrame(),
         targets: [{
-          key: 'widget', label: w.name,
+          key: 'widget', cls: 't-widget', label: w.name,
           rect: (d) => widgetRect(d, w.id),
           get: () => widgetLayout, set: setWidgetPos,
         }],
@@ -1218,8 +1219,7 @@
     const o = location.origin;
     const urls = [
       ...(w.alwaysOn ? [] : [['start', 'starten'], ['stop', 'stoppen'], ['toggle', 'umschalten']].map(([a, t]) => [`${o}/widget/${w.id}/${a}`, t])),
-      [`${o}/widget/${w.id}/view?profil=${encodeURIComponent(widgetProfile)}`, `eigene Browserquelle mit Profil „${widgetProfile}“`],
-      [`${o}/widget/${w.id}/profil?name=${encodeURIComponent(widgetProfile)}`, 'Haupt-Overlay auf dieses Profil umschalten (z.B. per Streamer.bot)'],
+      [`${o}/widget/${w.id}/view`, 'nur dieses Widget als eigene Browserquelle (Standard-Einstellungen)'],
     ];
     $('#wUrls').innerHTML = urls.map(([u, t], i) => `
       <div class="copy-row"><code id="wUrl${i}">${esc(u)}</code><button class="btn small sec" data-copy="wUrl${i}">Kopieren</button>
@@ -1271,7 +1271,7 @@
   $('#wPreview').onclick = () => widgetPreview(false);
   $('#wLayoutEdit').onclick = () => {
     widgetPreview(true);
-    toast('Rahmen in der Vorschau ziehen oder an der Ecke skalieren, dann „Anzeige speichern“.');
+    toast('Rahmen in der Vorschau ziehen oder an der Ecke skalieren, dann speichern (Speicherleiste).');
   };
   $('#widgetLayout').addEventListener('input', (e) => {
     if (!e.target.dataset.k) return;
@@ -1285,48 +1285,7 @@
     else setWidgetPos({ ...LAYOUT_DEFAULT.widget });
   });
   $('#wStopPreview').onclick = () => visiblePreview().contentWindow.postMessage({ type: 'widget-stop' }, location.origin);
-  // ---------------- Profile
-  $('#wProfile').onchange = (e) => {
-    if (!saveBar.confirmLeave('Profil wechseln und ungespeicherte Änderungen verwerfen?')) {
-      e.target.value = widgetProfile;
-      return;
-    }
-    widgetProfile = e.target.value;
-    widgetFormFor = null;
-    renderWidgetEditor();
-    widgetPreview(false);
-  };
-  async function profileAction(body, msg) {
-    if (!saveBar.confirmLeave('Vorher ungespeicherte Änderungen an diesem Profil verwerfen?')) return null;
-    try {
-      const r = await api('POST', '/api/widgets/profile', { id: selWidget, ...body });
-      toast(msg);
-      widgetFormFor = null;
-      await loadWidgets();
-      return r;
-    } catch (e) { fail(e); return null; }
-  }
-  $('#wProfileNew').onclick = async () => {
-    const name = prompt(`Name des neuen Profils (Kopie von „${widgetProfile}“), z.B. gross:`);
-    if (!name) return;
-    const before = Object.keys((widgetsList.find((x) => x.id === selWidget) || {}).profiles || {});
-    const r = await profileAction({ action: 'create', name, copyFrom: widgetProfile }, 'Profil angelegt');
-    if (r) { widgetProfile = Object.keys(r.widget.profiles).find((n) => !before.includes(n)) || widgetProfile; widgetFormFor = null; renderWidgetEditor(); }
-  };
-  $('#wProfileRename').onclick = async () => {
-    const to = prompt('Neuer Name für das Profil:', widgetProfile);
-    if (!to || to === widgetProfile) return;
-    const before = Object.keys((widgetsList.find((x) => x.id === selWidget) || {}).profiles || {});
-    const r = await profileAction({ action: 'rename', from: widgetProfile, to }, 'Profil umbenannt');
-    if (r) { widgetProfile = Object.keys(r.widget.profiles).find((n) => !before.includes(n)) || widgetProfile; widgetFormFor = null; renderWidgetEditor(); }
-  };
-  $('#wProfileDelete').onclick = async () => {
-    if (!confirm(`Profil „${widgetProfile}“ löschen? Browserquellen mit diesem Profil zeigen danach das Haupt-Profil.`)) return;
-    widgetProfile = null;
-    await profileAction({ action: 'delete', name: $('#wProfile').value }, 'Profil gelöscht');
-  };
-  $('#wProfileActivate').onclick = () => profileAction({ action: 'activate', name: widgetProfile }, `Haupt-Overlay nutzt jetzt „${widgetProfile}“`);
-  $('#wSendChat').onclick = async () => {
+  $('#wSendChat').onclick = async (_e, target) => {
     const samples = [
       ['Zuschauer42', 'Hallo zusammen! Kappa', ''], ['ModMaxi', 'Bitte nett bleiben im Chat', 'mod'],
       ['VipVera', 'Was für ein Play PogChamp PogChamp', 'vip'], ['SubSusi', 'Gerade resubbed, 12 Monate!', 'sub'],
@@ -1335,7 +1294,7 @@
     const [user, text, role] = samples[Math.floor(Math.random() * samples.length)];
     try {
       const r = await api('POST', '/api/chat/test', { user, text, role, preview: true });
-      widgetFrame().contentWindow.postMessage({ type: 'widget-chat', message: r.message }, location.origin);
+      (target || widgetFrame()).contentWindow.postMessage({ type: 'widget-chat', message: r.message }, location.origin);
     } catch (e) { fail(e); }
   };
 
@@ -1352,38 +1311,25 @@
   };
   // ---------------- Speichern über die Speicherleiste
   let widgetBase = null; // gespeicherter Stand im Formular
-  const widgetCurrent = () => ({
-    settings: readWidgetFields(), layer: $('#wLayer').value, order: parseInt($('#wOrder').value, 10) || 0,
-    showInMain: $('#wShowInMain').checked, layout: { ...widgetLayout },
-  });
+  const widgetCurrent = () => ({ settings: readWidgetFields(), layout: { ...widgetLayout } });
   saveTargets.widgets = {
     empty: 'Kein Widget ausgewählt',
     active: () => !!(widgetBase && widgetsList.find((x) => x.id === selWidget)),
     scope: () => {
       const w = widgetsList.find((x) => x.id === selWidget);
-      return w ? `${w.name} · Profil „${widgetProfile}“` : '';
+      return w ? `${w.name} · Standard` : '';
     },
     diff() {
       const w = widgetsList.find((x) => x.id === selWidget);
       const cur = widgetCurrent();
       const fields = Object.entries(w.fields || {}).map(([k, f]) => [k, f.label]);
-      return [
-        ...diffBy(fields, widgetBase.settings, cur.settings),
-        ...diffBy([['layer', 'Ebene'], ['order', 'Reihenfolge'], ['showInMain', 'im Haupt-Overlay']], widgetBase, cur),
-        ...diffPos('Position', widgetBase.layout, cur.layout),
-      ];
+      return [...diffBy(fields, widgetBase.settings, cur.settings), ...diffPos('Position (Einzelansicht)', widgetBase.layout, cur.layout)];
     },
     async save() {
       const cur = widgetCurrent();
-      const settingsChanged = JSON.stringify(cur.settings) !== JSON.stringify(widgetBase.settings);
-      const displayChanged = ['layer', 'order', 'showInMain', 'layout'].some((k) => JSON.stringify(cur[k]) !== JSON.stringify(widgetBase[k]));
-      if (settingsChanged) await api('POST', '/api/widgets/settings', { id: selWidget, settings: cur.settings, profile: widgetProfile });
-      if (displayChanged) {
-        await api('POST', '/api/widgets/options', {
-          id: selWidget, options: { layer: cur.layer, order: cur.order, showInMain: cur.showInMain, layout: cur.layout, profile: widgetProfile },
-        });
-      }
-      toast('Gespeichert – gilt sofort, auch im laufenden Stream');
+      if (JSON.stringify(cur.settings) !== JSON.stringify(widgetBase.settings)) await api('POST', '/api/widgets/settings', { id: selWidget, settings: cur.settings });
+      if (JSON.stringify(cur.layout) !== JSON.stringify(widgetBase.layout)) await api('POST', '/api/widgets/options', { id: selWidget, options: { layout: cur.layout } });
+      toast('Gespeichert');
       widgetFormFor = null;
       await loadWidgets();
     },
@@ -1392,8 +1338,8 @@
       renderWidgetEditor();
       const w = widgetsList.find((x) => x.id === selWidget);
       if (w) {
-        widgetFrame().contentWindow.postMessage({ type: 'widget-settings', id: w.id, settings: widgetBase.settings }, location.origin);
-        widgetFrame().contentWindow.postMessage({ type: 'widget-layout', id: w.id, layout: widgetBase.layout }, location.origin);
+        widgetFrame().contentWindow.postMessage({ type: 'widget-settings', key: w.id, settings: widgetBase.settings }, location.origin);
+        widgetFrame().contentWindow.postMessage({ type: 'widget-layout', key: w.id, layout: widgetBase.layout }, location.origin);
       }
     },
   };
@@ -1435,6 +1381,305 @@
   ['dragenter', 'dragover'].forEach((ev) => wdz.addEventListener(ev, (e) => { e.preventDefault(); wdz.classList.add('over'); }));
   ['dragleave', 'drop'].forEach((ev) => wdz.addEventListener(ev, (e) => { e.preventDefault(); wdz.classList.remove('over'); }));
   wdz.addEventListener('drop', (e) => uploadWidgetZip(e.dataTransfer.files[0]));
+
+
+  // ================================================================ Overlays (Zusammenstellungen)
+  let ovList = [];
+  let ovWidgets = [];
+  let ovSel = null;    // Name des gewählten Overlays
+  let ovBase = null;   // gespeicherter Stand
+  let ovDraft = null;  // bearbeiteter Stand
+  let ovItem = null;   // gewählte Instanz (iid)
+  const ovFrame = () => $('#tab-overlays .preview-frame');
+  const ovUrlOf = (n) => `${location.origin}/overlay${n === 'standard' ? '' : `/${encodeURIComponent(n)}`}`;
+  const ovW = (id) => ovWidgets.find((w) => w.id === id);
+  const newIid = () => Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, '0')).join('');
+  /** Anzeigename einer Instanz: Widget-Name, bei mehrfacher Verwendung mit Nummer */
+  function itemName(it, items = (ovDraft ? ovDraft.items : [])) {
+    const w = ovW(it.widget);
+    const same = items.filter((x) => x.widget === it.widget);
+    return `${w ? w.name : it.widget}${same.length > 1 ? ` #${same.indexOf(it) + 1}` : ''}`;
+  }
+
+  async function loadOverlays(select = false) {
+    let r;
+    try { r = await api('GET', '/api/overlays'); } catch (e) { return fail(e); }
+    ovList = r.overlays;
+    ovWidgets = r.widgets;
+    if (!ovSel || !ovList.some((o) => o.name === ovSel)) ovSel = ovList.length ? ovList[0].name : null;
+    renderOvList();
+    if (select || !ovDraft || ovDraft.name !== ovSel) selectOverlay(ovSel, true);
+    else renderOvItems(); // nur Status (läuft/gestoppt) aktualisieren
+  }
+  function renderOvList() {
+    $('#ovList').innerHTML = ovList.map((o) => `
+      <li data-name="${esc(o.name)}" class="${o.name === ovSel ? 'active' : ''}">
+        <span class="dot ${o.alerts ? '' : 'off'}" title="${o.alerts ? 'mit Alerts' : 'ohne Alerts'}"></span>
+        <span class="nm">${esc(o.name)}</span>
+        <span class="meta">${o.items.length} Widget${o.items.length === 1 ? '' : 's'}</span>
+      </li>`).join('');
+  }
+  $('#ovList').addEventListener('click', (e) => {
+    const li = e.target.closest('li[data-name]');
+    if (!li || li.dataset.name === ovSel) return;
+    if (!saveBar.confirmLeave('Ungespeicherte Änderungen an diesem Overlay verwerfen?')) return;
+    selectOverlay(li.dataset.name);
+  });
+  function selectOverlay(name, keepItem = false) {
+    const o = ovList.find((x) => x.name === name);
+    ovSel = o ? o.name : null;
+    ovBase = o ? clone(o) : null;
+    ovDraft = o ? clone(o) : null;
+    if (!keepItem || !ovDraft || !ovDraft.items.some((i) => i.iid === ovItem)) ovItem = ovDraft && ovDraft.items[0] ? ovDraft.items[0].iid : null;
+    renderOvList();
+    renderOvEditor();
+    previewOverlay();
+  }
+  function renderOvEditor() {
+    $('#ovEmpty').hidden = !!ovDraft;
+    $('#ovEditor').hidden = !ovDraft;
+    if (!ovDraft) return;
+    const std = ovDraft.name === 'standard';
+    $('#ovTitle').textContent = ovDraft.name;
+    $('#ovUrl').textContent = ovUrlOf(ovDraft.name);
+    $('#ovRename').hidden = std;
+    $('#ovDelete').hidden = std;
+    $('#ovAlerts').checked = ovDraft.alerts !== false;
+    $('#ovAddSel').innerHTML = ovWidgets.map((w) => `<option value="${esc(w.id)}">${esc(w.name)}${w.builtin ? ' (eingebaut)' : ''}</option>`).join('');
+    renderOvItems();
+    renderOvItem();
+  }
+  function renderOvItems() {
+    if (!ovDraft) return;
+    $('#ovItemsEmpty').hidden = ovDraft.items.length > 0;
+    $('#ovItems').innerHTML = ovDraft.items.map((it) => {
+      const w = ovW(it.widget);
+      const run = w && w.running;
+      return `<li data-iid="${esc(it.iid)}" class="${it.iid === ovItem ? 'active' : ''}">
+        <span class="dot ${run ? '' : 'off'}" title="${run ? 'läuft' : 'gestoppt – erscheint erst nach dem Start'}"></span>
+        <span class="nm">${esc(itemName(it))}</span>
+        <span class="layer-tag">${it.layer === 'persistent' ? 'dauerhaft' : 'Hintergrund'} · ${it.order}</span>
+        <button class="btn small sec" data-act="remove" title="Aus diesem Overlay entfernen">✕</button>
+      </li>`;
+    }).join('');
+  }
+  $('#ovItems').addEventListener('click', (e) => {
+    const li = e.target.closest('li[data-iid]');
+    if (!li) return;
+    if (e.target.closest('[data-act=remove]')) {
+      const it = ovDraft.items.find((x) => x.iid === li.dataset.iid);
+      ovDraft.items = ovDraft.items.filter((x) => x.iid !== li.dataset.iid);
+      ovFrame().contentWindow.postMessage({ type: 'overlay-item-remove', key: li.dataset.iid }, location.origin);
+      if (ovItem === li.dataset.iid) ovItem = ovDraft.items[0] ? ovDraft.items[0].iid : null;
+      toast(`„${it ? itemName(it, [...ovDraft.items, it]) : 'Widget'}“ entfernt – speichern nicht vergessen`);
+      renderOvItems();
+      renderOvItem();
+      attachOvLayout();
+      saveBar.refresh();
+      return;
+    }
+    selectOvItem(li.dataset.iid);
+  });
+  function selectOvItem(iid) {
+    if (iid === ovItem) return;
+    ovItem = iid;
+    renderOvItems();
+    renderOvItem();
+  }
+  function renderOvItem() {
+    const it = ovDraft && ovDraft.items.find((x) => x.iid === ovItem);
+    $('#ovItemBox').hidden = !it;
+    if (!it) return;
+    const w = ovW(it.widget) || { fields: {}, name: it.widget };
+    $('#ovItemTitle').textContent = itemName(it);
+    $('#ovLayer').value = it.layer;
+    $('#ovOrder').value = it.order;
+    $('#ovItemState').textContent = w.alwaysOn ? 'läuft immer' : w.running ? 'läuft gerade' : 'gestoppt – im Stream erst nach /widget/' + it.widget + '/start sichtbar';
+    fillLayoutRow($('#ovLayout .layout-row'), it.layout);
+    const keys = Object.keys(w.fields || {});
+    $('#ovFields').innerHTML = keys.map((k) => fieldInput(k, w.fields[k], it.settings[k], `of-${it.iid}`)).join('');
+    $('#ovNoFields').hidden = keys.length > 0;
+  }
+  const curItem = () => ovDraft && ovDraft.items.find((x) => x.iid === ovItem);
+  function pushItem(it) {
+    const w = ovW(it.widget);
+    ovFrame().contentWindow.postMessage({ type: 'overlay-item', key: it.iid, item: it, w: w && { id: w.id, src: w.src, fadeOut: w.fadeOut, startData: w.startData } }, location.origin);
+  }
+  // Einstellungen der Instanz -> Entwurf + Vorschau
+  $('#ovFields').addEventListener('input', (e) => {
+    const it = curItem();
+    if (!it) return;
+    if (e.target.type === 'range') {
+      const out = $(`[data-out="${e.target.dataset.key}"]`, $('#ovFields'));
+      if (out) out.textContent = e.target.value;
+    }
+    it.settings = { ...it.settings, ...readWidgetFields('#ovFields') };
+    ovFrame().contentWindow.postMessage({ type: 'widget-settings', key: it.iid, settings: it.settings }, location.origin);
+  });
+  $('#ovFields').addEventListener('change', (e) => {
+    if (e.target.type === 'checkbox' || e.target.tagName === 'SELECT') $('#ovFields').dispatchEvent(new Event('input'));
+  });
+  $('#ovLayer').addEventListener('change', () => {
+    const it = curItem();
+    if (!it) return;
+    it.layer = $('#ovLayer').value;
+    pushItem(it);
+    renderOvItems();
+  });
+  $('#ovOrder').addEventListener('input', () => {
+    const it = curItem();
+    if (!it) return;
+    it.order = parseInt($('#ovOrder').value, 10) || 0;
+    pushItem(it);
+    renderOvItems();
+  });
+  $('#ovAlerts').addEventListener('change', () => { ovDraft.alerts = $('#ovAlerts').checked; });
+  function setItemPos(iid, p) {
+    const it = ovDraft.items.find((x) => x.iid === iid);
+    if (!it) return;
+    it.layout = p;
+    if (iid === ovItem) fillLayoutRow($('#ovLayout .layout-row'), p);
+    ovFrame().contentWindow.postMessage({ type: 'widget-layout', key: iid, layout: p }, location.origin);
+    saveBar.refresh();
+  }
+  $('#ovLayout').addEventListener('input', (e) => {
+    const it = curItem();
+    if (!it || !e.target.dataset.k) return;
+    setItemPos(it.iid, readLayoutRow($('#ovLayout .layout-row'), it.layout));
+  });
+  $('#ovLayout').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-act]');
+    const it = curItem();
+    if (!b || !it) return;
+    e.preventDefault();
+    const w = ovW(it.widget);
+    if (b.dataset.act === 'hcenter') setItemPos(it.iid, { ...it.layout, x: 960 });
+    else setItemPos(it.iid, { ...((w && w.layout) || LAYOUT_DEFAULT.widget) });
+  });
+  $('#ovAdd').onclick = () => {
+    const w = ovW($('#ovAddSel').value);
+    if (!w || !ovDraft) return;
+    const it = { iid: newIid(), widget: w.id, settings: clone(w.settings), layout: clone(w.layout), layer: w.layer, order: w.order };
+    ovDraft.items.push(it);
+    ovItem = it.iid;
+    pushItem(it);
+    renderOvItems();
+    renderOvItem();
+    attachOvLayout();
+    saveBar.refresh();
+  };
+  /** Vorschau: alle Instanzen (auch gestoppte), Rahmen zum Verschieben/Auswählen */
+  function previewOverlay() {
+    if (!ovDraft) return;
+    const items = ovDraft.items.map((it) => {
+      const w = ovW(it.widget) || {};
+      return { key: it.iid, w: { id: it.widget, src: w.src, fadeOut: w.fadeOut, startData: w.startData }, item: it };
+    }).filter((x) => x.w.src);
+    ovFrame().contentWindow.postMessage({ type: 'overlay-preview', items, muted: false }, location.origin);
+    attachOvLayout();
+  }
+  function attachOvLayout() {
+    if ($('#tab-overlays').hidden || !ovDraft) return;
+    layoutEd.attach({
+      frame: ovFrame(),
+      select: (key) => selectOvItem(key),
+      isSelected: (key) => key === ovItem,
+      targets: ovDraft.items.map((it) => ({
+        key: it.iid, cls: 't-widget', label: itemName(it),
+        rect: (d) => widgetRect(d, it.iid),
+        get: () => it.layout, set: (pos) => setItemPos(it.iid, pos),
+      })),
+    });
+  }
+  $('#ovReload').onclick = previewOverlay;
+  // Overlay-Liste: anlegen, kopieren, umbenennen, löschen (sofort)
+  async function ovAction(url, body, msg, selectName) {
+    try {
+      const r = await api('POST', url, body);
+      toast(msg);
+      if (selectName) ovSel = typeof selectName === 'function' ? selectName(r) : selectName;
+      await loadOverlays(true);
+    } catch (e) { fail(e); }
+  }
+  $('#ovNew').onclick = () => {
+    if (!saveBar.confirmLeave()) return;
+    const name = prompt('Name des neuen Overlays (wird Teil der Adresse, z.B. gameplay):');
+    if (name) ovAction('/api/overlays/create', { name }, 'Overlay angelegt', (r) => r.overlay.name);
+  };
+  $('#ovCopy').onclick = () => {
+    if (!saveBar.confirmLeave()) return;
+    const name = prompt(`Name der Kopie von „${ovSel}“:`, `${ovSel}-kopie`);
+    if (name) ovAction('/api/overlays/create', { name, copyFrom: ovSel }, 'Overlay kopiert', (r) => r.overlay.name);
+  };
+  $('#ovRename').onclick = () => {
+    if (!saveBar.confirmLeave()) return;
+    const to = prompt(`Neuer Name für „${ovSel}“ (die Adresse ändert sich – OBS-Quelle anpassen!):`, ovSel);
+    if (to && to !== ovSel) ovAction('/api/overlays/rename', { from: ovSel, to }, 'Overlay umbenannt', (r) => r.overlay.name);
+  };
+  $('#ovDelete').onclick = () => {
+    if (!confirm(`Overlay „${ovSel}“ löschen? Die OBS-Quelle ${ovUrlOf(ovSel)} zeigt danach nichts mehr.`)) return;
+    ovDraft = null;
+    ovAction('/api/overlays/delete', { name: ovSel }, 'Overlay gelöscht', 'standard');
+  };
+  // Tests an die Vorschau
+  $('#ovSendChat').onclick = () => $('#wSendChat').onclick.call(null, null, ovFrame());
+  $('#ovSendEvent').onclick = () => {
+    ovFrame().contentWindow.postMessage({ type: 'widget-event', event: { id: 'test-' + Date.now(), at: Date.now(), kind: 'event', type: 'first-words', data: { user: 'TestUser' } } }, location.origin);
+    toast('Ereignis an die Vorschau gesendet');
+  };
+  $('#ovSendAlert').onclick = async () => {
+    if (!ovDraft.alerts) return toast('Alerts sind in diesem Overlay ausgeschaltet', 'warn');
+    const a = alerts.find((x) => x.media.length) || alerts[0];
+    if (!a) return toast('Noch kein Alert angelegt', 'warn');
+    try {
+      const r = await api('POST', '/api/alerts/render', { alert: a, vars: { ...(a.lastVars || {}), ...(a.testVars || {}) } });
+      ovFrame().contentWindow.postMessage({ type: 'play', alert: r.alert }, location.origin);
+    } catch (e) { fail(e); }
+  };
+  // Speicherleiste
+  saveTargets.overlays = {
+    empty: 'Kein Overlay ausgewählt',
+    active: () => !!(ovDraft && ovBase),
+    scope: () => `Overlay „${ovSel}“`,
+    diff() {
+      const out = [];
+      if ((ovBase.alerts !== false) !== (ovDraft.alerts !== false)) out.push({ label: 'Alerts', from: ovBase.alerts !== false, to: ovDraft.alerts !== false });
+      for (const it of ovDraft.items) {
+        const b = ovBase.items.find((x) => x.iid === it.iid);
+        const name = itemName(it);
+        if (!b) { out.push({ label: 'Widget hinzugefügt', to: name }); continue; }
+        const w = ovW(it.widget) || { fields: {} };
+        const fields = Object.entries(w.fields || {}).map(([k, f]) => [k, `${name}: ${f.label}`]);
+        out.push(...diffBy(fields, b.settings, it.settings));
+        out.push(...diffBy([['layer', `${name}: Ebene`], ['order', `${name}: Reihenfolge`]], b, it));
+        out.push(...diffPos(name, b.layout, it.layout));
+      }
+      for (const b of ovBase.items) if (!ovDraft.items.some((x) => x.iid === b.iid)) out.push({ label: 'Widget entfernt', from: itemName(b, ovBase.items) });
+      return out;
+    },
+    async save() {
+      const r = await api('PUT', `/api/overlays/${encodeURIComponent(ovSel)}`, { alerts: ovDraft.alerts !== false, items: ovDraft.items });
+      toast('Overlay gespeichert – gilt sofort in OBS');
+      const i = ovList.findIndex((o) => o.name === ovSel);
+      if (i >= 0) ovList[i] = r.overlay;
+      ovBase = clone(r.overlay);
+      ovDraft = clone(r.overlay);
+      renderOvList();
+      renderOvEditor();
+      attachOvLayout();
+    },
+    discard() {
+      ovDraft = clone(ovBase);
+      if (!ovDraft.items.some((i) => i.iid === ovItem)) ovItem = ovDraft.items[0] ? ovDraft.items[0].iid : null;
+      renderOvEditor();
+      previewOverlay();
+    },
+  };
+  // "In Overlays: …"-Links im Widgets-Tab
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest('a[data-ov]');
+    if (a) ovSel = a.dataset.ov;
+  });
 
   // ================================================================ Stream-Protokoll
   let lastSessionJson = '';

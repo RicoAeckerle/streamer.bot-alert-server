@@ -1,6 +1,6 @@
 {
   "name": "Chat",
-  "description": "Twitch-Chat aus Streamer.bot als Overlay. Verbindung im Tab „Chat“ einrichten. Für verschiedene Szenen Profile anlegen und je Profil eine Browserquelle /widget/chat/view?profil=<name> verwenden.",
+  "description": "Twitch-Chat aus Streamer.bot als Overlay. Verbindung im Tab „Chat“ einrichten. Im Tab „Overlays“ in ein Overlay einfügen – pro Szene ein Overlay mit eigener Größe und Position.",
   "version": "1.0.0",
   "author": "streamer.bot-alert-server",
   "layer": "persistent",

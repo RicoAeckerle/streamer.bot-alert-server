@@ -123,10 +123,26 @@ function connect() {
     return;
   }
   ws = sock;
+  // Neuer Versuch – genau einmal pro Socket (Node meldet bei "nicht erreichbar" oft nur "error", kein "close")
+  const retry = (msg) => {
+    if (sock.__retry) return;
+    sock.__retry = true;
+    if (helloTimer) clearTimeout(helloTimer);
+    try { sock.close(); } catch { /* egal */ }
+    if (ws !== sock) return; // inzwischen ersetzt (z.B. neue Einstellungen)
+    ws = null;
+    for (const cb of pending.values()) cb({ status: 'error', error: 'Verbindung getrennt' });
+    pending.clear();
+    if (!settings.enabled) return setStatus('aus');
+    if (status.state !== 'fehler' || !msg) setStatus('getrennt', msg || `Verbindung zu ${settings.host}:${settings.port} getrennt – neuer Versuch …`);
+    clearTimeout(reconnectTimer);
+    reconnectTimer = setTimeout(connect, backoff);
+    backoff = Math.min(backoff * 2, 30000);
+  };
   let helloTimer = setTimeout(() => {
     if (ws === sock && status.state === 'verbinde') {
       setStatus('fehler', 'Keine Begrüßung von Streamer.bot – ist das wirklich der Streamer.bot-WebSocket-Server?');
-      try { sock.close(); } catch { /* egal */ }
+      retry();
     }
   }, 8000);
   sock.addEventListener('message', (ev) => {
@@ -143,27 +159,17 @@ function connect() {
       helloTimer = null;
       onHello(msg).catch((e) => {
         setStatus('fehler', e.message);
-        try { sock.close(); } catch { /* egal */ }
+        retry(e.message);
       });
       return;
     }
     if (msg.event && msg.data) onEvent(msg);
   });
-  sock.addEventListener('close', () => {
-    if (helloTimer) clearTimeout(helloTimer);
-    if (ws !== sock) return;
-    ws = null;
-    for (const cb of pending.values()) cb({ status: 'error', error: 'Verbindung getrennt' });
-    pending.clear();
-    if (!settings.enabled) return setStatus('aus');
-    if (status.state !== 'fehler') setStatus('getrennt', `Verbindung zu ${settings.host}:${settings.port} getrennt – neuer Versuch …`);
-    reconnectTimer = setTimeout(connect, backoff);
-    backoff = Math.min(backoff * 2, 30000);
-  });
+  sock.addEventListener('close', () => retry(status.state === 'fehler' ? status.error : ''));
   sock.addEventListener('error', () => {
-    if (ws === sock && status.state === 'verbinde') {
-      setStatus('getrennt', `${settings.host}:${settings.port} nicht erreichbar – läuft der WebSocket-Server in Streamer.bot (Adresse 0.0.0.0, Port ${settings.port})?`);
-    }
+    retry(status.state === 'verbinde'
+      ? `${settings.host}:${settings.port} nicht erreichbar – läuft der WebSocket-Server in Streamer.bot (Adresse 0.0.0.0, Port ${settings.port})? Neuer Versuch …`
+      : '');
   });
 }
 

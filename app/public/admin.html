@@ -26,6 +26,7 @@
 <nav class="tabs">
   <a href="#alerts" data-tab="alerts">Alerts</a>
   <a href="#media" data-tab="media">Medien</a>
+  <a href="#overlays" data-tab="overlays">Overlays</a>
   <a href="#widgets" data-tab="widgets">Widgets</a>
   <a href="#chat" data-tab="chat">Chat</a>
   <a href="#queue" data-tab="queue">Warteschlange &amp; Verlauf</a>
@@ -173,6 +174,101 @@
   </section>
 
   <!-- ============================================================ WIDGETS -->
+  <!-- ============================================================ OVERLAYS -->
+  <section id="tab-overlays" class="tab" hidden>
+    <div class="alerts-layout">
+      <aside class="panel list-panel">
+        <div class="panel-head">
+          <h2>Overlays</h2>
+          <button id="ovNew" class="btn small">+ Neu</button>
+        </div>
+        <ul id="ovList" class="alert-list"></ul>
+        <p class="hint">Jedes Overlay ist eine eigene OBS-Browserquelle <code>/overlay/&lt;name&gt;</code> (1920 × 1080) –
+          z.B. eins pro Szene. „standard“ ist <code>/overlay</code>.</p>
+      </aside>
+
+      <div class="editor-col">
+        <div id="ovEmpty" class="panel empty">Wähle links ein Overlay aus.</div>
+        <div id="ovEditor" class="panel" hidden>
+          <div class="panel-head">
+            <h2 id="ovTitle">Overlay</h2>
+            <div class="btn-row">
+              <button id="ovCopy" class="btn small sec">Kopieren</button>
+              <button id="ovRename" class="btn small sec">Umbenennen</button>
+              <button id="ovDelete" class="btn small danger">Löschen</button>
+            </div>
+          </div>
+          <p>OBS-Browserquelle (1920 × 1080):</p>
+          <div class="copy-row"><code id="ovUrl"></code><button class="btn small sec" data-copy="ovUrl">Kopieren</button></div>
+          <label class="switch-row"><input type="checkbox" id="ovAlerts"> Alerts in diesem Overlay anzeigen <small class="hint">(Warteschlange, Position pro Alert)</small></label>
+
+          <div class="sub-box">
+            <h3>Widgets in diesem Overlay <small>anklicken zum Bearbeiten – auch in der Vorschau</small></h3>
+            <ul id="ovItems" class="ov-items"></ul>
+            <p id="ovItemsEmpty" class="hint">Noch keine Widgets – unten hinzufügen.</p>
+            <div class="profile-row">
+              <select id="ovAddSel"></select>
+              <button id="ovAdd" class="btn small">+ Hinzufügen</button>
+            </div>
+          </div>
+
+          <div class="sub-box" id="ovItemBox" hidden>
+            <h3 id="ovItemTitle">Widget</h3>
+            <div class="grid3">
+              <label>Ebene
+                <select id="ovLayer">
+                  <option value="background">Hintergrund</option>
+                  <option value="persistent">Dauerhaft</option>
+                </select>
+              </label>
+              <label>Reihenfolge in der Ebene <small>höher = weiter oben</small>
+                <input id="ovOrder" type="number" min="-1000" max="1000">
+              </label>
+              <div class="hint" id="ovItemState"></div>
+            </div>
+            <div id="ovLayout" class="layout-box">
+              <div class="layout-row" data-target="item">
+                <b>Position</b>
+                <label>X <input type="number" data-k="x" step="1"></label>
+                <label>Y <input type="number" data-k="y" step="1"></label>
+                <label>Größe % <input type="number" data-k="scale" min="5" max="400" step="1"></label>
+                <button type="button" class="btn small sec" data-act="hcenter" title="Waagerecht in die Mitte">↔ Mitte</button>
+                <button type="button" class="btn small sec" data-act="reset" title="Standard-Position des Widgets">↺</button>
+              </div>
+            </div>
+            <h4>Einstellungen dieser Instanz</h4>
+            <div id="ovFields" class="test-fields"></div>
+            <p id="ovNoFields" class="hint" hidden>Dieses Widget hat keine Einstellungen.</p>
+          </div>
+
+          <div class="sub-box">
+            <h3>Test an die Vorschau</h3>
+            <div class="btn-row">
+              <button id="ovSendChat" class="btn small sec">Chat-Testnachricht</button>
+              <button id="ovSendEvent" class="btn small sec" title="Ereignis first-words mit Testnutzer">Ereignis „first-words“</button>
+              <button id="ovSendAlert" class="btn small sec" title="Beispiel-Alert, wenn Alerts eingeschaltet sind">Beispiel-Alert</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel preview-panel">
+          <div class="panel-head">
+            <h2>Vorschau</h2>
+            <span class="spacer"></span>
+            <button class="btn small sec pv-pause" title="Vorschau anhalten / fortsetzen" disabled>⏸ Pause</button>
+            <button class="btn small sec pv-mute" title="Ton der Vorschau aus- / einschalten">🔊 Ton an</button>
+            <button class="btn small sec big-toggle" title="Vorschau groß anzeigen (zum genauen Positionieren)">⤢ Groß</button>
+            <button id="ovReload" class="btn small sec" title="Vorschau neu aufbauen">⟳</button>
+          </div>
+          <div class="preview-wrap"><iframe class="preview-frame" src="/overlay?local=1" allow="autoplay"></iframe></div>
+          <p class="hint">Zeigt alle Widgets des Overlays – auch gestoppte, damit du sie positionieren kannst. Rahmen anklicken = auswählen,
+            ziehen = verschieben, Ecke oder Mausrad = Größe.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+
   <section id="tab-widgets" class="tab" hidden>
     <div class="alerts-layout">
       <aside class="panel list-panel">
@@ -200,18 +296,7 @@
             <button id="wPreview" class="btn">Vorschau (nur hier)</button>
           </div>
 
-          <div class="sub-box profile-box">
-            <h3>Profil <small>mehrere Einstellungs-Sätze, z.B. „klein“ und „gross“ für verschiedene Szenen</small></h3>
-            <div class="profile-row">
-              <select id="wProfile"></select>
-              <button id="wProfileNew" class="btn small sec" title="Neues Profil als Kopie des gewählten">+ Neu</button>
-              <button id="wProfileRename" class="btn small sec">Umbenennen</button>
-              <button id="wProfileDelete" class="btn small danger">Löschen</button>
-              <button id="wProfileActivate" class="btn small sec" title="Dieses Profil im Haupt-Overlay verwenden">Im Haupt-Overlay verwenden</button>
-            </div>
-            <p class="hint">Einstellungen und Position unten gelten für das gewählte Profil. Eigene Browserquelle für dieses Profil:</p>
-            <div class="copy-row"><code id="wProfileUrl"></code><button class="btn small sec" data-copy="wProfileUrl">Kopieren</button></div>
-          </div>
+          <p id="wUsedIn" class="hint"></p>
 
           <div class="sub-box" id="wStartBox">
             <h3>Startdaten <small>JSON – werden beim Start mitgegeben</small></h3>
@@ -220,26 +305,14 @@
           </div>
 
           <div class="sub-box">
-            <h3>Einstellungen <small>wirken sofort, auch im laufenden Stream</small></h3>
+            <h3>Standard-Einstellungen <small>für die Einzelansicht und als Vorlage für neue Instanzen in Overlays</small></h3>
             <div id="wFields" class="test-fields"></div>
             <p id="wNoFields" class="hint" hidden>Dieses Widget hat keine Einstellungen (Felder in <code>widget.json</code>).</p>
 
           </div>
 
           <div class="sub-box">
-            <h3>Anzeige</h3>
-            <div class="grid3">
-              <label>Ebene
-                <select id="wLayer">
-                  <option value="background">Hintergrund (Intro, Abspann …)</option>
-                  <option value="persistent">Dauerhaft (Rahmen …)</option>
-                </select>
-              </label>
-              <label>Reihenfolge in der Ebene <small>höher = weiter oben</small>
-                <input id="wOrder" type="number" min="-1000" max="1000">
-              </label>
-              <label class="switch-row"><input type="checkbox" id="wShowInMain"> im Haupt-Overlay anzeigen</label>
-            </div>
+            <h3>Position in der Einzelansicht <small>/widget/&lt;id&gt;/view – in Overlays hat jede Instanz ihre eigene</small></h3>
             <div id="widgetLayout" class="layout-box">
               <div class="layout-row" data-target="widget">
                 <b>Position</b>
@@ -254,8 +327,8 @@
               <button id="wLayoutEdit" class="btn small">📐 In der Vorschau positionieren</button>
 
             </div>
-            <p class="hint">Position: Mittelpunkt auf der 1920 × 1080-Leinwand, in der Vorschau ziehen bzw. an der Ecke skalieren.
-              Nach dem Speichern gilt sie sofort auch im laufenden Stream. Alerts liegen immer über allen Widgets.</p>
+            <p class="hint">Mittelpunkt auf der 1920 × 1080-Leinwand, in der Vorschau ziehen bzw. an der Ecke skalieren.
+              Mehrere Widgets zusammen (mit Alerts) stellst du im Tab <a href="#overlays">Overlays</a> zusammen.</p>
           </div>
 
           <div class="sub-box">
@@ -398,8 +471,7 @@
             Der Status muss auf <b>verbunden</b> springen.</li>
           <li><b>OBS:</b> Browserquelle (1920 × 1080) mit
             <div class="copy-row"><code id="chatViewUrl"></code><button class="btn small sec" data-copy="chatViewUrl">Kopieren</button></div>
-            Für andere Szenen im Tab <a href="#widgets">Widgets</a> beim Widget „Chat“ weitere <b>Profile</b> anlegen (z.B. <code>gross</code>)
-            und je Szene die Quelle mit <code>?profil=gross</code> nutzen.</li>
+            Oder den Chat im Tab <a href="#overlays">Overlays</a> in ein Overlay einfügen – je Szene ein Overlay mit eigener Größe und Position.</li>
           <li>Tipp: In den Chat-Quellen ✅ <i>Quelle herunterfahren, wenn nicht sichtbar</i> – spart Leistung; der Verlauf kommt beim Einblenden sofort mit.</li>
           <li>GIFs (z.B. von T2/T3-Subs) separat und frei positioniert: Widget <b>„Chat-GIFs“</b>, Quelle
             <div class="copy-row"><code id="chatGifUrl"></code><button class="btn small sec" data-copy="chatGifUrl">Kopieren</button></div></li>
@@ -565,7 +637,7 @@
 
       <h2>6. Chat-Overlay (optional)</h2>
       <p>Den Twitch-Chat holt der Server über den WebSocket-Server von Streamer.bot – einrichten im Tab <a href="#chat">Chat</a>,
-        Aussehen und Profile je Szene im Tab <a href="#widgets">Widgets</a> beim Widget „Chat“.</p>
+        Aussehen je Szene über eigene Overlays im Tab <a href="#overlays">Overlays</a>.</p>
 
       <h2>7. KI-Zugriff (optional)</h2>
       <p>Claude Code, Claude Desktop und andere KI-Programme im Heimnetz können Alerts, Medien und Widgets für dich anlegen und ändern.

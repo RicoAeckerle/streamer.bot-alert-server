@@ -128,12 +128,14 @@ Diese Infos bekommt der KI-Client beim Verbinden auch direkt vom Server (MCP-`in
 | `create_media_text` | Anlegen | neue HTML-/SVG-Datei (z. B. HTML-Alert) |
 | `upload_media` | Anlegen | Datei als Base64 hochladen (max. 20 MB; Überschreiben nur mit Stufe Bearbeiten) |
 | `create_widget` | Anlegen | neues Widget aus Dateien |
-| `create_widget_profile` | Anlegen | neues Profil (Einstellungen + Position) als Kopie, z. B. „gross“ |
+| `list_overlays`, `get_overlay` | Lesen | Overlays (Zusammenstellungen je Browserquelle) mit ihren Widget-Instanzen |
+| `create_overlay` | Anlegen | neues Overlay (leer oder als Kopie), Adresse `/overlay/<name>` |
 | `update_alert` | Bearbeiten | Felder ändern (Position und Testwerte werden zusammengeführt), umbenennen |
 | `write_media_text`, `rename_media` | Bearbeiten | HTML/SVG überschreiben, Dateien umbenennen (Alerts werden angepasst) |
-| `write_widget_files`, `update_widget_settings`, `update_widget_display` | Bearbeiten | Widget-Dateien, Einstellungen, Ebene/Reihenfolge/Position (Einstellungen und Position je Profil: Parameter `profile`) |
+| `write_widget_files`, `update_widget_settings`, `update_widget_display` | Bearbeiten | Widget-Dateien, Standard-Einstellungen und Position der Einzelansicht |
+| `add_overlay_widget`, `update_overlay_widget`, `update_overlay` | Bearbeiten | Widget in ein Overlay einfügen, Instanz einstellen/positionieren, Alerts an/aus, umbenennen |
 | `set_css` | Bearbeiten | CSS ersetzen |
-| `delete_alert`, `delete_media`, `delete_widget`, `delete_widget_file`, `delete_widget_profile` | Löschen | Löschen |
+| `delete_alert`, `delete_media`, `delete_widget`, `delete_widget_file`, `remove_overlay_widget`, `delete_overlay` | Löschen | Löschen |
 | `send_test_alert`, `send_event`, `start_widget`, `stop_widget`, `set_paused`, `skip_current_alert` | Live | wirkt sofort im Stream |
 
 Jede ändernde Antwort enthält eine `backupId` (die zugehörige Sicherung in der Verwaltung).

@@ -9,9 +9,9 @@
  * Eingebaute Widgets (z.B. Chat) liegen im Image (app/widgets/<id>/) und sind damit nach jedem Update aktuell;
  * ein gleichnamiger Ordner in /data/widgets hat Vorrang.
  *
- * Profile: Jedes Widget kann mehrere benannte Einstellungs-Sätze (Einstellungen + Position) haben,
- * z.B. "klein" und "gross". Das Haupt-Overlay nutzt das aktive Profil, eigene Browserquellen wählen
- * ihr Profil über /widget/<id>/view?profil=<name>.
+ * Jedes Widget hat Standard-Einstellungen und eine Standard-Position: für die Einzelansicht
+ * /widget/<id>/view und als Vorlage, wenn es in ein Overlay (overlays.js) eingefügt wird.
+ * Im Overlay hat jede Instanz eigene Einstellungen, Position, Ebene und Reihenfolge.
  */
 const fs = require('fs');
 const path = require('path');
@@ -26,7 +26,6 @@ const FORMAT = 1;
 const LAYERS = ['background', 'persistent'];
 const FIELD_TYPES = ['text', 'textarea', 'number', 'color', 'checkbox', 'select', 'media', 'range'];
 const STORE_MAX = 1024 * 1024;
-const DEFAULT_PROFILE = 'standard';
 const BUILTIN_DIR = path.join(__dirname, '..', 'widgets');
 
 let state = { version: FORMAT, widgets: {} };
@@ -41,6 +40,7 @@ function init(changeHandler) {
   state = readJson(STATE_FILE, { version: FORMAT, widgets: {} });
   if (!state.widgets || typeof state.widgets !== 'object') state.widgets = {};
   state.version = FORMAT;
+  migrateProfiles();
   saver = debouncedSaver(STATE_FILE, () => state, 500);
   const running = list().filter((w) => w.running).map((w) => w.id);
   log(`${list().length} Widget(s) gefunden${running.length ? `, laufend: ${running.join(', ')}` : ''}`);
@@ -59,7 +59,7 @@ function exists(id) {
 }
 function needWritable(id) {
   const wid = need(id);
-  if (isBuiltin(wid)) throw new HttpError(400, `„${wid}“ ist ein eingebautes Widget – seine Dateien kommen mit jedem Update neu und lassen sich nicht ändern. Einstellungen und Profile gehen aber.`);
+  if (isBuiltin(wid)) throw new HttpError(400, `„${wid}“ ist ein eingebautes Widget – seine Dateien kommen mit jedem Update neu und lassen sich nicht ändern. Einstellungen und Position gehen aber.`);
   return wid;
 }
 
@@ -134,7 +134,7 @@ function manifest(id) {
     fields: normalizeFields(m.fields),
     startData: m.startData && typeof m.startData === 'object' && !Array.isArray(m.startData) ? m.startData : {},
     alwaysOn: m.alwaysOn === true, // läuft immer (z.B. Chat), kein Starten/Stoppen
-    showInMainDefault: m.showInMain !== false, // im Haupt-Overlay anzeigen (Standard ja)
+    showInMainDefault: m.showInMain !== false, // beim ersten Start ins Overlay "standard" übernehmen (Standard ja)
     defaultLayout: normalizeLayout(m.layout),
     builtin: isBuiltin(id),
     mtime: Math.round(mtime),
@@ -154,52 +154,63 @@ function normalizeLayout(l, d = { x: 960, y: 540, scale: 100 }) {
   return { x: n(o.x, -1920, 3840, d.x), y: n(o.y, -1080, 2160, d.y), scale: n(o.scale, 5, 400, d.scale) };
 }
 
-// ------------------------------------------------------------ Profile
-const profileName = (n) => slugName(n || '').slice(0, 30);
-/** Profile eines Widgets (ältere Daten ohne Profile werden zum Profil "standard") */
-function profilesOf(id) {
-  const s = st(id);
-  if (!s.profiles || typeof s.profiles !== 'object' || !Object.keys(s.profiles).length) {
-    s.profiles = { [DEFAULT_PROFILE]: { settings: s.settings || {}, ...(s.layout ? { layout: s.layout } : {}) } };
+// ------------------------------------------------------------ Standard-Einstellungen
+/**
+ * Version 0.3 hatte Profile pro Widget: das aktive Profil wird zum Standard. Ebene/Reihenfolge/"im Haupt-Overlay"
+ * bleiben als legacy* erhalten, bis overlays.js daraus einmalig das Overlay "standard" gebaut hat.
+ */
+function migrateProfiles() {
+  for (const s of Object.values(state.widgets)) {
+    if (s.profiles && typeof s.profiles === 'object') {
+      const p = s.profiles[s.activeProfile] || Object.values(s.profiles)[0] || {};
+      s.settings = p.settings || s.settings || {};
+      if (p.layout) s.layout = p.layout;
+      delete s.profiles;
+      delete s.activeProfile;
+    }
   }
-  delete s.settings;
-  delete s.layout;
-  if (!s.activeProfile || !s.profiles[s.activeProfile]) s.activeProfile = Object.keys(s.profiles)[0];
-  return s.profiles;
 }
-function resolveProfile(id, profile) {
-  const all = profilesOf(id);
-  const p = profileName(profile);
-  if (p && all[p]) return p;
-  return st(id).activeProfile;
-}
-function settingsFor(id, man = manifest(id), profile) {
-  const saved = (profilesOf(id)[resolveProfile(id, profile)] || {}).settings || {};
+function settingsFor(id, man = manifest(id), saved = st(id).settings || {}) {
   const out = {};
-  for (const [k, f] of Object.entries(man.fields)) out[k] = k in saved ? coerce(f, saved[k]) : f.default;
+  for (const [k, f] of Object.entries(man.fields)) out[k] = saved && k in saved ? coerce(f, saved[k]) : f.default;
   return out;
 }
-function layoutFor(id, man = manifest(id), profile) {
-  const p = profilesOf(id)[resolveProfile(id, profile)] || {};
-  return normalizeLayout(p.layout, man.defaultLayout);
+function layoutFor(id, man = manifest(id), l = st(id).layout) {
+  return normalizeLayout(l, man.defaultLayout);
+}
+/** Vollständige Einstellungen (mit Standardwerten) für beliebige gespeicherte Werte, z.B. einer Overlay-Instanz */
+function coerceSettings(id, values) {
+  return settingsFor(id, manifest(id), values || {});
+}
+/** Für die Übernahme in das Overlay "standard": Widgets, die bisher im Haupt-Overlay erschienen */
+function legacyMainItems() {
+  return list().filter((w) => {
+    const s = st(w.id);
+    return s.showInMain === undefined ? w.showInMainDefault : s.showInMain !== false;
+  }).map((w) => {
+    const s = st(w.id);
+    return {
+      widget: w.id, settings: w.settings, layout: w.layout,
+      layer: LAYERS.includes(s.layer) ? s.layer : w.layer, order: Number.isInteger(s.order) ? s.order : w.order,
+    };
+  });
+}
+function clearLegacy() {
+  for (const s of Object.values(state.widgets)) {
+    delete s.showInMain;
+    delete s.layer;
+    delete s.order;
+  }
+  saver.now();
 }
 
 /** Vollständige Beschreibung (Verwaltung) */
 function describe(id) {
   const man = manifest(id);
   const s = st(id);
-  const profiles = {};
-  for (const name of Object.keys(profilesOf(id))) profiles[name] = { settings: settingsFor(id, man, name), layout: layoutFor(id, man, name) };
   return {
     ...man,
-    layer: LAYERS.includes(s.layer) ? s.layer : man.layer,
-    order: Number.isInteger(s.order) ? s.order : man.order,
-    defaultLayer: man.layer,
-    defaultOrder: man.order,
-    showInMain: s.showInMain === undefined ? man.showInMainDefault : s.showInMain !== false,
     layout: layoutFor(id, man),
-    activeProfile: s.activeProfile,
-    profiles,
     running: man.alwaysOn || !!s.running,
     runId: man.alwaysOn ? 'on' : s.runId || null,
     startedAt: s.startedAt || null,
@@ -222,13 +233,11 @@ function list() {
     .sort((a, b) => a.name.localeCompare(b.name, 'de'));
 }
 
-/** Was die Overlays brauchen: nur laufende Widgets */
+/** Was die Overlays brauchen: alle Widgets mit Status (läuft) und Standard-Einstellungen */
 function runningList() {
-  return list()
-    .filter((w) => w.running)
-    .map(({ id, name, layer, order, runId, startData, lastStartData, settings, showInMain, src, fadeOut, layout, profiles, activeProfile }) => ({
-      id, name, layer, order, runId, startData: lastStartData || startData || {}, settings, showInMain, src, fadeOut, layout, profiles, activeProfile,
-    }));
+  return list().map(({ id, name, layer, order, running, runId, startData, lastStartData, settings, src, fadeOut, layout }) => ({
+    id, name, layer, order, running, runId, startData: lastStartData || startData || {}, settings, src, fadeOut, layout,
+  }));
 }
 
 // ------------------------------------------------------------ Steuerung
@@ -279,81 +288,20 @@ function done(id, runId) {
   return true;
 }
 
-function saveSettings(id, values, profile) {
+function saveSettings(id, values) {
   const wid = need(id);
   const man = manifest(wid);
   const out = {};
   for (const [k, f] of Object.entries(man.fields)) if (values && k in values) out[k] = coerce(f, values[k]);
-  const p = profilesOf(wid)[resolveProfile(wid, profile)];
-  p.settings = { ...(p.settings || {}), ...out };
+  st(wid).settings = { ...(st(wid).settings || {}), ...out };
   changed();
-  return settingsFor(wid, man, profile);
+  return settingsFor(wid, man);
 }
 
-// Profile verwalten
-function createProfile(id, name, copyFrom) {
-  const wid = need(id);
-  const all = profilesOf(wid);
-  const n = profileName(name);
-  if (!n) throw new HttpError(400, 'Bitte einen Profilnamen angeben (a–z, 0–9, -)');
-  if (all[n]) throw new HttpError(409, `Profil „${n}“ gibt es schon`);
-  if (Object.keys(all).length >= 20) throw new HttpError(400, 'Höchstens 20 Profile pro Widget');
-  const src = all[resolveProfile(wid, copyFrom)] || {};
-  all[n] = JSON.parse(JSON.stringify(src));
-  log(`Widget „${wid}“: Profil „${n}“ angelegt`);
-  changed();
-  return describe(wid);
-}
-function renameProfile(id, from, to) {
-  const wid = need(id);
-  const all = profilesOf(wid);
-  const f = profileName(from);
-  const t = profileName(to);
-  if (!all[f]) throw new HttpError(404, `Profil „${from}“ nicht gefunden`);
-  if (!t) throw new HttpError(400, 'Ungültiger Profilname');
-  if (all[t] && t !== f) throw new HttpError(409, `Profil „${t}“ gibt es schon`);
-  if (t !== f) {
-    all[t] = all[f];
-    delete all[f];
-    if (st(wid).activeProfile === f) st(wid).activeProfile = t;
-  }
-  changed();
-  return describe(wid);
-}
-function deleteProfile(id, name) {
-  const wid = need(id);
-  const all = profilesOf(wid);
-  const n = profileName(name);
-  if (!all[n]) throw new HttpError(404, `Profil „${name}“ nicht gefunden`);
-  if (Object.keys(all).length <= 1) throw new HttpError(400, 'Das letzte Profil kann nicht gelöscht werden');
-  delete all[n];
-  if (st(wid).activeProfile === n) st(wid).activeProfile = Object.keys(all)[0];
-  log(`Widget „${wid}“: Profil „${n}“ gelöscht`);
-  changed();
-  return describe(wid);
-}
-/** Profil für das Haupt-Overlay umschalten (z.B. per Streamer.bot: /widget/<id>/profil?name=gross) */
-function activateProfile(id, name) {
-  const wid = need(id);
-  const all = profilesOf(wid);
-  const n = profileName(name);
-  if (!all[n]) throw new HttpError(404, `Profil „${name}“ nicht gefunden – vorhanden: ${Object.keys(all).join(', ')}`);
-  st(wid).activeProfile = n;
-  log(`Widget „${wid}“: Profil „${n}“ aktiv`);
-  changed();
-  return { id: wid, activeProfile: n };
-}
-
+/** Standard-Position (Einzelansicht /widget/<id>/view) */
 function setOptions(id, opts = {}) {
   const wid = need(id);
-  const s = st(wid);
-  if ('showInMain' in opts) s.showInMain = !!opts.showInMain;
-  if ('layer' in opts) s.layer = LAYERS.includes(opts.layer) ? opts.layer : undefined;
-  if ('order' in opts) s.order = opts.order === '' || opts.order === null ? undefined : clampInt(opts.order, -1000, 1000, 0);
-  if ('layout' in opts) {
-    const p = profilesOf(wid)[resolveProfile(wid, opts.profile)];
-    p.layout = normalizeLayout(opts.layout, manifest(wid).defaultLayout);
-  }
+  if ('layout' in opts) st(wid).layout = normalizeLayout(opts.layout, manifest(wid).defaultLayout);
   changed();
   return describe(wid);
 }
@@ -480,6 +428,7 @@ function deleteFile(id, rel) {
 function reload() {
   state = readJson(STATE_FILE, { version: FORMAT, widgets: {} });
   if (!state.widgets || typeof state.widgets !== 'object') state.widgets = {};
+  migrateProfiles();
   changed();
 }
 const dirPath = (id) => dataDir(slugName(id));
@@ -532,13 +481,11 @@ function storageSet(id, key, value) {
   return storageWrite(id, obj);
 }
 
-function context(id, profile) {
-  const wid = need(id);
-  const w = describe(wid);
-  const p = resolveProfile(wid, profile);
+function context(id) {
+  const w = describe(need(id));
   return {
     id: w.id, name: w.name, runId: w.runId, running: w.running, startData: w.lastStartData || w.startData || {},
-    settings: w.profiles[p].settings, layout: w.profiles[p].layout, profile: p, layer: w.layer,
+    settings: w.settings, layout: w.layout, layer: w.layer,
   };
 }
 
@@ -546,7 +493,7 @@ const flush = () => saver && saver.flush();
 
 module.exports = {
   init, list, runningList, describe, start, stop, toggle, done, saveSettings, setOptions, remove,
-  createProfile, renameProfile, deleteProfile, activateProfile, isBuiltin,
+  isBuiltin, coerceSettings, legacyMainItems, clearLegacy, normalizeLayout, LAYERS,
   installZip, installFiles, installExamples, filePath, storageGet, storageWrite, storageSet, context, flush, exists,
   listFiles, readFile, writeFiles, deleteFile, reload, dirPath, STATE_FILE,
 };
