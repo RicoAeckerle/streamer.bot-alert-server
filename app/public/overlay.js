@@ -211,7 +211,8 @@
     const def = overlayDefs[OVERLAY];
     for (const it of (def && def.items) || []) {
       const w = widgetsMeta[it.widget];
-      if (w && w.running && LAYERS.includes(it.layer)) out.push({ key: it.iid, w, item: it });
+      // Einstellungen: vom Widget geerbt, einzelne Felder überschrieben (Widget-Änderungen wirken sofort)
+      if (w && w.running && LAYERS.includes(it.layer)) out.push({ key: it.iid, w, item: { ...it, settings: { ...(w.settings || {}), ...(it.overrides || {}) } } });
     }
     return out;
   }

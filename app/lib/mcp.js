@@ -111,7 +111,7 @@ const alertPath = () => deps.alerts.FILE;
 const widgetState = () => deps.widgets.STATE_FILE;
 const overlayFile = () => deps.overlays.FILE;
 const ITEM_FIELDS = {
-  settings: S_OBJ('Einstellungen dieser Instanz (Feldname -> Wert); fehlende = Standard des Widgets'),
+  settings: S_OBJ('Felder, die für diese Instanz vom Widget abweichen sollen (Feldname -> Wert); alle anderen werden vom Widget geerbt'),
   layout: null, layer: { type: 'string', description: '"background" oder "persistent"' },
   order: { type: 'number', description: 'Reihenfolge -1000…1000 (höher = weiter oben)' },
 };
@@ -434,7 +434,7 @@ const TOOLS = [
   },
   {
     name: 'update_widget_settings', level: 'edit', title: 'Widget-Einstellungen ändern', annotations: WR,
-    description: 'Standard-Einstellungen eines Widgets setzen (Einzelansicht /widget/<id>/view und Vorlage für neue Instanzen). Für ein Widget in einem Overlay: update_overlay_widget.',
+    description: 'Einstellungen eines Widgets setzen. Gelten für die Einzelansicht /widget/<id>/view und für alle Instanzen in Overlays, soweit dort nicht einzelne Felder überschrieben sind (update_overlay_widget).',
     inputSchema: S.obj('', { id: S.str('Widget-ID'), settings: S.obj('Feldname -> Wert') }, { required: ['id', 'settings'] }),
     run: (a) => {
       const id = slugName(needArg(a, 'id'));
@@ -464,7 +464,7 @@ const TOOLS = [
   },
   {
     name: 'add_overlay_widget', level: 'edit', title: 'Widget zu Overlay hinzufügen', annotations: WR,
-    description: 'Widget als neue Instanz in ein Overlay einfügen. Startet mit den Standard-Einstellungen des Widgets; settings/layout/layer/order überschreiben sie. Dasselbe Widget darf mehrfach vorkommen.',
+    description: 'Widget als neue Instanz in ein Overlay einfügen. Die Instanz erbt die Einstellungen des Widgets (auch spätere Änderungen); settings überschreibt einzelne Felder. Dasselbe Widget darf mehrfach vorkommen.',
     inputSchema: S.obj('', { overlay: S.str('Overlay-Name'), widget: S.str('Widget-ID'), settings: ITEM_FIELDS.settings, layout: POS, layer: ITEM_FIELDS.layer, order: ITEM_FIELDS.order }, { required: ['overlay', 'widget'] }),
     run: (a) => {
       const backupId = backup('add_overlay_widget', `Overlay „${a.overlay}“: ${a.widget} hinzugefügt`, [{ path: overlayFile() }]);
@@ -474,11 +474,15 @@ const TOOLS = [
   },
   {
     name: 'update_overlay_widget', level: 'edit', title: 'Widget im Overlay ändern', annotations: WR,
-    description: 'Eine Widget-Instanz in einem Overlay ändern (nur angegebene Felder; settings und layout werden zusammengeführt). iid aus get_overlay.',
-    inputSchema: S.obj('', { overlay: S.str('Overlay-Name'), iid: S.str('Instanz-ID'), settings: ITEM_FIELDS.settings, layout: POS, layer: ITEM_FIELDS.layer, order: ITEM_FIELDS.order }, { required: ['overlay', 'iid'] }),
+    description: 'Eine Widget-Instanz in einem Overlay ändern: settings überschreibt einzelne Felder, inherit setzt Felder zurück auf den Wert des Widgets, layout wird zusammengeführt. iid aus get_overlay (dort: overrides = überschriebene Felder).',
+    inputSchema: S.obj('', {
+      overlay: S.str('Overlay-Name'), iid: S.str('Instanz-ID'), settings: ITEM_FIELDS.settings,
+      inherit: { type: 'array', items: { type: 'string' }, description: 'Feldnamen, die wieder vom Widget geerbt werden sollen' },
+      layout: POS, layer: ITEM_FIELDS.layer, order: ITEM_FIELDS.order,
+    }, { required: ['overlay', 'iid'] }),
     run: (a) => {
       const backupId = backup('update_overlay_widget', `Overlay „${a.overlay}“: Instanz ${a.iid} geändert`, [{ path: overlayFile() }]);
-      const o = deps.overlays.updateItem(needArg(a, 'overlay'), needArg(a, 'iid'), { settings: a.settings, layout: a.layout, layer: a.layer, order: a.order });
+      const o = deps.overlays.updateItem(needArg(a, 'overlay'), needArg(a, 'iid'), { settings: a.settings, inherit: a.inherit, layout: a.layout, layer: a.layer, order: a.order });
       return { item: o.items.find((i) => i.iid === a.iid), backupId };
     },
   },

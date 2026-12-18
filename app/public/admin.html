@@ -236,8 +236,11 @@
                 <button type="button" class="btn small sec" data-act="reset" title="Standard-Position des Widgets">↺</button>
               </div>
             </div>
-            <h4>Einstellungen dieser Instanz</h4>
-            <div id="ovFields" class="test-fields"></div>
+            <details id="ovSettings" class="ov-settings">
+              <summary>Einstellungen <span id="ovSettingsInfo" class="hint"></span></summary>
+              <p class="hint">Vom Widget übernommen – Änderungen am Widget gelten auch hier. „Überschreiben“ legt nur für diese Instanz einen eigenen Wert fest.</p>
+              <div id="ovFields"></div>
+            </details>
             <p id="ovNoFields" class="hint" hidden>Dieses Widget hat keine Einstellungen.</p>
           </div>
 
@@ -305,7 +308,7 @@
           </div>
 
           <div class="sub-box">
-            <h3>Standard-Einstellungen <small>für die Einzelansicht und als Vorlage für neue Instanzen in Overlays</small></h3>
+            <h3>Einstellungen <small>gelten für die Einzelansicht und in allen Overlays – außer dort überschriebenen Feldern</small></h3>
             <div id="wFields" class="test-fields"></div>
             <p id="wNoFields" class="hint" hidden>Dieses Widget hat keine Einstellungen (Felder in <code>widget.json</code>).</p>
 

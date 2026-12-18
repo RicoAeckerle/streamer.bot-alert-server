@@ -225,13 +225,15 @@ Ein **Overlay** ist eine Zusammenstellung mehrerer Widgets für **eine** OBS-Bro
 Verwaltung → **Overlays**: Overlay anlegen (der Name wird Teil der Adresse), Widgets hinzufügen, in der Vorschau
 anklicken, verschieben und skalieren, Einstellungen der gewählten Instanz ändern, speichern.
 
-- Jede **Instanz** hat eigene Einstellungen, Position, Ebene (`background`/`persistent`) und Reihenfolge.
+- Jede **Instanz** hat eigene Position, Ebene (`background`/`persistent`) und Reihenfolge.
   Dasselbe Widget darf mehrfach vorkommen (z. B. zwei Rahmen).
-- Neue Instanzen starten mit den **Standard-Einstellungen** des Widgets (Verwaltung → Widgets).
+- **Einstellungen erbt die Instanz vom Widget** (Verwaltung → Widgets) – auch spätere Änderungen. Im Overlay kann
+  jedes Feld einzeln **überschrieben** werden („Überschreiben“ / „↺ Widget-Wert“); nur diese Felder gelten dann
+  abweichend für die Instanz.
 - **Alerts** lassen sich pro Overlay ein- und ausschalten. Overlays ohne Alerts zählen nicht für die Warteschlange.
 - **Starten/Stoppen** bleibt pro Widget: `/widget/countdown/start` zeigt den Countdown in allen Overlays, die ihn
   enthalten. Widgets mit `alwaysOn` (z. B. Chat) sind immer sichtbar.
-- Im Widget kommen die Einstellungen der Instanz an (`AlertServer.settings`); `AlertServer.context.instance`
+- Im Widget kommen die wirksamen Einstellungen an (Widget + Überschreibungen, `AlertServer.settings`); `AlertServer.context.instance`
   unterscheidet mehrere Instanzen (z. B. für `storage`-Schlüssel).
 - Beim Update von 0.3 wurde aus dem bisherigen Haupt-Overlay das Overlay „standard“.
 

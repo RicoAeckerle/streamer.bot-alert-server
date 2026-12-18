@@ -5,8 +5,10 @@
  *   /overlay            -> Overlay "standard"
  *   /overlay/<name>     -> Overlay <name>, z.B. /overlay/gameplay
  *
- * Ein Overlay enthält Instanzen von Widgets, jede mit eigenen Einstellungen, Position (Mittelpunkt auf 1920x1080,
- * Größe in %), Ebene (background/persistent) und Reihenfolge. Dasselbe Widget darf mehrfach vorkommen.
+ * Ein Overlay enthält Instanzen von Widgets, jede mit eigener Position (Mittelpunkt auf 1920x1080, Größe in %),
+ * Ebene (background/persistent) und Reihenfolge. Dasselbe Widget darf mehrfach vorkommen.
+ * Einstellungen ERBT eine Instanz vom Widget (auch spätere Änderungen); gespeichert werden nur einzelne
+ * überschriebene Felder ("overrides"). Wirksam = Standard des Widgets + overrides.
  * Starten/Stoppen bleibt pro Widget: eine Instanz ist sichtbar, wenn ihr Widget läuft.
  * "alerts" schaltet die Alert-Ebene (Warteschlange) für dieses Overlay ein oder aus.
  */
@@ -36,13 +38,25 @@ function init(widgetsModule, changeHandler) {
     data = { version: FORMAT, overlays: existing.overlays };
   } else {
     // Erster Start bzw. Update von 0.3: bisheriges Haupt-Overlay wird zum Overlay "standard"
-    const items = widgets.legacyMainItems().map((it) => ({ iid: iid(), ...it }));
+    const items = widgets.legacyMainItems().map((it) => toStored({ iid: iid(), ...it })).filter(Boolean);
     data = { version: FORMAT, overlays: { [STANDARD]: { alerts: true, items } } };
     save();
     widgets.clearLegacy();
     log(`Overlay „${STANDARD}“ angelegt${items.length ? ` mit ${items.length} Widget(s): ${items.map((i) => i.widget).join(', ')}` : ''}`);
   }
   if (!data.overlays[STANDARD]) data.overlays[STANDARD] = { alerts: true, items: [] };
+  // Format bis 0.4.1: vollständige Einstellungen je Instanz -> nur noch Abweichungen vom Widget speichern
+  let converted = 0;
+  for (const o of Object.values(data.overlays)) {
+    o.items = (o.items || []).map((it) => {
+      if (it && it.settings && !it.overrides) converted++;
+      return toStored(it) || it;
+    });
+  }
+  if (converted) {
+    save();
+    log(`Overlays: ${converted} Widget-Instanz(en) übernommen – gleiche Werte wie das Widget werden jetzt geerbt`);
+  }
   log(`${Object.keys(data.overlays).length} Overlay(s): ${Object.keys(data.overlays).join(', ')}`);
 }
 
@@ -55,18 +69,46 @@ function changed() {
 }
 
 // ------------------------------------------------------------ Lesen
+/**
+ * Überschriebene Felder einer Instanz (nur gültige Felder, Werte geprüft).
+ * Älteres Format mit vollständigen "settings": Felder mit gleichem Wert wie das Widget werden geerbt.
+ */
+function overridesOf(widget, w, raw) {
+  const std = w.settings;
+  let ov = raw.overrides && typeof raw.overrides === 'object' ? raw.overrides : null;
+  if (!ov && raw.settings && typeof raw.settings === 'object') {
+    const full = widgets.coerceSettings(widget, raw.settings);
+    ov = {};
+    for (const k of Object.keys(raw.settings)) if (k in full && JSON.stringify(full[k]) !== JSON.stringify(std[k])) ov[k] = full[k];
+  }
+  const out = {};
+  if (ov) {
+    const coerced = widgets.coerceSettings(widget, ov);
+    for (const k of Object.keys(ov)) if (k in (w.fields || {})) out[k] = coerced[k];
+  }
+  return out;
+}
 function normalizeItem(raw) {
   const widget = slugName(raw && raw.widget);
   if (!widget || !widgets.exists(widget)) return null;
   const w = widgets.describe(widget);
+  const overrides = overridesOf(widget, w, raw);
   return {
     iid: /^[a-f0-9]{4,16}$/.test(String(raw.iid || '')) ? String(raw.iid) : iid(),
     widget,
-    settings: widgets.coerceSettings(widget, raw.settings || {}),
+    overrides,
+    settings: { ...w.settings, ...overrides }, // wirksam (nur zur Info, wird nicht gespeichert)
     layout: widgets.normalizeLayout(raw.layout, w.defaultLayout),
     layer: widgets.LAYERS.includes(raw.layer) ? raw.layer : w.layer,
     order: clampInt(raw.order, -1000, 1000, w.order),
   };
+}
+/** Gespeicherte Form: ohne die wirksamen Einstellungen */
+function toStored(raw) {
+  const it = normalizeItem(raw);
+  if (!it) return null;
+  const { settings, ...rest } = it;
+  return rest;
 }
 /** Overlay mit vollständigen Einstellungen (Standardwerte ergänzt, nicht mehr vorhandene Widgets entfernt) */
 function get(name) {
@@ -144,7 +186,7 @@ function put(name, input = {}) {
   const seen = new Set();
   const clean = [];
   for (const raw of items) {
-    const it = normalizeItem(raw);
+    const it = toStored(raw);
     if (!it) continue;
     if (seen.has(it.iid)) it.iid = iid();
     seen.add(it.iid);
@@ -154,24 +196,27 @@ function put(name, input = {}) {
   changed();
   return get(n);
 }
-/** Einzelne Instanz hinzufügen (KI-Schnittstelle): Standard-Einstellungen des Widgets + Abweichungen */
+/** Einzelne Instanz hinzufügen (KI-Schnittstelle): erbt die Einstellungen des Widgets, "settings" überschreibt einzelne Felder */
 function addItem(name, widgetId, opts = {}) {
   const o = need(name);
   const w = widgets.describe(slugName(widgetId));
   const it = normalizeItem({
-    widget: w.id, settings: { ...w.settings, ...(opts.settings || {}) }, layout: { ...w.layout, ...(opts.layout || {}) },
+    widget: w.id, overrides: opts.settings || {}, layout: { ...w.layout, ...(opts.layout || {}) },
     layer: opts.layer || w.layer, order: opts.order ?? w.order,
   });
   return { overlay: put(o.name, { alerts: o.alerts, items: [...o.items, it] }), iid: it.iid };
 }
+/** changes.settings überschreibt Felder, changes.inherit (Liste) setzt Felder zurück auf den Wert des Widgets */
 function updateItem(name, itemId, changes = {}) {
   const o = need(name);
   const idx = o.items.findIndex((i) => i.iid === itemId);
   if (idx < 0) throw new HttpError(404, `Instanz „${itemId}“ nicht in Overlay „${o.name}“`);
   const cur = o.items[idx];
+  const overrides = { ...cur.overrides, ...(changes.settings || {}) };
+  for (const k of Array.isArray(changes.inherit) ? changes.inherit : []) delete overrides[k];
   o.items[idx] = {
     ...cur,
-    settings: { ...cur.settings, ...(changes.settings || {}) },
+    overrides,
     layout: { ...cur.layout, ...(changes.layout || {}) },
     layer: changes.layer || cur.layer,
     order: changes.order ?? cur.order,

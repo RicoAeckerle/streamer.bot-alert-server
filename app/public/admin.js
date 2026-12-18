@@ -1393,6 +1393,21 @@
   const ovFrame = () => $('#tab-overlays .preview-frame');
   const ovUrlOf = (n) => `${location.origin}/overlay${n === 'standard' ? '' : `/${encodeURIComponent(n)}`}`;
   const ovW = (id) => ovWidgets.find((w) => w.id === id);
+  /** Wirksame Einstellungen: vom Widget geerbt + überschriebene Felder */
+  const ovEff = (it) => ({ ...((ovW(it.widget) || {}).settings || {}), ...(it.overrides || {}) });
+  const withEff = (it) => ({ ...it, settings: ovEff(it) });
+  /** Wert kompakt anzeigen (geerbte Felder) */
+  function fmtField(f, v) {
+    if (f.type === 'checkbox') return v ? 'ja' : 'nein';
+    if (f.type === 'color') return `<span class="swatch" style="background:${esc(v)}"></span>${esc(v)}`;
+    if (f.type === 'select') {
+      const o = (f.options || []).find((x) => String(x.value) === String(v));
+      return esc(o ? o.label : v);
+    }
+    const t = String(v ?? '').split('\n')[0];
+    if (!t) return '<span class="hint">–</span>';
+    return esc(t.length > 40 ? t.slice(0, 38) + '…' : t) + (String(v).includes('\n') ? ' <span class="hint">…</span>' : '');
+  }
   const newIid = () => Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, '0')).join('');
   /** Anzeigename einer Instanz: Widget-Name, bei mehrfacher Verwendung mit Nummer */
   function itemName(it, items = (ovDraft ? ovDraft.items : [])) {
@@ -1458,7 +1473,7 @@
       return `<li data-iid="${esc(it.iid)}" class="${it.iid === ovItem ? 'active' : ''}">
         <span class="dot ${run ? '' : 'off'}" title="${run ? 'läuft' : 'gestoppt – erscheint erst nach dem Start'}"></span>
         <span class="nm">${esc(itemName(it))}</span>
-        <span class="layer-tag">${it.layer === 'persistent' ? 'dauerhaft' : 'Hintergrund'} · ${it.order}</span>
+        <span class="layer-tag">${it.layer === 'persistent' ? 'dauerhaft' : 'Hintergrund'} · ${it.order}${Object.keys(it.overrides || {}).length ? ` · ${Object.keys(it.overrides).length} überschrieben` : ''}</span>
         <button class="btn small sec" data-act="remove" title="Aus diesem Overlay entfernen">✕</button>
       </li>`;
     }).join('');
@@ -1496,14 +1511,53 @@
     $('#ovOrder').value = it.order;
     $('#ovItemState').textContent = w.alwaysOn ? 'läuft immer' : w.running ? 'läuft gerade' : 'gestoppt – im Stream erst nach /widget/' + it.widget + '/start sichtbar';
     fillLayoutRow($('#ovLayout .layout-row'), it.layout);
-    const keys = Object.keys(w.fields || {});
-    $('#ovFields').innerHTML = keys.map((k) => fieldInput(k, w.fields[k], it.settings[k], `of-${it.iid}`)).join('');
-    $('#ovNoFields').hidden = keys.length > 0;
+    renderOvFields();
   }
+  /** Einstellungsliste: geerbte Felder kompakt mit „Überschreiben“, überschriebene mit Eingabe und „↺ Widget-Wert“ */
+  function renderOvFields() {
+    const it = curItem();
+    if (!it) return;
+    const w = ovW(it.widget) || { fields: {}, settings: {} };
+    const keys = Object.keys(w.fields || {});
+    const ov = it.overrides || {};
+    const n = Object.keys(ov).length;
+    $('#ovNoFields').hidden = keys.length > 0;
+    $('#ovSettings').hidden = !keys.length;
+    $('#ovSettingsInfo').textContent = n ? `· ${n} überschrieben` : '· alle vom Widget';
+    $('#ovFields').innerHTML = keys.map((k) => {
+      const f = w.fields[k];
+      if (k in ov) {
+        return `<div class="ov-field over" data-field="${esc(k)}">${fieldInput(k, f, ov[k], `of-${it.iid}`)}
+          <button class="btn small sec" data-inherit="${esc(k)}" title="Wieder den Wert des Widgets verwenden">↺ Widget-Wert</button></div>`;
+      }
+      return `<div class="ov-field inh" data-field="${esc(k)}"><span class="lbl">${esc(f.label)}</span>
+        <span class="val">${fmtField(f, w.settings[k])}</span>
+        <button class="btn small sec" data-override="${esc(k)}">Überschreiben</button></div>`;
+    }).join('');
+  }
+  $('#ovFields').addEventListener('click', (e) => {
+    const it = curItem();
+    const bo = e.target.closest('[data-override]');
+    const bi = e.target.closest('[data-inherit]');
+    if (!it || (!bo && !bi)) return;
+    e.preventDefault();
+    const w = ovW(it.widget) || { settings: {} };
+    it.overrides = { ...(it.overrides || {}) };
+    if (bo) it.overrides[bo.dataset.override] = clone(w.settings[bo.dataset.override]);
+    else delete it.overrides[bi.dataset.inherit];
+    renderOvFields();
+    renderOvItems();
+    if (bo) {
+      const inp = $(`#ovFields [data-field="${CSS.escape(bo.dataset.override)}"] [data-key]`);
+      if (inp) inp.focus();
+    }
+    ovFrame().contentWindow.postMessage({ type: 'widget-settings', key: it.iid, settings: ovEff(it) }, location.origin);
+    saveBar.refresh();
+  });
   const curItem = () => ovDraft && ovDraft.items.find((x) => x.iid === ovItem);
   function pushItem(it) {
     const w = ovW(it.widget);
-    ovFrame().contentWindow.postMessage({ type: 'overlay-item', key: it.iid, item: it, w: w && { id: w.id, src: w.src, fadeOut: w.fadeOut, startData: w.startData } }, location.origin);
+    ovFrame().contentWindow.postMessage({ type: 'overlay-item', key: it.iid, item: withEff(it), w: w && { id: w.id, src: w.src, fadeOut: w.fadeOut, startData: w.startData } }, location.origin);
   }
   // Einstellungen der Instanz -> Entwurf + Vorschau
   $('#ovFields').addEventListener('input', (e) => {
@@ -1513,8 +1567,8 @@
       const out = $(`[data-out="${e.target.dataset.key}"]`, $('#ovFields'));
       if (out) out.textContent = e.target.value;
     }
-    it.settings = { ...it.settings, ...readWidgetFields('#ovFields') };
-    ovFrame().contentWindow.postMessage({ type: 'widget-settings', key: it.iid, settings: it.settings }, location.origin);
+    it.overrides = { ...(it.overrides || {}), ...readWidgetFields('#ovFields') }; // nur überschriebene Felder haben Eingaben
+    ovFrame().contentWindow.postMessage({ type: 'widget-settings', key: it.iid, settings: ovEff(it) }, location.origin);
   });
   $('#ovFields').addEventListener('change', (e) => {
     if (e.target.type === 'checkbox' || e.target.tagName === 'SELECT') $('#ovFields').dispatchEvent(new Event('input'));
@@ -1559,7 +1613,7 @@
   $('#ovAdd').onclick = () => {
     const w = ovW($('#ovAddSel').value);
     if (!w || !ovDraft) return;
-    const it = { iid: newIid(), widget: w.id, settings: clone(w.settings), layout: clone(w.layout), layer: w.layer, order: w.order };
+    const it = { iid: newIid(), widget: w.id, overrides: {}, layout: clone(w.layout), layer: w.layer, order: w.order };
     ovDraft.items.push(it);
     ovItem = it.iid;
     pushItem(it);
@@ -1573,7 +1627,7 @@
     if (!ovDraft) return;
     const items = ovDraft.items.map((it) => {
       const w = ovW(it.widget) || {};
-      return { key: it.iid, w: { id: it.widget, src: w.src, fadeOut: w.fadeOut, startData: w.startData }, item: it };
+      return { key: it.iid, w: { id: it.widget, src: w.src, fadeOut: w.fadeOut, startData: w.startData }, item: withEff(it) };
     }).filter((x) => x.w.src);
     ovFrame().contentWindow.postMessage({ type: 'overlay-preview', items, muted: false }, location.origin);
     attachOvLayout();
@@ -1649,8 +1703,16 @@
         const name = itemName(it);
         if (!b) { out.push({ label: 'Widget hinzugefügt', to: name }); continue; }
         const w = ovW(it.widget) || { fields: {} };
-        const fields = Object.entries(w.fields || {}).map(([k, f]) => [k, `${name}: ${f.label}`]);
-        out.push(...diffBy(fields, b.settings, it.settings));
+        // Überschreibungen: neu, geändert oder wieder vom Widget
+        const bo = b.overrides || {};
+        const io = it.overrides || {};
+        for (const [k, f] of Object.entries(w.fields || {})) {
+          const inB = k in bo;
+          const inI = k in io;
+          if (!inB && inI) out.push({ label: `${name}: ${f.label} überschrieben`, from: (w.settings || {})[k], to: io[k] });
+          else if (inB && !inI) out.push({ label: `${name}: ${f.label}`, from: bo[k], to: `vom Widget (${fmtVal((w.settings || {})[k])})` });
+          else if (inB && inI && JSON.stringify(bo[k]) !== JSON.stringify(io[k])) out.push({ label: `${name}: ${f.label}`, from: bo[k], to: io[k] });
+        }
         out.push(...diffBy([['layer', `${name}: Ebene`], ['order', `${name}: Reihenfolge`]], b, it));
         out.push(...diffPos(name, b.layout, it.layout));
       }

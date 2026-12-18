@@ -28,8 +28,9 @@ Der Chat läuft immer (kein Starten nötig) und erscheint in jedem Overlay, in d
 
 ## Verschiedene Größen je Szene
 
-Leg pro Szene ein **Overlay** an (Verwaltung → Overlays), füge dort den Chat ein und stell Größe, Position und
-Aussehen für diese Szene ein. In OBS bekommt jede Szene ihre eigene Browserquelle:
+Leg pro Szene ein **Overlay** an (Verwaltung → Overlays), füge dort den Chat ein und stell Position und Größe für
+diese Szene ein. Die Einstellungen erbt er vom Widget „Chat“; abweichende Werte (z. B. größere Schrift) überschreibst
+du im Overlay feldweise. In OBS bekommt jede Szene ihre eigene Browserquelle:
 
 | Szene | Browserquelle |
 |---|---|
@@ -41,7 +42,7 @@ Umweg, Szenenübergänge bleiben sauber, und es braucht keine OBS-Verbindung in 
 ✅ *Quelle herunterfahren, wenn nicht sichtbar* läuft immer nur die sichtbare Quelle – beim Einblenden schickt der
 Server die letzten Nachrichten sofort mit, der Chat ist also nie leer.
 
-## Einstellungen (pro Instanz im Overlay)
+## Einstellungen (im Widget, pro Overlay einzeln überschreibbar)
 
 | Bereich | Einstellungen |
 |---|---|

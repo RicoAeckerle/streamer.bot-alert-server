@@ -232,8 +232,9 @@ Ein Overlay fasst mehrere Widgets zu **einer** OBS-Browserquelle zusammen – ty
 | `/overlay/gameplay` | Chat klein unten links, Rahmen, Alerts |
 | `/overlay/pause` | Countdown und Chat groß, **ohne** Alerts |
 
-Verwaltung → **Overlays**: anlegen, Widgets hinzufügen, in der Vorschau anklicken, verschieben, skalieren und pro
-Instanz einstellen, speichern. Dasselbe Widget darf mehrfach vorkommen; Alerts lassen sich pro Overlay abschalten.
+Verwaltung → **Overlays**: anlegen, Widgets hinzufügen, in der Vorschau anklicken, verschieben, skalieren, speichern.
+Einstellungen erben die Widgets im Overlay vom Widget selbst – einzelne Felder lassen sich pro Overlay überschreiben.
+Dasselbe Widget darf mehrfach vorkommen; Alerts lassen sich pro Overlay abschalten.
 Ein einzelnes Widget gibt es weiterhin unter `/widget/<id>/view`.
 
 ---

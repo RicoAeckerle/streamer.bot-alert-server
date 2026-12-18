@@ -2,6 +2,10 @@
 
 ## 0.4.1 – noch nicht gebaut
 
+- **Overlays: Einstellungen werden vom Widget geerbt** – auch spätere Änderungen am Widget wirken in allen Overlays.
+  Pro Instanz lässt sich jedes Feld einzeln überschreiben („Überschreiben“ / „↺ Widget-Wert“, aufklappbare Liste);
+  gespeichert werden nur die Abweichungen. Bestehende Overlays: gleiche Werte wie das Widget werden geerbt, abweichende bleiben überschrieben
+- KI-Zugriff: `update_overlay_widget` mit `inherit` (Felder wieder erben); `settings` überschreibt einzelne Felder
 - **Behoben:** Verwaltung → Chat → „Letzte Rohdaten“: aufgeklappte Einträge klappten nach wenigen Sekunden wieder zu
   (die Liste wird jetzt nur bei neuen Ereignissen neu aufgebaut, geöffnete Einträge bleiben offen)
 
