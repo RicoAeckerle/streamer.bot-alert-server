@@ -54,6 +54,12 @@
     "gifLinksVon": { "type": "select", "label": "Bild-Links aus dem Chat als Bild zeigen von", "default": "niemand",
       "options": [ { "value": "niemand", "label": "niemandem" }, { "value": "mods", "label": "Broadcaster, Mods und VIPs" }, { "value": "subs", "label": "zusätzlich Subs" }, { "value": "alle", "label": "allen (nicht empfohlen)" } ] },
     "gifGroesse": { "type": "range", "label": "Max. GIF-Höhe im Chat (px)", "min": 40, "max": 400, "step": 10, "default": 140 },
+    "gifText": { "type": "select", "label": "Text-Platzhalter von Twitch-GIFs („[… GIF by …]“)", "default": "aus",
+      "options": [
+        { "value": "aus", "label": "ausblenden (Nachricht nur mit GIF verschwindet ganz)" },
+        { "value": "an", "label": "anzeigen" }
+      ],
+      "description": "Twitch schreibt bei GIFs z.B. „[Elton John Tribute GIF by Recording Academy]“ in die Nachricht." },
     "linksAnzeigen": { "type": "checkbox", "label": "Andere Links als Text anzeigen", "default": true },
 
     "befehle": { "type": "select", "label": "!Befehle ausblenden", "default": "nur",

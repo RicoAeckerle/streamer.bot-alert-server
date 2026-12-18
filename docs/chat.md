@@ -50,7 +50,7 @@ Server die letzten Nachrichten sofort mit, der Chat ist also nie leer.
 | Namen | anzeigen, Twitch-Farbe oder eigene, Nachricht unter dem Namen |
 | Abzeichen | einzeln: Broadcaster, Moderator, VIP, Sub/Founder (deine Sub-Badges), andere |
 | Emotes | Twitch, 7TV, BTTV, FFZ einzeln, animiert ja/nein, Größe |
-| GIFs | im Chat anzeigen oder nicht (dann z. B. nur im Widget „Chat-GIFs“); Bild-Links als Bild von niemandem / Mods+VIPs / Subs / allen |
+| GIFs | im Chat anzeigen oder nicht (dann z. B. nur im Widget „Chat-GIFs“); Text-Platzhalter von Twitch-GIFs („[… GIF by …]“) ausblenden; Bild-Links als Bild von niemandem / Mods+VIPs / Subs / allen |
 | Filter | `!`-Befehle (*nur* reine Befehle wie `!lurk` / *immer* wenn die Nachricht mit einem Befehl beginnt / *nie*), Bots (Liste, vorbelegt), bestimmte Nutzer, bestimmte Wörter |
 | Look | Hintergrund keiner / Box pro Nachricht / Box um den Chat, Farbe, Deckkraft, Rundung; Einblend-Animation; Erstnachrichten hervorheben |
 

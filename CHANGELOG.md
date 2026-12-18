@@ -13,6 +13,7 @@
 - KI-Zugriff: Werkzeuge für Overlays (`list_overlays`, `get_overlay`, `create_overlay`, `add_overlay_widget`,
   `update_overlay_widget`, `update_overlay`, `remove_overlay_widget`, `delete_overlay`) statt Profil-Werkzeugen
 - Positionsrahmen: kleinere Rahmen liegen oben, Auswahl per Klick
+- Chat: Text-Platzhalter von Twitch-GIFs („[… GIF by …]“) lassen sich ausblenden (Standard); Nachrichten nur mit GIF verschwinden dann ganz
 - **Behoben:** Chat verband sich nicht neu, wenn Streamer.bot beim Start des Servers noch nicht lief oder nicht erreichbar war
 
 ### Aus 0.3.1 (nicht separat gebaut)
