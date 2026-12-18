@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.2 – noch nicht gebaut
+## 0.4.2 – 2026-12-18 (dev)
 
 - Chat: Einstellung „Nachrichten im Bereich angeheftet“ (automatisch / oben / unten) – z. B. neue Nachrichten unten,
   der Chat füllt sich aber von oben; verschwindet die älteste, rutscht der Rest weich nach (auch bei gelöschten Nachrichten)
