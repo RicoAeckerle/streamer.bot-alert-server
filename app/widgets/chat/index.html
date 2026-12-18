@@ -179,6 +179,8 @@
         }
       }
       el.appendChild(text);
+      // Nur ein GIF, kein Text: Doppelpunkt hinter dem Namen weglassen
+      if (!text.textContent.trim()) { const sp = el.querySelector('.sep'); if (sp) sp.textContent = ''; }
       if (S.gifs !== 'aus') for (const g of [...(m.gifs || []), ...gifs].slice(0, 2)) el.appendChild(img('gif', g, 'GIF'));
       return el;
     }

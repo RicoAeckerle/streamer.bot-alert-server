@@ -13,6 +13,7 @@
 - KI-Zugriff: Werkzeuge für Overlays (`list_overlays`, `get_overlay`, `create_overlay`, `add_overlay_widget`,
   `update_overlay_widget`, `update_overlay`, `remove_overlay_widget`, `delete_overlay`) statt Profil-Werkzeugen
 - Positionsrahmen: kleinere Rahmen liegen oben, Auswahl per Klick
+- Chat: **Twitch-GIFs** (z. B. von T2/T3-Subs) werden angezeigt – im Chat und im Widget „Chat-GIFs“ (Format neuerer Streamer.bot-Versionen: `parts` mit `type: gif`); Erstnachrichten und Kanal-ID werden auch aus `meta`/`broadcaster` erkannt
 - Chat: Text-Platzhalter von Twitch-GIFs („[… GIF by …]“) lassen sich ausblenden (Standard); Nachrichten nur mit GIF verschwinden dann ganz
 - **Behoben:** Chat verband sich nicht neu, wenn Streamer.bot beim Start des Servers noch nicht lief oder nicht erreichbar war
 

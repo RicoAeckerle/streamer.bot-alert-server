@@ -325,10 +325,12 @@ function normalize(d) {
     vip: role === 2 || badges.some((b) => b.name === 'vip'),
     sub: !!first(m.subscriber, u.subscribed, u.subscriber, d.isSubscribed, false) || badges.some((b) => b.group === 'sub'),
   };
-  if (!status.broadcaster && roles.broadcaster) {
-    const bid = String(first(m.userId, u.id, d.userId, '') || '');
+  // Kanal-ID für 7TV/BTTV/FFZ: neuere Streamer.bot-Versionen schicken "broadcaster" mit, sonst vom Broadcaster selbst
+  if (!status.broadcaster) {
+    const bc = d.broadcaster && typeof d.broadcaster === 'object' ? d.broadcaster : null;
+    const bid = String((bc && bc.id) || (roles.broadcaster ? first(m.userId, u.id, d.userId, '') : '') || '');
     if (bid) {
-      status.broadcaster = { name, id: bid };
+      status.broadcaster = { name: (bc && (bc.name || bc.login)) || name, id: bid };
       loadThirdPartyEmotes();
     }
   }
@@ -344,8 +346,22 @@ function normalize(d) {
       url, urlStatic: provider === 'twitch' ? twitchStatic(url) : url, provider: provider === 'twitch' ? 'twitch' : provider, animated: /animated/.test(url),
     });
   }
+  // Teile von Streamer.bot (neuere Versionen): GIFs/Sticker (z.B. Twitch-GIFs von T2/T3-Subs) und Emotes
+  const gifs = [];
+  const sbParts = first(d.parts, m.parts, []) || [];
+  for (const p of Array.isArray(sbParts) ? sbParts : []) {
+    if (!p || typeof p !== 'object') continue;
+    const type = String(p.type || '').toLowerCase();
+    const url = first(p.url, p.imageUrl, p.image_url, p.src);
+    if (['gif', 'image', 'sticker', 'media'].includes(type) && typeof url === 'string' && MEDIA_URL.test(url)) gifs.push(url);
+    if (type === 'emote' && url && first(p.text, p.name)) {
+      const provider = String(first(p.provider, p.source, 'twitch')).toLowerCase().replace('seventv', '7tv');
+      emoteMap.set(String(first(p.text, p.name)), { url, urlStatic: provider === 'twitch' ? twitchStatic(url) : url, provider, animated: /animated/.test(url) });
+    }
+  }
+  // Sonst irgendwo in den Daten (ältere/andere Formate)
+  if (!gifs.length) gifs.push(...findMedia(d));
   // Text in Teile zerlegen: Wörter -> Emote (Streamer.bot, sonst Drittanbieter), Links -> GIF
-  const gifs = findMedia(d);
   const parts = [];
   const pushText = (t) => {
     if (!t) return;
@@ -382,9 +398,9 @@ function normalize(d) {
     parts,
     gifs: [...new Set(gifs)].slice(0, 3),
     flags: {
-      first: !!first(m.firstMessage, d.isFirst, d.firstMessage, false),
-      highlighted: !!first(m.isHighlighted, d.isHighlighted, false),
-      me: !!first(m.isMe, d.isMe, false),
+      first: !!first(m.firstMessage, d.meta && d.meta.firstMessage, d.isFirst, d.firstMessage, false),
+      highlighted: !!first(m.isHighlighted, d.meta && d.meta.isHighlighted, d.isHighlighted, false),
+      me: !!first(m.isMe, d.meta && d.meta.isMe, d.isMe, false),
       reply: !!first(m.isReply, d.isReply, false),
       bits: Number(first(m.bits, d.bits, 0)) || 0,
       tier: String(first(m.subscriptionTier, u.subscriptionTier, d.subscriptionTier, '') || ''),
