@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.4 – noch nicht gebaut
+## 0.4.4 – 2026-12-19 (dev)
 
 - Alerts: **Zusätzlicher Sound** – Ton-Datei(en) laufen gleichzeitig zum Medium (Video, Bild, HTML oder nur Text),
   mehrere angehakt = zufällige Auswahl, eigene Lautstärke
