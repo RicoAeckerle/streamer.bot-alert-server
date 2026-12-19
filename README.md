@@ -34,6 +34,9 @@ Streamer.bot ── Alert + Variablen ──► Alert-Server :8787 ◄── SSE
 - Neue Alert-Namen erscheinen automatisch unter „Empfangen, aber nicht angelegt“ und lassen sich mit einem Klick anlegen
 - **Testen:** als „Vorschau (nur hier)“ oder mit „Live an OBS senden“
 - Mehrere Videos pro Alert, die zufällig ausgewählt werden; Alerts einzeln an- und ausschalten
+- **Zusätzlicher Sound:** eine Ton-Datei läuft gleichzeitig zum Video (oder zu Bild/Text), mit eigener Lautstärke;
+  der Originalton des Videos lässt sich stummschalten. Die Verwaltung zeigt beide Längen und fragt, womit der Alert
+  endet – liegen sie höchstens 2 Sekunden auseinander, zählt das Längere
 - **Warteschlange** (nie überlappend), Überspringen, Leeren, **Pause-Schalter**
 - Verlauf der letzten 50 Alerts mit Variablen und „erneut abspielen“
 - CSS-Editor im Browser; OBS übernimmt Änderungen sofort

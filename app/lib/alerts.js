@@ -6,7 +6,7 @@ const media = require('./media');
 const { HttpError, log, clampInt, slugName, readJson, debouncedSaver } = require('./util');
 
 const FILE = path.join(cfg.CONFIG_DIR, 'alerts.json');
-const FORMAT = 2; // Formatversion von alerts.json – bei Änderungen hochzählen und unten migrieren
+const FORMAT = 3; // Formatversion von alerts.json – bei Änderungen hochzählen und unten migrieren
 let data = { alerts: [] };
 let saver = null;
 const unknown = new Map(); // empfangene, aber nicht angelegte Alert-Namen
@@ -40,6 +40,15 @@ function migrate() {
   if (from < 2) {
     for (const a of data.alerts) {
       if (Number.isFinite(Number(a.duration))) a.duration = Math.round(Number(a.duration) / 100) / 10;
+    }
+  }
+  // Format 2 -> 3: zusätzlicher Sound (parallel zum Medium), Originalton stumm, Ende-Regel
+  if (from < 3) {
+    for (const a of data.alerts) {
+      if (!Array.isArray(a.sounds)) a.sounds = [];
+      if (a.soundVolume === undefined) a.soundVolume = a.volume ?? cfg.DEFAULT_VOLUME;
+      if (a.mediaMuted === undefined) a.mediaMuted = false;
+      if (a.endWith === undefined) a.endWith = '';
     }
   }
   data.version = FORMAT;
@@ -100,7 +109,11 @@ function normalizeLayout(l) {
   return { media: normalizePos(o.media, DEFAULT_LAYOUT.media), text: normalizePos(o.text, DEFAULT_LAYOUT.text) };
 }
 /** Dauer in Sekunden (0,5 … MAX_ALERT) */
-const durationSec = (v) => num(String(v ?? '').replace(',', '.'), 0.5, cfg.MAX_ALERT_MS / 1000, cfg.DEFAULT_DURATION / 1000);
+const durationSec = (v) => {
+  const str = String(v ?? '').trim().replace(',', '.');
+  // leer/fehlend = Standarddauer (Number('') wäre 0 -> sonst 0,5 s)
+  return num(str === '' ? NaN : str, 0.5, cfg.MAX_ALERT_MS / 1000, cfg.DEFAULT_DURATION / 1000);
+};
 
 function cleanVars(input) {
   const out = {};
@@ -118,10 +131,14 @@ function cleanVars(input) {
 }
 
 // ------------------------------------------------------------ Definitionen
+/** Wann endet ein Alert mit zusätzlichem Sound? Liegen beide Längen höchstens END_TOLERANCE auseinander, zählt immer das Längere. */
+const END_WITH = ['media', 'sound'];
+const END_TOLERANCE = 2; // Sekunden
 function normalize(input, existing, { requireName = true } = {}) {
   const name = slugName(input.name);
   if (requireName && !name) throw new HttpError(400, 'Bitte einen Namen vergeben (a–z, 0–9, - und _)');
   const mediaList = Array.isArray(input.media) ? input.media : input.media ? [input.media] : [];
+  const soundList = Array.isArray(input.sounds) ? input.sounds : input.sounds ? [input.sounds] : [];
   const testVars = {};
   if (input.testVars && typeof input.testVars === 'object') {
     for (const [k, v] of Object.entries(input.testVars).slice(0, 50)) {
@@ -134,6 +151,11 @@ function normalize(input, existing, { requireName = true } = {}) {
     media: [...new Set(mediaList.map(String).filter(Boolean))].slice(0, 20),
     text: String(input.text || '').replace(/\r\n/g, '\n').slice(0, 500),
     volume: clampInt(input.volume, 0, 100, cfg.DEFAULT_VOLUME),
+    // Zusätzlicher Sound: läuft gleichzeitig zum Medium (mehrere = Zufallsauswahl)
+    sounds: [...new Set(soundList.map(String).filter(Boolean))].slice(0, 20),
+    soundVolume: clampInt(input.soundVolume, 0, 100, clampInt(input.volume, 0, 100, cfg.DEFAULT_VOLUME)),
+    mediaMuted: input.mediaMuted === true, // Originalton von Video/HTML stumm
+    endWith: END_WITH.includes(input.endWith) ? input.endWith : '', // '' = das Längere zählt
     duration: durationSec(input.duration),
     style: String(input.style || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40),
     htmlParams: String(input.htmlParams || '').replace(/[\r\n]/g, '').slice(0, 500),
@@ -190,17 +212,22 @@ const dismissUnknown = (name) => unknown.delete(slugName(name));
 // ------------------------------------------------------------ Medien-Referenzen
 function mediaUsage() {
   const map = {};
-  for (const a of data.alerts) for (const m of a.media) (map[m] = map[m] || []).push(a.name);
+  for (const a of data.alerts) {
+    for (const m of new Set([...a.media, ...(a.sounds || [])])) (map[m] = map[m] || []).push(a.name);
+  }
   return map;
 }
 function renameMediaRefs(from, to) {
   let changed = false;
   for (const a of data.alerts) {
-    const i = a.media.indexOf(from);
-    if (i !== -1) {
-      a.media[i] = to;
-      a.media = [...new Set(a.media)];
-      changed = true;
+    for (const key of ['media', 'sounds']) {
+      const arr = a[key] || [];
+      const i = arr.indexOf(from);
+      if (i !== -1) {
+        arr[i] = to;
+        a[key] = [...new Set(arr)];
+        changed = true;
+      }
     }
   }
   if (changed) saver.now();
@@ -208,9 +235,11 @@ function renameMediaRefs(from, to) {
 function removeMediaRefs(name) {
   let changed = false;
   for (const a of data.alerts) {
-    if (a.media.includes(name)) {
-      a.media = a.media.filter((m) => m !== name);
-      changed = true;
+    for (const key of ['media', 'sounds']) {
+      if ((a[key] || []).includes(name)) {
+        a[key] = a[key].filter((m) => m !== name);
+        changed = true;
+      }
     }
   }
   if (changed) saver.now();
@@ -218,8 +247,8 @@ function removeMediaRefs(name) {
 
 // ------------------------------------------------------------ Abspielbare Alerts
 /** Wählt zufällig ein vorhandenes Medium, möglichst nicht dasselbe wie beim letzten Mal */
-function pickMedia(key, files) {
-  const available = files.map((f) => media.playable(f)).filter(Boolean);
+function pickMedia(key, files, onlyKind = null) {
+  const available = files.map((f) => media.playable(f)).filter((p) => p && (!onlyKind || p.kind === onlyKind));
   if (!available.length) return null;
   let pool = available;
   if (available.length > 1 && lastPick.has(key)) pool = available.filter((p) => p.file !== lastPick.get(key));
@@ -233,9 +262,12 @@ function buildPlayable(def, vars = {}, key = def.name || '') {
   const text = renderTemplate(def.text, vars).slice(0, 1000);
   const files = def.media || [];
   const pick = files.length ? pickMedia(key, files) : null;
+  const sounds = def.sounds || [];
+  const soundPick = sounds.length ? pickMedia(`${key}\u0000sound`, sounds, 'audio') : null;
   const warnings = [];
   if (files.length && !pick) warnings.push('Keine der hinterlegten Mediendateien wurde gefunden');
-  if (!pick && !text.trim()) {
+  if (sounds.length && !soundPick) warnings.push('Keiner der hinterlegten zusätzlichen Sounds wurde gefunden');
+  if (!pick && !text.trim() && !soundPick) {
     throw new HttpError(files.length ? 404 : 400, files.length
       ? 'Mediendatei(en) nicht gefunden und kein Text vorhanden'
       : 'Der Alert hat weder ein Medium noch einen Text');
@@ -249,6 +281,12 @@ function buildPlayable(def, vars = {}, key = def.name || '') {
     style: String(def.style || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40),
     layout: normalizeLayout(def.layout),
   };
+  if (def.mediaMuted === true) play.mediaMuted = true;
+  if (soundPick) {
+    play.sound = { src: soundPick.src, volume: clampInt(def.soundVolume, 0, 100, play.volume) };
+    play.endWith = END_WITH.includes(def.endWith) ? def.endWith : '';
+    play.endTolerance = END_TOLERANCE;
+  }
   if (pick && pick.kind === 'html') {
     const q = renderParams(def.htmlParams, vars);
     if (q) play.src += (play.src.includes('?') ? '&' : '?') + q;
@@ -258,6 +296,7 @@ function buildPlayable(def, vars = {}, key = def.name || '') {
   return {
     play,
     media: pick ? pick.file : null,
+    sound: soundPick ? soundPick.file : null,
     warnings,
   };
 }
@@ -265,7 +304,7 @@ function buildPlayable(def, vars = {}, key = def.name || '') {
 const flush = () => saver && saver.flush();
 
 module.exports = {
-  init, reload, FILE, flush, placeholders, renderTemplate, renderParams, cleanVars, normalize, list, get, save, remove, DEFAULT_LAYOUT,
+  init, reload, FILE, flush, END_TOLERANCE, placeholders, renderTemplate, renderParams, cleanVars, normalize, list, get, save, remove, DEFAULT_LAYOUT,
   recordReceived, recordUnknown, listUnknown, dismissUnknown,
   mediaUsage, renameMediaRefs, removeMediaRefs, buildPlayable,
 };

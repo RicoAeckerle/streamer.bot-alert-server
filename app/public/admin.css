@@ -313,3 +313,17 @@ body.save-floating main { padding-bottom: 170px; } /* Platz unter der schwebende
 .ov-field.over > label { flex: 1; margin: 0; }
 .ov-field .btn { white-space: nowrap; padding: 2px 8px; font-size: 12px; }
 .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--border); vertical-align: -1px; margin-right: 5px; }
+
+/* ---------- Alert: zusätzlicher Sound */
+label.check { display: flex; align-items: baseline; gap: 8px; margin: 6px 0; cursor: pointer; }
+label.check input[type=radio], label.check input[type=checkbox] { display: inline-block; width: 16px; height: 16px; flex: none; margin: 0; padding: 0; border: 0; background: none; accent-color: var(--accent); position: relative; top: 2px; }
+label.check small { color: var(--muted); }
+.sound-box label:first-child { margin-bottom: 8px; }
+.end-info { font-size: 13px; color: #c4c4d0; margin: 4px 0 8px; }
+.end-info .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; margin: 2px 0; }
+.end-info .row b { min-width: 64px; }
+.end-info .len { background: #0e0e12; border: 1px solid var(--border); border-radius: 4px; padding: 1px 6px; font-size: 12px; }
+.end-info .same { color: var(--ok); }
+.end-ask { border-top: 1px solid var(--border); padding-top: 8px; }
+.end-ask.need { border: 1px solid var(--warn); border-radius: 6px; padding: 8px; background: rgba(154, 103, 0, .12); }
+.hint.warn { color: var(--warn); }

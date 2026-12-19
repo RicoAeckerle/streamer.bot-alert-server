@@ -128,7 +128,8 @@ function backup(tool, summary, targets) {
 function alertBrief(a) {
   return {
     name: a.name, enabled: a.enabled, media: a.media, text: a.text, htmlParams: a.htmlParams || '', duration: a.duration,
-    volume: a.volume, style: a.style, layout: a.layout || null, count: a.count || 0, lastTriggered: a.lastTriggered || null,
+    volume: a.volume, sounds: a.sounds || [], soundVolume: a.soundVolume ?? a.volume, mediaMuted: !!a.mediaMuted, endWith: a.endWith || '',
+    style: a.style, layout: a.layout || null, count: a.count || 0, lastTriggered: a.lastTriggered || null,
     receivedVariables: a.lastVars ? Object.keys(a.lastVars) : [],
   };
 }
@@ -164,7 +165,11 @@ const ALERT_FIELDS = {
   media: { type: 'array', items: { type: 'string' }, description: 'Dateinamen aus den Medien; mehrere = Zufallsauswahl' },
   htmlParams: S.str('Nur für HTML-Medien: URL-Parameter mit Variablen, z.B. "name={user}&count={count}"'),
   duration: S.num('Dauer in Sekunden für Text, Bild und HTML ohne Video (Video/Sound laufen bis zum Ende)'),
-  volume: S.num('Lautstärke 0–100'),
+  volume: S.num('Lautstärke des Mediums 0–100'),
+  mediaMuted: S.bool('Originalton von Video/HTML stumm (z.B. wenn nur der zusätzliche Sound zu hören sein soll)'),
+  sounds: { type: 'array', items: { type: 'string' }, description: 'Zusätzlicher Sound: Ton-Dateien aus den Medien, laufen gleichzeitig zum Medium (auch zu Bild/Text); mehrere = Zufallsauswahl' },
+  soundVolume: S.num('Lautstärke des zusätzlichen Sounds 0–100'),
+  endWith: { type: 'string', enum: ['', 'media', 'sound'], description: 'Ende bei zusätzlichem Sound, wenn Medium und Sound mehr als 2 s auseinanderliegen: "media" = mit dem Medium (Sound abgeschnitten), "sound" = mit dem Sound, "" = das Längere. Bei höchstens 2 s Unterschied zählt immer das Längere.' },
   style: S.str('optionale CSS-Klasse (style-<name>)'),
   layout: S.obj('Position und Größe', { media: POS, text: POS }),
   testVars: S.obj('Testwerte für die Variablen', {}, { additionalProperties: { type: 'string' } }),
@@ -228,7 +233,7 @@ const TOOLS = [
       if (a.name && !base) throw new HttpError(404, `Alert „${a.name}“ nicht gefunden`);
       const def = deps.alerts.normalize(mergeAlert(base || {}, a.alert || {}), null, { requireName: false });
       const built = deps.alerts.buildPlayable(def, deps.alerts.cleanVars(a.vars || {}), `mcp:${def.name}`);
-      return { text: built.play.text, kind: built.play.kind, src: built.play.src, media: built.media, warnings: built.warnings };
+      return { text: built.play.text, kind: built.play.kind, src: built.play.src, media: built.media, sound: built.sound, warnings: built.warnings };
     },
   },
   {

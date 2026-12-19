@@ -74,9 +74,12 @@
             <textarea id="fText" rows="3" placeholder="Danke für den Follow, **{user}**!"></textarea>
           </label>
           <div class="grid2">
-            <label>Lautstärke: <b id="volVal"></b>
-              <input type="range" id="fVolume" min="0" max="100">
-            </label>
+            <div class="field">
+              <label>Lautstärke Medium: <b id="volVal"></b>
+                <input type="range" id="fVolume" min="0" max="100">
+              </label>
+              <label class="check" title="Ton des Videos bzw. der HTML-Datei aus – z.B. wenn nur der zusätzliche Sound zu hören sein soll"><input type="checkbox" id="fMediaMuted"> Originalton stumm <small>(Video/HTML)</small></label>
+            </div>
             <label>Dauer (Sekunden) <small>für Text, Bild und HTML ohne Video – Video und Sound laufen bis zum Ende</small>
               <input type="number" id="fDuration" min="0.5" max="60" step="0.5">
             </label>
@@ -84,6 +87,22 @@
           <div class="field">
             <div class="label">Medien <small>mehrere angehakt = zufällige Auswahl bei jedem Alert</small></div>
             <div id="fMedia" class="media-pick"></div>
+          </div>
+          <div class="field">
+            <div class="label">Zusätzlicher Sound <small>läuft gleichzeitig zum Medium (auch zu Bild oder Text) · mehrere angehakt = zufällige Auswahl</small></div>
+            <div id="fSounds" class="media-pick"></div>
+          </div>
+          <div id="soundOpts" class="sub-box sound-box" hidden>
+            <label>Lautstärke Sound: <b id="sndVolVal"></b>
+              <input type="range" id="fSoundVolume" min="0" max="100">
+            </label>
+            <div id="endInfo" class="end-info"></div>
+            <div id="endAsk" class="end-ask" hidden>
+              <div class="label">Wann endet der Alert? <small>gilt, wenn Medium und Sound mehr als 2 Sekunden auseinanderliegen – sonst zählt das Längere</small></div>
+              <label class="check"><input type="radio" name="endWith" value="media"> mit dem Medium <small>(Sound wird abgeschnitten)</small></label>
+              <label class="check"><input type="radio" name="endWith" value="sound"> mit dem Sound <small>(Video bleibt am Ende stehen bzw. wird abgeschnitten)</small></label>
+              <div id="endWarn" class="hint warn" hidden>Bitte auswählen – bis dahin zählt das Längere.</div>
+            </div>
           </div>
           <label id="htmlParamsRow" hidden>HTML-Parameter
             <small>werden an die HTML-Datei angehängt, Variablen wie in der Text-Vorlage – z.B. <code>name={user}&amp;count={count}</code></small>

@@ -207,7 +207,7 @@ async function handleApi(req, res, url, p) {
   if (p === '/api/info' && M === 'GET') {
     return sendJson(res, 200, {
       ok: true, version: cfg.VERSION, maxUploadMb: cfg.MAX_UPLOAD_MB,
-      defaultDuration: cfg.DEFAULT_DURATION / 1000, maxDuration: cfg.MAX_ALERT_MS / 1000, defaultLayout: alerts.DEFAULT_LAYOUT,
+      defaultDuration: cfg.DEFAULT_DURATION / 1000, maxDuration: cfg.MAX_ALERT_MS / 1000, defaultLayout: alerts.DEFAULT_LAYOUT, endTolerance: alerts.END_TOLERANCE,
     });
   }
   if (p === '/api/state' && M === 'GET') {

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.4 – noch nicht gebaut
+
+- Alerts: **Zusätzlicher Sound** – Ton-Datei(en) laufen gleichzeitig zum Medium (Video, Bild, HTML oder nur Text),
+  mehrere angehakt = zufällige Auswahl, eigene Lautstärke
+- Alerts: **Originalton stumm** für Video und HTML (z. B. wenn nur der zusätzliche Sound zu hören sein soll)
+- Alerts: Die Verwaltung zeigt die Länge von Medium und Sound und fragt bei mehr als 2 Sekunden Unterschied,
+  ob der Alert mit dem Medium oder mit dem Sound endet; bei höchstens 2 Sekunden zählt immer das Längere
+- KI-Zugriff: Alert-Felder `sounds`, `soundVolume`, `mediaMuted`, `endWith`
+- Fix: Alert ohne Dauer-Angabe (z. B. über den KI-Zugriff angelegt) bekam 0,5 s statt der Standarddauer
 ## 0.4.3 – 2026-12-18 (dev, beta)
 
 - Chat: Umbrochene Zeilen beginnen wieder **am linken Rand** des Widgets (Text läuft direkt hinter „Name:“ weiter);

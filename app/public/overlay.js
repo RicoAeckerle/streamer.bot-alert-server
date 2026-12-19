@@ -21,6 +21,10 @@
   const textBox = document.getElementById('text');
   const mediaPos = document.getElementById('media-pos');
   const textPos = document.getElementById('text-pos');
+  // Zusätzlicher Sound eines Alerts (läuft parallel zum Medium, unsichtbar, nicht Teil der Medium-Box)
+  const soundBox = document.createElement('div');
+  soundBox.hidden = true;
+  box.appendChild(soundBox);
   const dbg = document.getElementById('debug');
   if (DEBUG) document.body.classList.add('debug');
   // Alerts: Overlay-Einstellung "alerts" (kommt per Server); Änderung -> Seite lädt neu (Server entscheidet bei der Verbindung)
@@ -96,7 +100,7 @@
     return list;
   }
   function allMedia() {
-    const els = [...mediaBox.querySelectorAll('video,audio')];
+    const els = [...mediaBox.querySelectorAll('video,audio'), ...soundBox.querySelectorAll('audio')];
     frameDocs().forEach((d) => els.push(...d.querySelectorAll('video,audio')));
     return els;
   }
@@ -111,7 +115,7 @@
   }
   function setMuted(m) {
     pv.muted = !!m;
-    allMedia().forEach((el) => { el.muted = pv.muted; });
+    allMedia().forEach((el) => { el.muted = pv.muted || el.dataset.silent === '1'; });
     previewState();
   }
   function pausePreview() {
@@ -146,13 +150,13 @@
     doc.addEventListener('play', (e) => {
       const el = e.target;
       if (!el || !el.tagName || !/^(VIDEO|AUDIO)$/.test(el.tagName)) return;
-      el.muted = pv.muted;
+      el.muted = pv.muted || el.dataset.silent === '1';
       if (pv.paused) {
         el.pause();
         if (!pv.pausedMedia.includes(el)) pv.pausedMedia.push(el);
       }
     }, true);
-    doc.querySelectorAll('video,audio').forEach((el) => { el.muted = pv.muted; });
+    doc.querySelectorAll('video,audio').forEach((el) => { el.muted = pv.muted || el.dataset.silent === '1'; });
   }
   const msg = (frame, data) => {
     try { frame.contentWindow.postMessage({ __alertServer: true, ...data }, location.origin); } catch (_) { /* egal */ }
@@ -262,7 +266,8 @@
           preview: LOCAL, layer: 'alerts', alert: { id: a.id, name: a.name || null, text: a.text || '' },
         });
       } else if (d.type === 'done' && !current.hold) {
-        finish(current);
+        current.mediaDone = true; // mit zusätzlichem Sound entscheidet die Ende-Regel
+        checkEnd(current);
       }
       return;
     }
@@ -353,6 +358,14 @@
       } catch (_) { /* egal */ }
       token.el = null;
     }
+    if (token.snd) {
+      try {
+        token.snd.pause();
+        token.snd.removeAttribute('src');
+        token.snd.load();
+      } catch (_) { /* egal */ }
+      token.snd = null;
+    }
     if (token.frame) {
       try { token.frame.src = 'about:blank'; } catch (_) { /* egal */ }
       token.frame = null;
@@ -360,10 +373,64 @@
     if (current === token) {
       mediaBox.innerHTML = '';
       textBox.innerHTML = '';
+      soundBox.innerHTML = '';
       box.className = 'alert';
       current = null;
       previewState();
     }
+  }
+
+  /**
+   * Ende bei zusätzlichem Sound: Sind Medium und Sound (fast) gleich lang (Toleranz endTolerance), zählt das Längere –
+   * sonst die Einstellung endWith ('media' | 'sound', leer = das Längere). Ein Sound, der nicht lädt, zählt nicht.
+   */
+  function endRule(token) {
+    if (!token.snd || token.soundFailed) return 'media';
+    const a = token.alert;
+    const md = token.mediaDur;
+    const sd = token.soundDur;
+    if (Number.isFinite(md) && Number.isFinite(sd) && Math.abs(md - sd) <= (a.endTolerance ?? 2)) return 'longer';
+    return a.endWith === 'media' || a.endWith === 'sound' ? a.endWith : 'longer';
+  }
+  function checkEnd(token) {
+    if (token.done || token.hold) return;
+    const rule = endRule(token);
+    if ((rule === 'media' && token.mediaDone) || (rule === 'sound' && token.soundDone) || (token.mediaDone && token.soundDone)) finish(token);
+  }
+  /** Zusätzlichen Sound vorbereiten; startet zusammen mit dem Einblenden des Alerts */
+  function prepareSound(a, token, hold) {
+    const el = document.createElement('audio');
+    token.snd = el;
+    el.preload = 'auto';
+    el.loop = hold;
+    el.muted = LOCAL && pv.muted;
+    el.volume = Math.max(0, Math.min(1, (a.sound.volume ?? 100) / 100));
+    const failed = (why) => {
+      if (token.done || token.soundDone) return;
+      status(why);
+      token.soundFailed = true;
+      token.soundDone = true;
+      checkEnd(token);
+    };
+    el.addEventListener('loadedmetadata', () => { token.soundDur = el.duration; });
+    el.addEventListener('ended', () => { token.soundDone = true; checkEnd(token); });
+    el.addEventListener('error', () => failed(`Fehler beim Laden von ${a.sound.src}`));
+    token.timers.push(setTimeout(() => { if (el.readyState < 2) failed('Zusätzlicher Sound lädt nicht – übersprungen'); }, LOAD_TIMEOUT_MS));
+    el.src = a.sound.src;
+    soundBox.appendChild(el);
+    let started = false;
+    return () => {
+      if (started || token.done || token.snd !== el) return;
+      started = true;
+      if (pv.paused) {
+        if (!pv.pausedMedia.includes(el)) pv.pausedMedia.push(el);
+        return;
+      }
+      el.play().catch(() => {
+        el.muted = true;
+        el.play().catch(() => failed('Zusätzlicher Sound startet nicht – übersprungen'));
+      });
+    };
   }
 
   function finish(token, report = true) {
@@ -387,7 +454,7 @@
    * HTML-Alert: eigene Seite (z.B. Video + Canvas) im Rahmen.
    * Ende: Video im HTML zu Ende, AlertServer.done() aus dem SDK – sonst nach der eingestellten Dauer.
    */
-  function showHtml(a, token, end, reveal, hold) {
+  function showHtml(a, token, end, reveal, hold, abort = end) {
     const frame = document.createElement('iframe');
     frame.allow = 'autoplay';
     frame.setAttribute('scrolling', 'no');
@@ -405,6 +472,12 @@
       let doc = null;
       try { doc = frame.contentDocument; } catch (_) { /* fremde Herkunft */ }
       watchDoc(doc);
+      if (doc && a.mediaMuted) {
+        // Originalton stumm: alle Videos/Töne im HTML-Alert
+        const silence = (el) => { el.dataset.silent = '1'; el.muted = true; };
+        doc.addEventListener('play', (e) => { if (e.target && /^(VIDEO|AUDIO)$/.test(e.target.tagName)) silence(e.target); }, true);
+        doc.querySelectorAll('video,audio').forEach(silence);
+      }
       if (doc) {
         // 'ended' blubbert nicht, wird aber in der Capture-Phase am Dokument gesehen
         doc.addEventListener('ended', (e) => {
@@ -459,7 +532,7 @@
         }
       }, 500));
     });
-    token.timers.push(setTimeout(() => { if (!box.classList.contains('visible') && !hold) end(); }, LOAD_TIMEOUT_MS));
+    token.timers.push(setTimeout(() => { if (!box.classList.contains('visible') && !hold) abort(); }, LOAD_TIMEOUT_MS));
     frame.src = a.src;
     mediaBox.appendChild(frame);
   }
@@ -472,11 +545,22 @@
     }
     // hold = Positionieren in der Vorschau: Alert bleibt stehen, Videos laufen in Schleife
     // autoPause = beim ersten Durchgang zur Hälfte anhalten (nur Vorschau)
-    const token = { id: a.id, alert: a, timers: [], el: null, frame: null, done: false, hold, autoPause, autoPaused: false, sdk: false };
+    const token = { id: a.id, alert: a, timers: [], el: null, snd: null, frame: null, done: false, hold, autoPause, autoPaused: false, sdk: false,
+      mediaDone: false, soundDone: true, soundFailed: false, mediaDur: NaN, soundDur: NaN };
     current = token;
-    const end = () => finish(token);
+    const end = () => finish(token); // sofort beenden (Fehler)
+    const mediaEnd = () => { token.mediaDone = true; checkEnd(token); }; // Medium regulär zu Ende
+    soundBox.innerHTML = '';
+    let startSound = () => {};
+    if (a.sound && a.sound.src) {
+      token.soundDone = false;
+      startSound = prepareSound(a, token, hold);
+    }
     const reveal = () => {
-      if (current === token && !token.done) box.classList.add('visible');
+      if (current === token && !token.done) {
+        box.classList.add('visible');
+        startSound();
+      }
     };
 
     box.className = `alert kind-${a.kind}` + (a.style ? ` style-${a.style}` : '');
@@ -491,8 +575,10 @@
       el.preload = 'auto';
       el.playsInline = true;
       el.loop = hold;
-      el.muted = LOCAL && pv.muted;
+      if (a.mediaMuted) el.dataset.silent = '1';
+      el.muted = (LOCAL && pv.muted) || !!a.mediaMuted;
       el.volume = Math.max(0, Math.min(1, (a.volume ?? 100) / 100));
+      el.addEventListener('loadedmetadata', () => { token.mediaDur = el.duration; });
       if (autoPause) {
         el.addEventListener('timeupdate', () => {
           if (!token.autoPaused && el.duration > 0 && el.currentTime >= el.duration / 2) {
@@ -501,7 +587,7 @@
           }
         });
       }
-      el.addEventListener('ended', end);
+      el.addEventListener('ended', mediaEnd);
       el.addEventListener('error', () => {
         status(`Fehler beim Laden von ${a.src}`);
         end();
@@ -523,19 +609,21 @@
       el.src = a.src;
       mediaBox.appendChild(el);
     } else if (a.kind === 'html') {
-      showHtml(a, token, end, reveal, hold);
+      showHtml(a, token, mediaEnd, reveal, hold, end);
     } else if (a.kind === 'image') {
       const img = new Image();
+      token.mediaDur = a.duration / 1000;
       img.onload = () => {
         reveal();
-        if (!hold) token.timers.push(setTimeout(end, a.duration));
+        if (!hold) token.timers.push(setTimeout(mediaEnd, a.duration));
       };
       img.onerror = end;
       img.src = a.src;
       mediaBox.appendChild(img);
     } else {
+      token.mediaDur = a.duration / 1000;
       requestAnimationFrame(reveal);
-      if (!hold) token.timers.push(setTimeout(end, a.duration));
+      if (!hold) token.timers.push(setTimeout(mediaEnd, a.duration));
     }
   }
 

@@ -435,7 +435,7 @@
     const r = await api('GET', '/api/media');
     mediaFiles = r.files;
     renderMediaTable();
-    if (draft) renderMediaPick();
+    if (draft) { renderMediaPick(); renderSoundPick(); }
   }
 
   // ================================================================ Alerts: Liste
@@ -465,7 +465,8 @@
     saveBar.refresh();
   }
   const ALERT_SPEC = [['name', 'Name'], ['enabled', 'aktiv'], ['text', 'Text-Vorlage'], ['volume', 'Lautstärke'], ['duration', 'Dauer (s)'],
-    ['media', 'Medien'], ['htmlParams', 'HTML-Parameter'], ['style', 'Style'], ['testVars', 'Testwerte']];
+    ['media', 'Medien'], ['mediaMuted', 'Originalton stumm'], ['sounds', 'Zusätzlicher Sound'], ['soundVolume', 'Lautstärke Sound'],
+    ['endWith', 'Ende (Medium/Sound)'], ['htmlParams', 'HTML-Parameter'], ['style', 'Style'], ['testVars', 'Testwerte']];
   saveTargets.alerts = {
     empty: 'Kein Alert ausgewählt',
     active: () => !!draft,
@@ -513,6 +514,7 @@
     selected = '__new';
     draft = {
       name: '', enabled: true, media: [], text: '', volume: 100, duration: info.defaultDuration || 6,
+      sounds: [], soundVolume: 100, mediaMuted: false, endWith: '',
       style: '', htmlParams: '', layout: { media: { ...LAYOUT_DEFAULT.media }, text: { ...LAYOUT_DEFAULT.text } },
       testVars: {}, lastVars: null, lastVarsAt: null, ...prefill,
     };
@@ -537,6 +539,14 @@
     $('#volVal').textContent = draft.volume + ' %';
     $('#fDuration').value = draft.duration;
     $('#fHtmlParams').value = draft.htmlParams || '';
+    if (!Array.isArray(draft.sounds)) draft.sounds = [];
+    if (draft.soundVolume === undefined) draft.soundVolume = draft.volume;
+    draft.mediaMuted = !!draft.mediaMuted;
+    draft.endWith = draft.endWith || '';
+    $('#fMediaMuted').checked = draft.mediaMuted;
+    $('#fSoundVolume').value = draft.soundVolume;
+    $('#sndVolVal').textContent = draft.soundVolume + ' %';
+    $$('#endAsk input[name=endWith]').forEach((r) => (r.checked = r.value === draft.endWith));
     if (!draft.layout) draft.layout = { media: { ...LAYOUT_DEFAULT.media }, text: { ...LAYOUT_DEFAULT.text } };
     if (selected !== '__new') alertBase = clone(draft);
     fillLayoutRow($('#alertLayout [data-target=media]'), draft.layout.media);
@@ -544,6 +554,7 @@
     $('#delBtn').hidden = selected === '__new';
     $('#dupBtn').hidden = selected === '__new';
     renderMediaPick();
+    renderSoundPick();
     renderTestFields();
     renderLastVars();
     attachAlertLayout();
@@ -616,6 +627,10 @@
     draft.duration = parseFloat(String($('#fDuration').value).replace(',', '.')) || info.defaultDuration || 6;
     draft.htmlParams = $('#fHtmlParams').value.trim();
     draft.media = $$('#fMedia input:checked').map((i) => i.value);
+    draft.mediaMuted = $('#fMediaMuted').checked;
+    draft.sounds = $$('#fSounds input:checked').map((i) => i.value);
+    draft.soundVolume = parseInt($('#fSoundVolume').value, 10);
+    draft.endWith = ($('#endAsk input[name=endWith]:checked') || {}).value || '';
     $$('#testFields input').forEach((i) => (draft.testVars[i.dataset.key] = i.value));
     return draft;
   }
@@ -624,6 +639,8 @@
     if (!draft) return;
     setDirty(true);
     if (e.target.id === 'fVolume') $('#volVal').textContent = e.target.value + ' %';
+    if (e.target.id === 'fSoundVolume') $('#sndVolVal').textContent = e.target.value + ' %';
+    if (e.target.closest('#fMedia, #fSounds, #endAsk') || e.target.id === 'fDuration') updateSoundOpts();
     if (e.target.id === 'fText' || e.target.id === 'fHtmlParams') {
       readEditor();
       renderTestFields();
@@ -665,6 +682,96 @@
     }
     previewPlay({ id: 'datei-' + Date.now(), kind: b.dataset.kind, src: b.dataset.src, text: '', volume: draft.volume, duration: 4000, style: draft.style, layout: draft.layout });
   });
+
+  // ---------------- Zusätzlicher Sound (parallel zum Medium) und Ende-Regel
+  function renderSoundPick() {
+    const box = $('#fSounds');
+    const audio = mediaFiles.filter((f) => f.kind === 'audio');
+    const names = new Set(audio.map((f) => f.name));
+    const missing = (draft.sounds || []).filter((m) => !names.has(m));
+    if (!audio.length && !missing.length) {
+      box.innerHTML = '<span class="hint">Noch keine Ton-Dateien (mp3, ogg, wav …) – im Tab <a href="#media">Medien</a> hochladen.</span>';
+    } else {
+      box.innerHTML = audio.map((f) => `
+        <label>
+          <input type="checkbox" value="${esc(f.name)}" ${draft.sounds.includes(f.name) ? 'checked' : ''}>
+          <span class="kind">${KIND_ICON.audio}</span>
+          <span class="nm">${esc(f.name)}</span>
+          <button type="button" class="play" data-src="${esc(f.src)}" title="Sound in der Vorschau abspielen">▶</button>
+        </label>`).join('') + missing.map((m) => `
+        <label class="missing" title="Datei existiert nicht mehr">
+          <input type="checkbox" value="${esc(m)}" checked>
+          <span class="kind">?</span><span class="nm">${esc(m)} (fehlt)</span>
+        </label>`).join('');
+    }
+    updateSoundOpts();
+  }
+  $('#fSounds').addEventListener('click', (e) => {
+    const b = e.target.closest('.play');
+    if (!b) return;
+    e.preventDefault();
+    previewPlay({ id: 'datei-' + Date.now(), kind: 'audio', src: b.dataset.src, text: '', volume: parseInt($('#fSoundVolume').value, 10), duration: 4000, style: draft.style, layout: draft.layout });
+  });
+
+  // Länge von Ton/Video aus den Metadaten (zwischengespeichert pro Datei)
+  const lengthCache = new Map();
+  function mediaLength(f) {
+    const key = `${f.src}|${f.size || ''}|${f.mtime || ''}`;
+    if (!lengthCache.has(key)) {
+      lengthCache.set(key, new Promise((resolve) => {
+        const el = document.createElement(f.kind === 'video' ? 'video' : 'audio');
+        el.preload = 'metadata';
+        el.muted = true;
+        const done = (v) => { el.removeAttribute('src'); el.load(); resolve(v); };
+        el.onloadedmetadata = () => done(Number.isFinite(el.duration) ? el.duration : NaN);
+        el.onerror = () => done(NaN);
+        setTimeout(() => done(NaN), 8000);
+        el.src = f.src;
+      }));
+    }
+    return lengthCache.get(key);
+  }
+  const fmtSec = (v) => (Number.isFinite(v) ? `${(Math.round(v * 10) / 10).toLocaleString('de-DE')} s` : 'unbekannt');
+  let lengthRun = 0;
+  async function updateSoundOpts() {
+    if (!draft) return;
+    const sounds = $$('#fSounds input:checked').map((i) => i.value);
+    const media = $$('#fMedia input:checked').map((i) => i.value);
+    $('#soundOpts').hidden = !sounds.length;
+    if (!sounds.length) return;
+    const run = ++lengthRun;
+    const dur = parseFloat(String($('#fDuration').value).replace(',', '.')) || info.defaultDuration || 6;
+    const byName = (n) => mediaFiles.find((f) => f.name === n);
+    // Länge des Mediums: Video/Ton = Datei, Bild/Text = eingestellte Dauer, HTML = unbekannt (endet per Video/SDK)
+    const mediaLen = media.length
+      ? await Promise.all(media.map(async (n) => {
+        const f = byName(n);
+        if (!f) return { n, v: NaN, note: 'fehlt' };
+        if (f.kind === 'video' || f.kind === 'audio') return { n, v: await mediaLength(f) };
+        if (f.kind === 'image') return { n, v: dur, note: 'Dauer' };
+        return { n, v: NaN, note: 'HTML' };
+      }))
+      : [{ n: 'nur Text', v: dur, note: 'Dauer' }];
+    const soundLen = await Promise.all(sounds.map(async (n) => {
+      const f = byName(n);
+      return { n, v: f ? await mediaLength(f) : NaN, note: f ? '' : 'fehlt' };
+    }));
+    if (run !== lengthRun || !draft) return;
+    const tol = info.endTolerance || 2;
+    let ask = false;
+    for (const m of mediaLen) for (const so of soundLen) {
+      if (!(Number.isFinite(m.v) && Number.isFinite(so.v)) || Math.abs(m.v - so.v) > tol) ask = true;
+    }
+    const chip = (x) => `<span class="len">${esc(x.n)}: <b>${fmtSec(x.v)}</b>${x.note && x.note !== 'fehlt' ? ` <small>(${esc(x.note)})</small>` : ''}${x.note === 'fehlt' ? ' <small>(fehlt)</small>' : ''}</span>`;
+    $('#endInfo').innerHTML = `
+      <div class="row"><b>Medium</b>${mediaLen.map(chip).join('')}</div>
+      <div class="row"><b>Sound</b>${soundLen.map(chip).join('')}</div>
+      ${ask ? '' : `<div class="row same">✓ Gleich lang (± ${tol} s) – es zählt das Längere, keine Auswahl nötig.</div>`}`;
+    const chosen = ($('#endAsk input[name=endWith]:checked') || {}).value || '';
+    $('#endAsk').hidden = !ask;
+    $('#endAsk').classList.toggle('need', ask && !chosen);
+    $('#endWarn').hidden = !(ask && !chosen);
+  }
 
   function renderTestFields() {
     const keys = templateKeys();
