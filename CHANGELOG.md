@@ -7,6 +7,8 @@
 - Alerts: **Originalton stumm** für Video und HTML (z. B. wenn nur der zusätzliche Sound zu hören sein soll)
 - Alerts: Die Verwaltung zeigt die Länge von Medium und Sound und fragt bei mehr als 2 Sekunden Unterschied,
   ob der Alert mit dem Medium oder mit dem Sound endet; bei höchstens 2 Sekunden zählt immer das Längere
+- Alerts: Beim **Auswählen eines Alerts** zeigt die Vorschau ihn sofort zum Positionieren an (wie „In der Vorschau
+  anzeigen & positionieren“) – vorher blieb der zuvor gewählte Alert stehen, und man stellte Werte am falschen ein
 - KI-Zugriff: Alert-Felder `sounds`, `soundVolume`, `mediaMuted`, `endWith`
 - Fix: Alert ohne Dauer-Angabe (z. B. über den KI-Zugriff angelegt) bekam 0,5 s statt der Standarddauer
 ## 0.4.3 – 2026-12-18 (dev, beta)

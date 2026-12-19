@@ -494,7 +494,7 @@
       }
       draft = clone(alertBase);
       fillEditor();
-      postAlertLayout();
+      showForPositioning(true);
     },
   };
 
@@ -507,6 +507,7 @@
     setDirty(false);
     fillEditor();
     renderAlertList();
+    showForPositioning(true); // Vorschau zeigt sofort diesen Alert – sonst stellt man Werte am falschen ein
   }
 
   function newAlert(prefill = {}, force = false) {
@@ -521,6 +522,7 @@
     setDirty(!!prefill.name);
     fillEditor();
     renderAlertList();
+    showForPositioning(true); // leerer Alert -> Vorschau leer, Kopie -> sofort sichtbar
     $('#fName').focus();
   }
   $('#newAlertBtn').onclick = () => newAlert();
@@ -600,14 +602,27 @@
     if (b.dataset.act === 'hcenter') setAlertPos(key, { ...draft.layout[key], x: 960 });
     else setAlertPos(key, { ...LAYOUT_DEFAULT[key] });
   });
-  $('#layoutEditBtn').onclick = async () => {
+  /**
+   * „In der Vorschau anzeigen & positionieren“: endlos, stumm, hält beim ersten Durchgang zur Hälfte an.
+   * auto = beim Auswählen eines Alerts (ohne Hinweise; ohne Medium/Text wird die Vorschau geleert)
+   */
+  let positionRun = 0;
+  async function showForPositioning(auto = false) {
+    if (!draft) return;
+    const run = ++positionRun;
     try {
       const r = await api('POST', '/api/alerts/render', { alert: readEditor(), vars: testVars() });
-      (r.warnings || []).forEach((w) => toast(w, 'warn'));
+      if (run !== positionRun || !draft) return; // inzwischen anderer Alert gewählt
+      if (!auto) (r.warnings || []).forEach((w) => toast(w, 'warn'));
       previewPlay(r.alert, { hold: true, muted: true, autoPause: true });
-      toast('Läuft endlos und stumm, hält beim ersten Durchgang zur Hälfte an. Rahmen ziehen oder an einer Ecke skalieren – „▶ Weiter“ setzt fort.');
-    } catch (e) { fail(e); }
-  };
+      if (!auto) toast('Läuft endlos und stumm, hält beim ersten Durchgang zur Hälfte an. Rahmen ziehen oder an einer Ecke skalieren – „▶ Weiter“ setzt fort.');
+    } catch (e) {
+      if (run !== positionRun) return;
+      if (auto) previewStop();
+      else fail(e);
+    }
+  }
+  $('#layoutEditBtn').onclick = () => showForPositioning(false);
   const htmlSelected = () => $$('#fMedia input:checked').some((i) => (mediaFiles.find((f) => f.name === i.value) || {}).kind === 'html');
   function updateHtmlRow() {
     $('#htmlParamsRow').hidden = !(htmlSelected() || (draft && draft.htmlParams));
