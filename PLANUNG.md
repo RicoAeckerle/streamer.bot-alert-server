@@ -18,7 +18,18 @@ Tags: `dev` = neuester Build · `beta` = von Rico bestätigt · `latest` = nur a
 
 ## Geplant (noch nicht umgesetzt)
 
-_– noch nichts –_
+### 1. Link für Streamer.bot im Alert-Editor
+
+- Im Alert-Editor direkt unter dem Namen: Zeile **„Link für Streamer.bot“** mit Knopf „Kopieren“,
+  z. B. `http://10.100.0.3:8787/alert?alert=sub-prime&user=%userName%`
+- Aktualisiert sich live beim Ändern von Name, Text-Vorlage und HTML-Parametern
+- Jeder Platzhalter aus Text-Vorlage und HTML-Parametern wird angehängt: `{bits}` → `&bits=%bits%`;
+  Sonderfall `{user}` → `user=%userName%`
+- Kleiner Hinweis daneben: Über den Link kommen nur die Variablen an, die darin stehen; das C#-Skript
+  (Einrichtung) schickt alle
+- **Server-Adresse** fest einstellbar unter Verwaltung → Einrichtung; bei der ersten Anmeldung wird automatisch die
+  Adresse aus dem Browser übernommen (danach nur noch per Einstellung änderbar). Gilt auch für die
+  Beispiel-Links und den C#-Download in der Einrichtung
 
 ## Nach dem nächsten Stream prüfen
 
