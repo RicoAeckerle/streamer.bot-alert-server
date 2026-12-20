@@ -18,7 +18,17 @@ Tags: `dev` = neuester Build · `beta` = von Rico bestätigt · `latest` = nur a
 
 ## Geplant (noch nicht umgesetzt)
 
-_– noch nichts –_
+### 1. Menüleiste zusammenfassen (Variante B)
+
+- Leiste bleibt **einzeilig**: Reiter für die **Inhalte** direkt sichtbar – Alerts, Medien, Overlays, Widgets
+- Rechts daneben zwei Aufklapp-Knöpfe:
+  - **„📊 Monitoring ▾“**: Warteschlange & Verlauf (+ das angekündigte neue Thema)
+  - **„⚙ Verwaltung ▾“**: Chat, Aussehen, KI-Zugriff, Einrichtung
+- Ist ein Punkt aus einem Menü geöffnet, zeigt der Knopf dessen Namen (z. B. „⚙ Chat“) und ist hervorgehoben
+- Menü schließt bei Klick daneben und mit Esc; Speicherleiste fragt wie bisher bei ungespeicherten Änderungen
+- Klick auf die Statusanzeige oben („frei · 0 wartend“) öffnet Warteschlange & Verlauf
+- Bestehende Links (`/admin#chat`, `#queue` …) funktionieren weiter
+- Oben rechts bleiben Pausieren, Überspringen, Abmelden
 
 ## Nach dem nächsten Stream prüfen
 
