@@ -1242,6 +1242,38 @@
     renderWidgetEditor();
   });
 
+  // ---------------- Einstellungen in ausklappbaren Gruppen (Feld "group" im widget.json)
+  const GROUPS_KEY = 'alertServer.openGroups';
+  let openGroups = {};
+  try { openGroups = JSON.parse(localStorage.getItem(GROUPS_KEY) || '{}') || {}; } catch (_) { /* egal */ }
+  /** Felder ohne Gruppe oben, dann je Gruppe ein <details>; geöffnet bleibt, was zuletzt geöffnet war (Standard: erste Gruppe) */
+  function groupedFields(scope, keys, fields, one, extra = () => '') {
+    const blocks = [];
+    for (const k of keys) {
+      const g = (fields[k] && fields[k].group) || '';
+      const last = blocks[blocks.length - 1];
+      if (last && last.g === g) last.keys.push(k);
+      else blocks.push({ g, keys: [k] });
+    }
+    let n = 0;
+    return blocks.map((b) => {
+      const inner = b.keys.map(one).join('');
+      if (!b.g) return inner;
+      const id = `${scope}|${b.g}`;
+      const open = id in openGroups ? openGroups[id] : n === 0;
+      n++;
+      return `<details class="set-group" data-gid="${esc(id)}" ${open ? 'open' : ''}>
+        <summary>${esc(b.g)} <small>${b.keys.length} ${b.keys.length === 1 ? 'Einstellung' : 'Einstellungen'}${extra(b.keys)}</small></summary>
+        <div class="set-body">${inner}</div></details>`;
+    }).join('');
+  }
+  document.addEventListener('toggle', (e) => {
+    const d = e.target;
+    if (!d.classList || !d.classList.contains('set-group')) return;
+    openGroups[d.dataset.gid] = d.open;
+    try { localStorage.setItem(GROUPS_KEY, JSON.stringify(openGroups)); } catch (_) { /* egal */ }
+  }, true);
+
   function fieldInput(key, f, value, prefix = 'wf') {
     const id = `${prefix}-${key}`;
     const desc = f.description ? `<span class="field-desc">${esc(f.description)}</span>` : '';
@@ -1319,7 +1351,7 @@
     const sd = Object.entries(w.startData || {}).slice(0, 3).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
     $('#wStartExample').textContent = `${location.origin}/widget/${w.id}/start${sd ? '?' + sd : ''}`;
     const keys = Object.keys(w.fields || {});
-    $('#wFields').innerHTML = keys.map((k) => fieldInput(k, w.fields[k], w.settings[k])).join('');
+    $('#wFields').innerHTML = groupedFields(w.id, keys, w.fields, (k) => fieldInput(k, w.fields[k], w.settings[k]));
     $('#wNoFields').hidden = keys.length > 0;
     widgetLayout = { ...LAYOUT_DEFAULT.widget, ...(w.layout || {}) };
     fillLayoutRow($('#widgetLayout .layout-row'), widgetLayout);
@@ -1412,10 +1444,14 @@
       ['Zuschauer42', 'Hallo zusammen! Kappa', ''], ['ModMaxi', 'Bitte nett bleiben im Chat', 'mod'],
       ['VipVera', 'Was für ein Play PogChamp PogChamp', 'vip'], ['SubSusi', 'Gerade resubbed, 12 Monate!', 'sub'],
       ['nightbot', '!discord → discord.gg/beispiel', ''], ['Zuschauer7', '!lurk', ''],
+      // Chat-Ereignisse (Kopfzeile aus den Einstellungen „Chat-Ereignisse“)
+      ['Tommi3006', 'Bin wieder dabei!', '', 'serie'], ['SubSusi', 'Danke für den tollen Stream!', 'sub', 'resub'],
+      ['ModMaxi', 'Heute um 20 Uhr Community-Abend!', 'mod', 'ankuendigung'], ['Zuschauer42', 'Spiel bitte was von Queen', '', 'belohnung'],
+      ['Bitsy', 'Weiter so!', '', 'cheer'],
     ];
-    const [user, text, role] = samples[Math.floor(Math.random() * samples.length)];
+    const [user, text, role, event] = samples[Math.floor(Math.random() * samples.length)];
     try {
-      const r = await api('POST', '/api/chat/test', { user, text, role, preview: true });
+      const r = await api('POST', '/api/chat/test', { user, text, role, event: event || '', preview: true });
       (target || widgetFrame()).contentWindow.postMessage({ type: 'widget-chat', message: r.message }, location.origin);
     } catch (e) { fail(e); }
   };
@@ -1646,7 +1682,11 @@
     $('#ovNoFields').hidden = keys.length > 0;
     $('#ovSettings').hidden = !keys.length;
     $('#ovSettingsInfo').textContent = n ? `· ${n} überschrieben` : '· alle vom Widget';
-    $('#ovFields').innerHTML = keys.map((k) => {
+    const overCount = (ks) => {
+      const c = ks.filter((k) => k in ov).length;
+      return c ? ` · <b class="over-n">${c} überschrieben</b>` : '';
+    };
+    $('#ovFields').innerHTML = groupedFields(it.widget, keys, w.fields, (k) => {
       const f = w.fields[k];
       if (k in ov) {
         return `<div class="ov-field over" data-field="${esc(k)}">${fieldInput(k, f, ov[k], `of-${it.iid}`)}
@@ -1655,7 +1695,7 @@
       return `<div class="ov-field inh" data-field="${esc(k)}"><span class="lbl">${esc(f.label)}</span>
         <span class="val">${fmtField(f, w.settings[k])}</span>
         <button class="btn small sec" data-override="${esc(k)}">Überschreiben</button></div>`;
-    }).join('');
+    }, overCount);
   }
   $('#ovFields').addEventListener('click', (e) => {
     const it = curItem();
@@ -2059,6 +2099,7 @@
     try {
       await api('POST', '/api/chat/test', {
         user: $('#chatTestUser').value, text: $('#chatTestText').value, role: $('#chatTestRole').value, gif: $('#chatTestGif').value.trim(),
+        event: $('#chatTestEvent').value,
       });
       toast('Testnachricht gesendet');
     } catch (e) { fail(e); }

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.5 – noch nicht gebaut
+
+- Chat: **Chat-Ereignisse** – Zuschauer-Serie (Watch Streak), neues Abo, Resub, Ankündigung, neues Bits-Abzeichen,
+  Kanalpunkte mit Text und Cheers erscheinen mit einer **Kopfzeile** über der Nachricht des Zuschauers
+- Chat: je Ereignis „Kopfzeile + Nachricht“ / „nur die Nachricht“ / „ausblenden“, deutscher Text der Kopfzeile
+  frei änderbar (Original-Text von Twitch mit Beispieldaten in der Beschreibung), Farbe, Ankündigungen in Twitch-Farbe
+- Chat: Kanalpunkte mit Text werden mit der zugehörigen Chat-Nachricht zusammengeführt (nicht doppelt)
+- Chat: Cheermotes („Cheer100“) als Bild, wenn Streamer.bot sie mitschickt
+- Chat: Test in der Verwaltung mit Auswahl der Art (normale Nachricht oder Ereignis)
+- Widgets: Einstellungen lassen sich mit `"group"` in **ausklappbare Abschnitte** gliedern; die Chat-Einstellungen
+  sind jetzt in sieben Gruppen sortiert (zuletzt geöffnete bleiben offen); bis zu 120 Felder pro Widget
 ## 0.4.4 – 2026-12-19 (dev)
 
 - Alerts: **Zusätzlicher Sound** – Ton-Datei(en) laufen gleichzeitig zum Medium (Video, Bild, HTML oder nur Text),

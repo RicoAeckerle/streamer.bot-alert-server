@@ -17,8 +17,16 @@ const FILE = path.join(cfg.CONFIG_DIR, 'chat.json');
 const HISTORY_MAX = 150;
 const RAW_MAX = 8;
 const WANTED = {
-  Twitch: ['ChatMessage', 'ChatMessageDeleted', 'UserBanned', 'UserTimedOut', 'ChatCleared'],
+  Twitch: ['ChatMessage', 'ChatMessageDeleted', 'UserBanned', 'UserTimedOut', 'ChatCleared',
+    // Chat-Ereignisse: Twitch-Meldungen, zu denen der Zuschauer eine eigene Nachricht schreiben kann
+    'WatchStreak', 'Sub', 'ReSub', 'Announcement', 'BitsBadgeTier', 'RewardRedemption'],
 };
+/** Streamer.bot-Ereignis -> Art des Chat-Ereignisses (Schlüssel für die Einstellungen im Chat-Widget) */
+const EVENT_KIND = {
+  'Twitch.WatchStreak': 'serie', 'Twitch.Sub': 'abo', 'Twitch.ReSub': 'resub', 'Twitch.Announcement': 'ankuendigung',
+  'Twitch.BitsBadgeTier': 'bits', 'Twitch.RewardRedemption': 'belohnung',
+};
+const MERGE_MS = 2500; // Kanalpunkte mit Text: so lange auf die passende Chat-Nachricht bzw. Einlösung warten
 
 let settings = {
   version: 1, enabled: false, host: '', port: 8080, endpoint: '/', password: '', twitchUserId: '',
@@ -234,7 +242,12 @@ function onEvent(msg) {
   const d = msg.data || {};
   if (type === 'Twitch.ChatMessage') {
     const m = normalize(d);
-    if (m) push(m);
+    if (m) onChatMessage(m, d);
+  } else if (EVENT_KIND[type]) {
+    const m = buildEvent(EVENT_KIND[type], d);
+    if (!m) return;
+    if (m.event.type === 'belohnung') onReward(m);
+    else push(m);
   } else if (type === 'Twitch.ChatMessageDeleted') {
     const id = d.targetMessageId || d.messageId || d.msgId || (d.message && (d.message.msgId || d.message.id)) || d.id;
     if (id) remove({ ids: [String(id)] });
@@ -245,6 +258,49 @@ function onEvent(msg) {
   } else if (type === 'Twitch.ChatCleared') {
     remove({ all: true });
   }
+}
+
+// ------------------------------------------------------------ Kanalpunkte mit Text
+// Twitch schickt die Einlösung und den Text zusätzlich als normale Chat-Nachricht – beide werden zu einer
+// Nachricht mit Kopfzeile zusammengeführt (egal, was zuerst ankommt), damit nichts doppelt erscheint.
+const pendingRewards = []; // { m, timer }
+const pendingChats = []; // { m, timer }
+const sameMsg = (a, b) => a.user.login === b.user.login && a.text.trim() === b.text.trim();
+function onChatMessage(m, d) {
+  if (m.flags.bits > 0) m.event = { type: 'cheer', vars: { name: m.user.name, bits: fmtNum(m.flags.bits) }, system: '', color: '' };
+  const i = pendingRewards.findIndex((p) => sameMsg(p.m, m));
+  if (i !== -1) {
+    const [p] = pendingRewards.splice(i, 1);
+    clearTimeout(p.timer);
+    m.event = p.m.event;
+    push(m);
+    return;
+  }
+  const mm = d.message && typeof d.message === 'object' ? d.message : {};
+  const isReward = !!first(d.isCustomReward, mm.isCustomReward, d.customRewardId, mm.customRewardId, d.rewardId, d.reward && typeof d.reward === 'object' ? true : undefined);
+  if (isReward) {
+    const item = { m, timer: null };
+    item.timer = setTimeout(() => { pendingChats.splice(pendingChats.indexOf(item), 1); push(m); }, MERGE_MS);
+    pendingChats.push(item);
+    return;
+  }
+  push(m);
+}
+function onReward(m) {
+  if (!m.text.trim()) return; // ohne Text erscheint bei Twitch nichts im Chat
+  const i = pendingChats.findIndex((p) => sameMsg(p.m, m));
+  if (i !== -1) {
+    const [p] = pendingChats.splice(i, 1);
+    clearTimeout(p.timer);
+    p.m.event = m.event;
+    push(p.m);
+    return;
+  }
+  // Chat-Nachricht kam schon (ohne Kennzeichen) und steht im Verlauf -> nicht doppelt anzeigen
+  if (history.some((x) => Date.now() - x.at < 15000 && sameMsg(x, m))) return;
+  const item = { m, timer: null };
+  item.timer = setTimeout(() => { pendingRewards.splice(pendingRewards.indexOf(item), 1); push(m); }, MERGE_MS);
+  pendingRewards.push(item);
 }
 
 function push(m) {
@@ -337,7 +393,14 @@ function normalize(d) {
   // Emotes: von Streamer.bot (Twitch, ggf. schon Drittanbieter) nach Namen
   const emoteMap = new Map();
   const emotesRaw = first(m.emotes, d.emotes, []) || [];
-  for (const e of Array.isArray(emotesRaw) ? emotesRaw : []) {
+  // Cheermotes ("Cheer100") von Streamer.bot als Bild – wie bei Twitch
+  const cheerRaw = first(m.cheerEmotes, d.cheerEmotes, []) || [];
+  const cheers = (Array.isArray(cheerRaw) ? cheerRaw : []).map((e) => {
+    const nm = first(e.name, e.text, e.code);
+    const bits = Number(first(e.bits, 0)) || 0;
+    return nm ? { ...e, name: bits && !new RegExp(`${bits}$`).test(nm) ? `${nm}${bits}` : nm } : null;
+  }).filter(Boolean);
+  for (const e of [...(Array.isArray(emotesRaw) ? emotesRaw : []), ...cheers]) {
     const nm = first(e.name, e.text, e.code);
     const url = first(e.imageUrl, e.image_url, e.url);
     if (!nm || !url) continue;
@@ -406,6 +469,73 @@ function normalize(d) {
       tier: String(first(m.subscriptionTier, u.subscriptionTier, d.subscriptionTier, '') || ''),
     },
   };
+}
+
+// ------------------------------------------------------------ Chat-Ereignisse (Serie, Abo, Ankündigung …)
+const num = (...v) => {
+  for (const x of v) {
+    const n = Number(x);
+    if (x !== undefined && x !== null && x !== '' && Number.isFinite(n)) return n;
+  }
+  return null;
+};
+/** Abo-Stufe lesbar: "Prime", "Stufe 1" … */
+function tierName(d) {
+  const u = d.user && typeof d.user === 'object' ? d.user : {};
+  const v = first(d.subTier, d.tier, d.sub_tier, d.subPlan, d.plan, d.subscriptionTier, u.subscriptionTier, '');
+  const str = String(v).toLowerCase();
+  if (d.isPrime === true || d.prime === true || /prime/.test(str) || str === '0') return 'Prime';
+  const n = Number((str.match(/\d+/) || [])[0]);
+  if (!n) return '';
+  return `Stufe ${n >= 1000 ? Math.round(n / 1000) : n}`;
+}
+const fmtNum = (n) => (n === null ? '' : Number(n).toLocaleString('de-DE'));
+/**
+ * Baut aus einem Streamer.bot-Ereignis eine Chat-Nachricht mit event = { type, vars, system, color }.
+ * Die Kopfzeile (deutscher Text) setzt das Chat-Widget aus seinen Einstellungen zusammen.
+ */
+function buildEvent(kind, d) {
+  const src = { ...d };
+  // Kanalpunkte: Felder der Einlösung auf das Nachrichtenformat abbilden
+  if (kind === 'belohnung') {
+    src.userName = first(d.user_login, d.userLogin, d.userName);
+    src.displayName = first(d.user_name, d.displayName, d.userName);
+    src.userId = first(d.user_id, d.userId);
+    src.message = String(first(d.user_input, d.userInput, d.rawInput, typeof d.message === 'string' ? d.message : undefined, '') || '');
+    src.id = first(d.id, d.redemptionId);
+  }
+  // Nachrichtentext steckt je nach Version in message, text, chatMessage, userMessage …
+  if (kind !== 'belohnung' && typeof src.message !== 'object' && !src.text) {
+    src.message = String(first(typeof d.message === 'string' ? d.message : undefined, d.chatMessage, d.userMessage, d.messageText, '') || '');
+  }
+  if (kind === 'ankuendigung') delete src.color; // Farbe der Ankündigung, nicht die des Namens
+  const m = normalize(src);
+  if (!m || !m.user.login) return null;
+  const reward = d.reward && typeof d.reward === 'object' ? d.reward : {};
+  const vars = { name: m.user.name };
+  if (kind === 'serie') {
+    vars.anzahl = fmtNum(num(d.watchStreak, d.streak, d.value, d.milestoneValue, d.count, d.consecutiveStreams));
+    vars.punkte = fmtNum(num(d.channelPointsAwarded, d.copoReward, d.pointsAwarded, d.points));
+  } else if (kind === 'abo' || kind === 'resub') {
+    vars.stufe = tierName(d);
+    vars.monate = fmtNum(num(d.cumulativeMonths, d.cumulative, d.totalMonths, d.months, kind === 'abo' ? d.multiMonthDuration : undefined));
+    const shared = first(d.shareStreak, d.streakShared, true) !== false;
+    vars.serie = shared ? fmtNum(num(d.streakMonths, d.monthStreak, d.streak)) : '';
+  } else if (kind === 'bits') {
+    const t = num(d.threshold, d.badgeTier, d.tier, d.bitsBadgeTier, d.bits);
+    vars.stufe = t === null ? '' : t >= 1000 && t % 1000 === 0 ? `${t / 1000}K` : fmtNum(t);
+  } else if (kind === 'belohnung') {
+    vars.belohnung = String(first(reward.title, reward.name, d.rewardName, d.title, '') || '');
+    vars.kosten = fmtNum(num(reward.cost, d.rewardCost, d.cost));
+  }
+  m.event = {
+    type: kind,
+    vars,
+    system: String(first(d.systemMessage, d.systemMsg, d.system_message, '') || '').slice(0, 300),
+    color: kind === 'ankuendigung' ? String(first(d.color, d.announceColor, d.announcementColor, '') || '').toUpperCase() : '',
+  };
+  if (!d.messageId && !d.msgId && !(d.message && d.message.msgId) && !src.id) m.id = `ev-${crypto.randomBytes(6).toString('hex')}`;
+  return m;
 }
 
 // ------------------------------------------------------------ 7TV / BTTV / FFZ (vom Server geladen)
@@ -504,7 +634,36 @@ async function loadThirdPartyEmotes() {
 
 // ------------------------------------------------------------ Test & Verlauf
 /** Testnachricht aus der Verwaltung (ohne Streamer.bot) */
-function testMessage({ user = 'TestUser', text = 'Hallo Chat! Kappa PogChamp', role = '', gif = '', preview = false } = {}) {
+/** Beispieldaten für Test-Ereignisse (Format wie von Streamer.bot) */
+const TEST_EVENTS = {
+  serie: { watchStreak: 5, channelPointsAwarded: 450, systemMessage: '{u} watched 5 consecutive streams this month and sparked a watch streak!' },
+  abo: { subTier: 1000, systemMessage: '{u} subscribed at Tier 1.' },
+  resub: { subTier: 1000, cumulativeMonths: 12, streakMonths: 5, shareStreak: true, systemMessage: "{u} subscribed at Tier 1. They've subscribed for 12 months, currently on a 5 month streak!" },
+  ankuendigung: { color: 'PURPLE' },
+  bits: { threshold: 1000, systemMessage: 'bits badge tier notification' },
+  belohnung: { reward: { title: 'Lied wünschen', cost: 500 } },
+};
+function testMessage({ user = 'TestUser', text = 'Hallo Chat! Kappa PogChamp', role = '', gif = '', preview = false, event = '' } = {}) {
+  if (TEST_EVENTS[event] || event === 'cheer') {
+    const login = String(user).toLowerCase();
+    let m;
+    if (event === 'cheer') {
+      m = testMessage({ user, text: `Cheer100 ${text}`.trim(), role, preview: true });
+      m.flags.bits = 100;
+      m.event = { type: 'cheer', vars: { name: m.user.name, bits: '100' }, system: '', color: '' };
+    } else {
+      const ex = TEST_EVENTS[event];
+      const d = {
+        ...ex, systemMessage: ex.systemMessage ? ex.systemMessage.replace('{u}', user) : undefined,
+        userName: login, displayName: String(user), userId: '0', role: role === 'mod' ? 3 : role === 'vip' ? 2 : role === 'broadcaster' ? 4 : 1,
+        message: String(text).slice(0, 500), color: event === 'ankuendigung' ? ex.color : '#9146FF',
+      };
+      if (event === 'belohnung') Object.assign(d, { user_login: login, user_name: String(user), user_input: d.message });
+      m = buildEvent(event, d);
+    }
+    if (m && !preview) push(m);
+    return m;
+  }
   const d = {
     message: {
       msgId: `test-${crypto.randomBytes(4).toString('hex')}`, userId: '0', username: String(user).toLowerCase(), displayName: String(user),
@@ -531,6 +690,6 @@ const getHistory = (limit = 50) => history.slice(-Math.max(1, Math.min(HISTORY_M
 const clearHistory = () => remove({ all: true });
 
 module.exports = {
-  init, adminState, saveSettings, testMessage, getHistory, clearHistory, normalize, loadThirdPartyEmotes,
+  init, adminState, saveSettings, testMessage, getHistory, clearHistory, normalize, buildEvent, loadThirdPartyEmotes, TEST_EVENTS,
   get status() { return { ...status }; },
 };

@@ -121,6 +121,9 @@ Mindestanforderungen an `index.html`:
 Alle Felder können `label`, `description` und `default` haben. Einstellungen werden gespeichert und wirken
 **sofort**, auch in einem laufenden Widget (Ereignis `settings`).
 
+Viele Einstellungen? Mit `"group": "Schrift"` landen Felder in einem **ausklappbaren Abschnitt** der Verwaltung
+(Felder einer Gruppe direkt hintereinander anlegen; Felder ohne Gruppe stehen oben). Bis zu 120 Felder pro Widget.
+
 ## Installieren
 
 - **Verwaltung → Widgets → „ZIP“** (oder ZIP auf die Fläche ziehen). `index.html` muss im Hauptordner des ZIPs
@@ -272,7 +275,9 @@ Eine Chatnachricht ist bereits aufbereitet:
   "parts": [ { "t": "text", "v": "Hallo " },
              { "t": "emote", "name": "Kappa", "url": "https://…", "urlStatic": "https://…", "provider": "twitch", "animated": false } ],
   "gifs": [],
-  "flags": { "first": false, "highlighted": false, "me": false, "reply": false, "bits": 0 }
+  "flags": { "first": false, "highlighted": false, "me": false, "reply": false, "bits": 0 },
+  "event": null   // bei Chat-Ereignissen: { "type": "serie"|"abo"|"resub"|"ankuendigung"|"bits"|"belohnung"|"cheer",
+                  //   "vars": { "name": "…", "anzahl": "5", … }, "system": "Twitch-Originaltext", "color": "PURPLE" }
 }
 ```
 

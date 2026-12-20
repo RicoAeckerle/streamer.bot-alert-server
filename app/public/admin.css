@@ -327,3 +327,17 @@ label.check small { color: var(--muted); }
 .end-ask { border-top: 1px solid var(--border); padding-top: 8px; }
 .end-ask.need { border: 1px solid var(--warn); border-radius: 6px; padding: 8px; background: rgba(154, 103, 0, .12); }
 .hint.warn { color: var(--warn); }
+
+/* ---------- Einstellungen in ausklappbaren Gruppen */
+.set-group { border: 1px solid var(--border); border-radius: 8px; margin: 8px 0; background: var(--panel2); }
+.set-group > summary { cursor: pointer; padding: 9px 12px; font-weight: 600; list-style: none; display: flex; align-items: baseline; gap: 8px; user-select: none; }
+.set-group > summary::-webkit-details-marker { display: none; }
+.set-group > summary::before { content: '▸'; color: var(--muted); width: 12px; transition: transform .15s; }
+.set-group[open] > summary::before { transform: rotate(90deg); }
+.set-group > summary small { color: var(--muted); font-weight: 400; }
+.set-group > summary .over-n { color: var(--warn); font-weight: 600; }
+.set-group > .set-body { padding: 4px 12px 10px; border-top: 1px solid var(--border); }
+.test-fields > .set-group { grid-column: 1 / -1; }
+.test-fields > .set-group > .set-body { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 0 12px; padding-top: 10px; }
+/* Ereignis-Texte brauchen Platz: Kopfzeilen-Felder über die ganze Breite */
+.test-fields > .set-group > .set-body > label:has(> input[data-key$="Text"]) { grid-column: 1 / -1; }

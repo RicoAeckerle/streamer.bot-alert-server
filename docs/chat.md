@@ -44,6 +44,9 @@ Server die letzten Nachrichten sofort mit, der Chat ist also nie leer.
 
 ## Einstellungen (im Widget, pro Overlay einzeln überschreibbar)
 
+Die Einstellungen sind in ausklappbare Gruppen sortiert (Anzeige, Schrift & Text, Namen & Abzeichen,
+Emotes/GIFs/Links, Filter, Hintergrund & Hervorhebung, Chat-Ereignisse). Welche Gruppen offen sind, merkt sich der Browser.
+
 | Bereich | Einstellungen |
 |---|---|
 | Anzeige | Anzeigezeit pro Nachricht (Sekunden, 0 = immer), maximale Anzahl, neue Nachrichten unten/oben, angeheftet (automatisch/oben/unten – z. B. neue unten, älteste oben angeheftet, Rest rutscht weich nach), Textausrichtung, Breite/Höhe des Bereichs |
@@ -54,6 +57,33 @@ Server die letzten Nachrichten sofort mit, der Chat ist also nie leer.
 | GIFs | im Chat anzeigen oder nicht (dann z. B. nur im Widget „Chat-GIFs“); Text-Platzhalter von Twitch-GIFs („[… GIF by …]“) ausblenden; Bild-Links als Bild von niemandem / Mods+VIPs / Subs / allen |
 | Filter | `!`-Befehle (*nur* reine Befehle wie `!lurk` / *immer* wenn die Nachricht mit einem Befehl beginnt / *nie*), Bots (Liste, vorbelegt), bestimmte Nutzer, bestimmte Wörter |
 | Look | Hintergrund keiner / Box pro Nachricht / Box um den Chat, Farbe, Deckkraft, Rundung; Einblend-Animation; Erstnachrichten hervorheben |
+| Chat-Ereignisse | je Ereignis *Kopfzeile + Nachricht* / *nur die Nachricht* / *ausblenden* und der Text der Kopfzeile; auch ohne eigene Nachricht zeigen; Farbe; Ankündigungen in Twitch-Farbe |
+
+## Chat-Ereignisse (Serie, Abo, Ankündigung …)
+
+Manche Twitch-Meldungen sind keine normalen Chat-Nachrichten, obwohl der Zuschauer etwas dazuschreiben kann.
+Der Chat zeigt sie mit einer **Kopfzeile** über der Nachricht:
+
+| Ereignis | Streamer.bot-Ereignis | Standard-Kopfzeile | Twitch-Original |
+|---|---|---|---|
+| Zuschauer-Serie | `Twitch.WatchStreak` | 🔥 {name} schaut seit {anzahl} Streams ohne Unterbrechung zu! | „Tommi3006 watched 5 consecutive streams this month and sparked a watch streak!“ |
+| Neues Abo | `Twitch.Sub` | ⭐ {name} hat abonniert[ ({stufe})]! | „Tommi3006 subscribed at Tier 1.“ |
+| Resub | `Twitch.ReSub` | ⭐ {name} ist seit {monate} Monaten dabei[ – {serie} Monate am Stück]! | „… They've subscribed for 12 months, currently on a 5 month streak!“ |
+| Ankündigung | `Twitch.Announcement` | 📣 Ankündigung | „Announcement“ (farbig) |
+| Bits-Abzeichen | `Twitch.BitsBadgeTier` | 💎 {name} hat das {stufe}-Bits-Abzeichen freigeschaltet! | „Tommi3006 just earned a new 1K Bits badge!“ |
+| Kanalpunkte mit Text | `Twitch.RewardRedemption` | 🎁 {name} löst „{belohnung}“ ein[ ({kosten} Punkte)] | „Tommi3006 redeemed Lied wünschen 500“ |
+| Cheer | (Chat-Nachricht mit Bits) | 💎 {name} cheert {bits} Bits! | – („Cheer100“ in der Nachricht) |
+
+- Texte, Platzhalter und Schalter: **Widgets → Chat → Chat-Ereignisse** (pro Overlay überschreibbar). In der
+  Beschreibung jedes Felds steht der Original-Text von Twitch mit Beispieldaten. `[ … ]` erscheint nur, wenn alle
+  Platzhalter darin einen Wert haben (z. B. die Serie bei Resubs nur, wenn der Zuschauer sie teilt).
+- Kanalpunkte-Einlösungen mit Text schickt Twitch zusätzlich als Chat-Nachricht – beide werden zu **einer**
+  Nachricht zusammengeführt. Einlösungen ohne Text erscheinen nicht im Chat (wie bei Twitch).
+- Testen: **Verwaltung → Chat → Test → Art**.
+
+> [!NOTE]
+> Die Ereignisse wurden mit den Feldern aus der Streamer.bot-Dokumentation umgesetzt, aber noch nicht mit echten
+> Twitch-Daten geprüft. Stimmt eine Zahl oder ein Name nicht: **Verwaltung → Chat → Letzte Rohdaten** kopieren.
 
 Gelöschte Nachrichten, Timeouts, Bans und `/clear` entfernen die Nachrichten automatisch.
 

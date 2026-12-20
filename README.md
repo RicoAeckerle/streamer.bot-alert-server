@@ -44,7 +44,8 @@ Streamer.bot ── Alert + Variablen ──► Alert-Server :8787 ◄── SSE
 - **Widgets:** eigene HTML/JS-Overlays in zwei Ebenen (*Hintergrund* und *Dauerhaft*), die neben den Alerts laufen
   und sie nie blockieren. Start/Stopp per URL, Einstellungen als Formular, ZIP-Upload, Vorschau
 - **Chat-Overlay** aus Streamer.bot (WebSocket): Abzeichen, Twitch-/7TV-/BTTV-/FFZ-Emotes, GIFs (auch separat),
-  Filter für Bots, `!`-Befehle und Nutzer
+  Filter für Bots, `!`-Befehle und Nutzer; **Chat-Ereignisse** wie Zuschauer-Serie, Resub oder Ankündigung mit
+  eigener deutscher Kopfzeile über der Nachricht des Zuschauers
 - **Overlays:** mehrere Widgets zu einer Browserquelle zusammenstellen (`/overlay/<name>`, z. B. eine pro Szene),
   jede Instanz mit eigenen Einstellungen und eigener Position, Alerts pro Overlay an/aus
 - **Ereignisse ohne Anzeige** (z. B. erste Chatnachricht) und ein **Stream-Protokoll** aller Alerts und Ereignisse,

@@ -73,11 +73,12 @@ function need(id) {
 function normalizeFields(raw) {
   const out = {};
   if (!raw || typeof raw !== 'object') return out;
-  for (const [key, f] of Object.entries(raw).slice(0, 60)) {
+  for (const [key, f] of Object.entries(raw).slice(0, 120)) {
     if (!/^[A-Za-z0-9_-]{1,40}$/.test(key) || !f || typeof f !== 'object') continue;
     const type = FIELD_TYPES.includes(f.type) ? f.type : 'text';
     const field = { type, label: String(f.label || key).slice(0, 80) };
     if (f.description) field.description = String(f.description).slice(0, 300);
+    if (f.group) field.group = String(f.group).slice(0, 40); // Gruppe = ausklappbarer Abschnitt in der Verwaltung
     if (type === 'number' || type === 'range') {
       for (const k of ['min', 'max', 'step']) if (Number.isFinite(Number(f[k]))) field[k] = Number(f[k]);
     }

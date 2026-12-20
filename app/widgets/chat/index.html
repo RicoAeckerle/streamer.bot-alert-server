@@ -39,6 +39,13 @@
     .msg.umbruch .sep { display: none; }
     .emote { height: var(--emote); width: auto; vertical-align: middle; margin: -.25em .05em; }
     .gif { display: block; max-height: var(--gif); max-width: 100%; margin-top: .25em; border-radius: 6px; }
+    /* Chat-Ereignisse (Serie, Abo, Ankündigung …): Kopfzeile über der Nachricht */
+    .msg.ev { box-shadow: inset 3px 0 0 var(--ev); padding-left: .5em; }
+    #chat.box-nachricht .msg.ev { background: linear-gradient(90deg, color-mix(in srgb, var(--ev) 28%, transparent), transparent 85%), var(--box); }
+    .ev-head { display: block; color: var(--ev); font-weight: 700; font-size: .85em; margin-bottom: .1em; }
+    .msg.ev.nur-kopf .ev-head { margin-bottom: 0; }
+    .msg.einzug.ev { flex-wrap: wrap; }
+    .msg.einzug.ev > .ev-head { flex: 0 0 100%; }
     .msg.anim-slide.in { animation: slideIn .35s ease-out; }
     #chat.dir-oben .msg.anim-slide.in { animation-name: slideInTop; }
     .msg.anim-fade.in { animation: fadeIn .4s ease-out; }
@@ -139,6 +146,20 @@
       }
     }
 
+    // ---------------------------------------------------------------- Chat-Ereignisse
+    // Art -> Einstellungen (Modus an/nachricht/aus und Text der Kopfzeile)
+    const EV = { serie: 'evSerie', abo: 'evAbo', resub: 'evResub', ankuendigung: 'evAnkuendigung', bits: 'evBits', belohnung: 'evBelohnung', cheer: 'evCheer' };
+    const ANNOUNCE = { BLUE: '#00d6d6', GREEN: '#00db84', ORANGE: '#ffb31a', PURPLE: '#9146ff' };
+    const evMode = (m) => (m.event && EV[m.event.type] ? S[EV[m.event.type]] || 'an' : null);
+    /** {platzhalter} ersetzen; [ … ] fällt weg, wenn ein Platzhalter darin leer ist */
+    function evText(tpl, vars) {
+      const val = (k) => String((vars || {})[k] ?? '');
+      return String(tpl || '')
+        .replace(/\[([^\[\]]*)\]/g, (_, inner) => ([...inner.matchAll(/\{(\w+)\}/g)].some((x) => !val(x[1])) ? '' : inner))
+        .replace(/\{(\w+)\}/g, (_, k) => val(k))
+        .replace(/\s{2,}/g, ' ').trim();
+    }
+
     // ---------------------------------------------------------------- Darstellung
     function img(cls, src, alt) {
       const i = document.createElement('img');
@@ -152,9 +173,20 @@
       };
       return i;
     }
-    function render(m) {
+    function render(m, header = '') {
       const el = document.createElement('div');
       el.className = 'msg';
+      if (header) {
+        el.classList.add('ev');
+        const tw = m.event.type === 'ankuendigung' && S.evAnkuendigungTwitchFarbe !== false && ANNOUNCE[m.event.color];
+        el.style.setProperty('--ev', tw || S.evFarbe || '#bf94ff');
+        const h = document.createElement('span');
+        h.className = 'ev-head';
+        h.textContent = header;
+        el.appendChild(h);
+        const hasText = (m.parts || []).some((p) => p.t !== 'text' || p.v.trim()) || (S.gifs !== 'aus' && (m.gifs || []).length > 0);
+        if (!hasText) { el.classList.add('nur-kopf'); return el; } // nur die Kopfzeile (z.B. Serie ohne eigene Nachricht)
+      }
       if (S.ersteHervorheben && m.flags && m.flags.first) el.classList.add('first');
       if (m.flags && m.flags.highlighted) el.classList.add('highlighted');
       if (m.flags && m.flags.me) el.classList.add('me');
@@ -213,9 +245,15 @@
       const ttl = (Number(S.anzeigeDauer) || 0) * 1000;
       const age = Date.now() - (m.at || Date.now());
       if (ttl && keepTime && age >= ttl) return;
-      const view = stripGifText(m);
-      if (!view) return; // nur GIF-Platzhalter, sonst nichts
-      const el = render(view);
+      // Chat-Ereignis: Modus (an / nur Nachricht / aus) und Kopfzeile aus den Einstellungen
+      const mode = evMode(m);
+      if (mode === 'aus') return;
+      const header = mode === 'an' ? evText(S[EV[m.event.type] + 'Text'], m.event.vars) : '';
+      let view = stripGifText(m);
+      if (header && m.event.type !== 'cheer' && m.event.type !== 'belohnung' && !view && S.evOhneNachricht === false) return;
+      if (!view && !(header && m.event.type !== 'cheer' && m.event.type !== 'belohnung')) return; // nur GIF-Platzhalter, sonst nichts
+      if (!view) view = { ...m, parts: [], gifs: [] };
+      const el = render(view, header);
       if (animate && S.animation !== 'keine') el.classList.add('in', `anim-${S.animation || 'slide'}`);
       const item = { m, el, timer: null };
       if (ttl) item.timer = setTimeout(() => fadeOut(item), Math.max(0, ttl - (keepTime ? age : 0)));

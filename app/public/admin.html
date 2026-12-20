@@ -507,7 +507,18 @@
           <label>Rolle
             <select id="chatTestRole"><option value="">Zuschauer</option><option value="sub">Sub</option><option value="vip">VIP</option><option value="mod">Mod</option><option value="broadcaster">Broadcaster</option></select></label>
         </div>
-        <label>Nachricht<input id="chatTestText" value="Hallo Chat! Kappa PogChamp"></label>
+        <label>Art <small>Chat-Ereignisse zeigen eine Kopfzeile (Text und Schalter: Chat-Widget → Einstellungen → Chat-Ereignisse)</small>
+          <select id="chatTestEvent">
+            <option value="">normale Chat-Nachricht</option>
+            <option value="serie">Zuschauer-Serie (5 Streams)</option>
+            <option value="abo">Neues Abo (Stufe 1)</option>
+            <option value="resub">Resub (12 Monate, 5 am Stück)</option>
+            <option value="ankuendigung">Ankündigung (lila)</option>
+            <option value="bits">Neues Bits-Abzeichen (1K)</option>
+            <option value="belohnung">Kanalpunkte mit Text („Lied wünschen“, 500)</option>
+            <option value="cheer">Cheer (100 Bits)</option>
+          </select></label>
+        <label>Nachricht <small>bei Ereignissen leer lassen = ohne eigene Nachricht</small><input id="chatTestText" value="Hallo Chat! Kappa PogChamp"></label>
         <label>GIF-Adresse <small>optional – wie ein GIF von Twitch</small><input id="chatTestGif" placeholder="https://…/bild.gif"></label>
         <div class="btn-row">
           <button id="chatTestSend" class="btn warn">📡 An alle Chat-Quellen senden</button>
