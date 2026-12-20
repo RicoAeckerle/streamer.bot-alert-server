@@ -137,7 +137,11 @@
     widget: { x: 960, y: 540, scale: 100 },
   };
   const layoutEd = (() => {
-    let cfg = null; // { frame, targets: [{ key, label, find(doc), get(), set(pos) }] }
+    // cfg = { frame, width?, height?, targets: [{ key, label, find(doc)|rect(doc), get(), set(pos), box? }] }
+    //   Standard: Leinwand 1920 × 1080, pos = { x, y (Mittelpunkt), scale (%) }
+    //   box: true  -> pos = { x, y (linke obere Ecke), w, h } – Ecken ändern Breite/Höhe (Webansichten)
+    // Einrasten an Rändern/Mitte der Leinwand und an Kanten/Mitten anderer Rahmen, Alt = frei
+    let cfg = null;
     let layer = null;
     let raf = 0;
     let drag = null;
@@ -164,7 +168,50 @@
       cfg = null;
       drag = null;
     }
-    const scaleOf = () => cfg.frame.parentElement.clientWidth / 1920;
+    const W = () => cfg.width || 1920;
+    const H = () => cfg.height || 1080;
+    const scaleOf = () => cfg.frame.parentElement.clientWidth / W();
+    const SNAP_PX = 8; // Bildschirm-Pixel
+    function rectOf(t, doc) {
+      if (t.rect) return t.rect(doc);
+      const el = t.find(doc);
+      return el ? el.getBoundingClientRect() : null;
+    }
+    /** Linien zum Einrasten: Leinwand (Rand, Mitte) + Kanten/Mitten aller anderen sichtbaren Rahmen */
+    function snapLines(self, doc) {
+      const xs = [0, W() / 2, W()];
+      const ys = [0, H() / 2, H()];
+      for (const t of cfg.targets) {
+        if (t === self) continue;
+        const r = rectOf(t, doc);
+        if (!r || r.width < 2 || r.height < 2) continue;
+        xs.push(r.left, r.left + r.width / 2, r.left + r.width);
+        ys.push(r.top, r.top + r.height / 2, r.top + r.height);
+      }
+      return { xs, ys };
+    }
+    /** Kleinste Verschiebung, mit der einer der Werte auf einer Linie liegt (oder 0) */
+    function snap1(vals, lines, thr) {
+      let best = null;
+      for (const v of vals) for (const l of lines) {
+        const d = l - v;
+        if (Math.abs(d) <= thr && (!best || Math.abs(d) < Math.abs(best.d))) best = { d, l };
+      }
+      return best;
+    }
+    function showGuides(gx, gy) {
+      if (!layer) return;
+      layer.querySelectorAll('.snap-guide').forEach((g) => g.remove());
+      const sc = scaleOf();
+      const add = (cls, pos) => {
+        const g = document.createElement('div');
+        g.className = `snap-guide ${cls}`;
+        g.style[cls === 'gx' ? 'left' : 'top'] = `${pos * sc}px`;
+        layer.appendChild(g);
+      };
+      if (gx !== null && gx !== undefined) add('gx', gx);
+      if (gy !== null && gy !== undefined) add('gy', gy);
+    }
 
     function loop() {
       raf = requestAnimationFrame(loop);
@@ -175,12 +222,7 @@
       const sc = scaleOf();
       for (const t of cfg.targets) {
         const h = layer.querySelector(`[data-key="${t.key}"]`);
-        let r = null;
-        if (t.rect) r = t.rect(doc);
-        else {
-          const el = t.find(doc);
-          r = el && el.getBoundingClientRect();
-        }
+        const r = rectOf(t, doc);
         const visible = r && r.width > 2 && r.height > 2;
         h.hidden = !visible;
         if (!visible) continue;
@@ -193,7 +235,9 @@
         h.style.width = r.width * sc + 'px';
         h.style.height = r.height * sc + 'px';
         const p = t.get();
-        h.querySelector('.lh-label').textContent = `${t.label} · ${Math.round(p.x)}, ${Math.round(p.y)} · ${Math.round(p.scale)} %`;
+        h.querySelector('.lh-label').textContent = t.box
+          ? `${t.label} · ${Math.round(p.x)}, ${Math.round(p.y)} · ${Math.round(p.w)} × ${Math.round(p.h)}`
+          : `${t.label} · ${Math.round(p.x)}, ${Math.round(p.y)} · ${Math.round(p.scale)} %`;
       }
     }
 
@@ -205,12 +249,19 @@
       e.preventDefault();
       if (cfg.select) cfg.select(t.key);
       const box = h.getBoundingClientRect();
+      const corner = e.target.closest('.lh-corner');
+      let doc = null;
+      try { doc = cfg.frame.contentDocument; } catch (_) { /* fremd */ }
+      const r0 = doc && rectOf(t, doc);
       drag = {
         t,
-        mode: e.target.closest('.lh-corner') ? 'scale' : 'move',
+        mode: corner ? 'scale' : 'move',
+        corner: corner ? corner.className.match(/c-(\w+)/)[1] : '',
         sx: e.clientX, sy: e.clientY,
         start: { ...t.get() },
         cx: box.left + box.width / 2, cy: box.top + box.height / 2,
+        r0: r0 ? { left: r0.left, top: r0.top, width: r0.width, height: r0.height } : null,
+        lines: doc ? snapLines(t, doc) : { xs: [], ys: [] },
       };
       drag.dist = Math.max(4, Math.hypot(e.clientX - drag.cx, e.clientY - drag.cy));
       h.setPointerCapture(e.pointerId);
@@ -223,7 +274,7 @@
       const h = e.target.closest('.layout-handle');
       if (!h || !cfg) return;
       const t = cfg.targets.find((x) => x.key === h.dataset.key);
-      if (!t) return;
+      if (!t || t.box) return;
       e.preventDefault();
       const p = { ...t.get() };
       const step = e.shiftKey ? 1 : 5;
@@ -234,22 +285,57 @@
       if (!drag) return;
       const sc = scaleOf();
       const p = { ...drag.start };
+      const dx = (e.clientX - drag.sx) / sc;
+      const dy = (e.clientY - drag.sy) / sc;
+      const thr = SNAP_PX / sc;
+      const free = e.altKey || !drag.r0; // Alt = ohne Einrasten
+      let gx = null;
+      let gy = null;
       if (drag.mode === 'move') {
-        p.x = Math.round(drag.start.x + (e.clientX - drag.sx) / sc);
-        p.y = Math.round(drag.start.y + (e.clientY - drag.sy) / sc);
-        if (!e.shiftKey) { // an der Bildmitte einrasten (Shift = frei)
-          if (Math.abs(p.x - 960) < 10) p.x = 960;
-          if (Math.abs(p.y - 540) < 10) p.y = 540;
+        let mx = dx;
+        let my = dy;
+        if (!free) {
+          const r = drag.r0;
+          const sx = snap1([r.left + dx, r.left + dx + r.width / 2, r.left + dx + r.width], drag.lines.xs, thr);
+          const sy = snap1([r.top + dy, r.top + dy + r.height / 2, r.top + dy + r.height], drag.lines.ys, thr);
+          if (sx) { mx += sx.d; gx = sx.l; }
+          if (sy) { my += sy.d; gy = sy.l; }
         }
+        p.x = Math.round(drag.start.x + mx);
+        p.y = Math.round(drag.start.y + my);
+      } else if (drag.t.box) {
+        // Rahmen: gezogene Kanten folgen der Maus (und rasten ein)
+        const c = drag.corner;
+        let left = drag.start.x;
+        let top = drag.start.y;
+        let right = drag.start.x + drag.start.w;
+        let bottom = drag.start.y + drag.start.h;
+        if (c.includes('w')) left += dx; else right += dx;
+        if (c.includes('n')) top += dy; else bottom += dy;
+        if (!free) {
+          const sx = snap1([c.includes('w') ? left : right], drag.lines.xs, thr);
+          const sy = snap1([c.includes('n') ? top : bottom], drag.lines.ys, thr);
+          if (sx) { if (c.includes('w')) left += sx.d; else right += sx.d; gx = sx.l; }
+          if (sy) { if (c.includes('n')) top += sy.d; else bottom += sy.d; gy = sy.l; }
+        }
+        const MIN = 20;
+        if (right - left < MIN) { if (c.includes('w')) left = right - MIN; else right = left + MIN; }
+        if (bottom - top < MIN) { if (c.includes('n')) top = bottom - MIN; else bottom = top + MIN; }
+        p.x = Math.round(left);
+        p.y = Math.round(top);
+        p.w = Math.round(right - left);
+        p.h = Math.round(bottom - top);
       } else {
         const d = Math.hypot(e.clientX - drag.cx, e.clientY - drag.cy);
         p.scale = Math.min(400, Math.max(5, Math.round(drag.start.scale * (d / drag.dist))));
       }
+      showGuides(gx, gy);
       drag.t.set(p);
     }
     function up(e) {
       e.currentTarget.removeEventListener('pointermove', move);
       drag = null;
+      showGuides(null, null);
     }
     return { attach, detach };
   })();
@@ -393,7 +479,7 @@
   })();
 
   // ================================================================ Tabs
-  const TABS = ['alerts', 'media', 'overlays', 'widgets', 'chat', 'queue', 'style', 'mcp', 'setup'];
+  const TABS = ['alerts', 'media', 'overlays', 'widgets', 'chat', 'queue', 'views', 'style', 'mcp', 'setup'];
   function showTab(name) {
     if (!TABS.includes(name)) name = 'alerts';
     if (name !== currentTab && typeof saveBar !== 'undefined' && !saveBar.confirmLeave('Seite wechseln und ungespeicherte Änderungen verwerfen?')) {
@@ -403,6 +489,14 @@
     currentTab = name;
     TABS.forEach((t) => ($(`#tab-${t}`).hidden = t !== name));
     $$('.tabs a').forEach((a) => a.classList.toggle('active', a.dataset.tab === name));
+    // Menüknopf zeigt den geöffneten Punkt („⚙ Chat“) und ist hervorgehoben
+    $$('.tab-menu').forEach((m) => {
+      const act = $(`a[data-tab="${name}"]`, m);
+      const btn = $('.tab-menu-btn', m);
+      btn.classList.toggle('active', !!act);
+      btn.textContent = act ? `${btn.dataset.label.split(' ')[0]} ${act.textContent} ▾` : `${btn.dataset.label} ▾`;
+    });
+    closeTabMenus();
     previewStop();
     layoutEd.detach();
     if (name === 'alerts' && draft) attachAlertLayout();
@@ -414,10 +508,35 @@
     if (name === 'chat') { chatFormFilled = false; loadChat(); }
     if (name === 'queue') { renderQueue(true); loadSession(); }
     if (name === 'widgets') loadWidgets();
+    if (name === 'views') loadViews(true);
     requestAnimationFrame(scalePreviews);
     if (typeof saveBar !== 'undefined') saveBar.refresh();
   }
   window.addEventListener('hashchange', () => showTab(location.hash.slice(1)));
+  // Aufklapp-Menüs der Reiterleiste (schließen bei Klick daneben und mit Esc)
+  function closeTabMenus(except) {
+    $$('.tab-menu').forEach((m) => {
+      if (m === except) return;
+      $('.tab-menu-list', m).hidden = true;
+      m.classList.toggle('open', false);
+    });
+  }
+  $$('.tab-menu-btn').forEach((b) => b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const m = b.closest('.tab-menu');
+    const list = $('.tab-menu-list', m);
+    closeTabMenus(m);
+    list.hidden = !list.hidden;
+    m.classList.toggle('open', !list.hidden);
+    if (!list.hidden) {
+      const r = b.getBoundingClientRect();
+      list.style.left = `${Math.min(r.left, window.innerWidth - 260)}px`;
+      list.style.top = `${r.bottom}px`;
+    }
+  }));
+  $$('.tab-menu-list a').forEach((a) => a.addEventListener('click', () => closeTabMenus()));
+  document.addEventListener('click', (e) => { if (!e.target.closest('.tab-menu')) closeTabMenus(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeTabMenus(); });
 
   // ================================================================ Daten
   let alerts = [];
@@ -2254,6 +2373,461 @@
     } catch {
       prompt('Kopieren:', text);
     }
+  });
+
+  // ================================================================ Webansichten (Monitoring)
+  let vData = null; // Antwort von /api/views
+  let vSel = null; // Link der gewählten Ansicht, '__new' = neu
+  let vDraft = null;
+  let vBase = null;
+  let vElSel = null; // id des gewählten Elements
+  let vSbActions = null;
+  let vPoll = null;
+  const vFrame = () => $('#tab-views .view-frame');
+  const VTYPE_ICON = { chat: '💬', feed: '📋', queue: '⏳', stats: '📈', clock: '🕒', overlay: '🖼️', widget: '🧩', image: '🏞️', text: '🔤', background: '▭', button: '🔘' };
+
+  async function loadViews(select = false) {
+    try { vData = await api('GET', '/api/views'); } catch (e) { return fail(e); }
+    $('#vEnabled').checked = vData.enabled;
+    $('#vBody').classList.toggle('v-off', !vData.enabled);
+    $('#vEnabledHint').innerHTML = vData.enabled
+      ? `Eingeschaltet – Links funktionieren, Ereignisliste und Zähler laufen.${vData.sbState === 'verbunden' ? '' : ' <b class="warn-text">Streamer.bot ist nicht verbunden</b> (Verwaltung → Chat) – Chat, Ereignisse und Streamer.bot-Knöpfe brauchen die Verbindung.'}`
+      : 'Ausgeschaltet – alle Links der Webansichten sind gesperrt, es läuft nichts mit. Zum Einrichten einschalten.';
+    if (!$('#vAddType').options.length) {
+      $('#vAddType').innerHTML = Object.entries(vData.types).map(([k, t]) => `<option value="${k}">${VTYPE_ICON[k] || ''} ${esc(t.label)}</option>`).join('');
+    }
+    if (vSel !== '__new' && (!vSel || !vData.views.some((v) => v.slug === vSel))) vSel = vData.views.length ? vData.views[0].slug : null;
+    renderVList();
+    renderVDevices();
+    if (select || !vDraft) selectView(vSel, true);
+    clearInterval(vPoll);
+    vPoll = setInterval(() => { if (currentTab === 'views') refreshVDevices(); else clearInterval(vPoll); }, 3000);
+  }
+  async function refreshVDevices() {
+    try {
+      const r = await api('GET', '/api/views');
+      vData.devices = r.devices;
+      vData.requests = r.requests;
+      vData.sbState = r.sbState;
+      renderVDevices();
+    } catch (_) { /* egal */ }
+  }
+  $('#vEnabled').addEventListener('change', async (e) => {
+    const on = e.target.checked;
+    if (!on && !confirm('Webansichten ausschalten? Alle Links werden gesperrt, Ereignisliste und Zähler stoppen.')) { e.target.checked = true; return; }
+    try {
+      await api('POST', '/api/views/enabled', { enabled: on });
+      toast(on ? 'Webansichten eingeschaltet' : 'Webansichten ausgeschaltet');
+      loadViews();
+    } catch (err) { fail(err); e.target.checked = !on; }
+  });
+
+  function renderVList() {
+    $('#vList').innerHTML = vData.views.map((v) => `
+      <li data-slug="${esc(v.slug)}" class="${v.slug === vSel ? 'active' : ''}">
+        <span class="dot ${v.access === 'geschuetzt' ? '' : 'off'}" title="${v.access === 'geschuetzt' ? 'geschützt' : 'frei'}"></span>
+        <span class="nm">${esc(v.name)}</span><span class="meta">${v.access === 'geschuetzt' ? '🔒' : ''} ${v.elements.length} El.</span>
+      </li>`).join('') + (vSel === '__new' ? '<li class="active"><span class="dot"></span><span class="nm">(neue Ansicht)</span></li>' : '')
+      || '<li class="hint" style="cursor:default">Noch keine Webansicht</li>';
+  }
+  $('#vList').addEventListener('click', (e) => {
+    const li = e.target.closest('li[data-slug]');
+    if (!li || li.dataset.slug === vSel) return;
+    if (!saveBar.confirmLeave('Ungespeicherte Änderungen an dieser Webansicht verwerfen?')) return;
+    selectView(li.dataset.slug);
+  });
+  $('#vNew').onclick = () => {
+    if (!saveBar.confirmLeave('Ungespeicherte Änderungen verwerfen?')) return;
+    vSel = '__new';
+    vBase = null;
+    vDraft = { name: '', width: 1280, height: 800, heightMode: 'fest', background: '#0e0e10', access: 'geschuetzt', hasPassword: false, alerts: { mode: 'keine', list: [], sound: false }, elements: [] };
+    vElSel = null;
+    renderVList();
+    fillVEditor();
+    $('#vName').focus();
+  };
+
+  function selectView(slug, keepEl = false) {
+    vSel = slug;
+    const v = vData.views.find((x) => x.slug === slug);
+    vBase = v ? clone(v) : null;
+    vDraft = v ? clone(v) : null;
+    if (!keepEl || !vDraft || !vDraft.elements.some((e) => e.id === vElSel)) vElSel = null;
+    renderVList();
+    fillVEditor();
+  }
+  const vLinkOf = (name) => `${location.origin}/ansicht/${slugify(name) || '…'}`;
+  function slugify(s) {
+    return String(s || '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
+      .normalize('NFKD').replace(/[\u0300-\u036f]/g, '').trim().replace(/[^a-z0-9_-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+  }
+
+  function fillVEditor() {
+    $('#vEmpty').hidden = !!vDraft;
+    $('#vEditor').hidden = !vDraft;
+    $('#vPreviewPanel').hidden = !vDraft;
+    if (!vDraft) { layoutEd.detach(); return; }
+    const d = vDraft;
+    $('#vTitle').textContent = vSel === '__new' ? 'Neue Webansicht' : d.name;
+    $('#vName').value = d.name;
+    $('#vWidth').value = d.width;
+    $('#vHeightMode').value = d.heightMode;
+    $('#vHeight').value = d.height;
+    $('#vHeight').disabled = d.heightMode === 'dynamisch';
+    $('#vBg').value = String(d.background).slice(0, 7);
+    $('#vAccess').value = d.access;
+    $('#vPassword').value = '';
+    $('#vAlertMode').value = d.alerts.mode;
+    $('#vAlertSound').checked = !!d.alerts.sound;
+    $('#vDelete').hidden = vSel === '__new';
+    $('#vOpen').hidden = vSel === '__new';
+    updateVAccess();
+    renderVAlertList();
+    renderVElements();
+    sizeVPreview();
+    postVPreview();
+    attachVLayout();
+  }
+  function updateVAccess() {
+    const prot = vDraft.access === 'geschuetzt';
+    $('#vPwRow').hidden = !prot;
+    $('#vPwState').textContent = vDraft.clearPassword ? '(wird entfernt)' : vDraft.password ? '(wird gesetzt)' : vDraft.hasPassword ? '(gesetzt – leer lassen = behalten)' : '(optional – zusätzlich zum Admin-Passwort)';
+    $('#vAccessHint').innerHTML = prot
+      ? 'Geschützt: Zugang mit dem Admin-Passwort, dem eigenen Passwort dieser Ansicht oder als freigegebenes Gerät. Die Anmeldung bleibt 30 Tage und öffnet nur Webansichten. Knöpfe funktionieren.'
+        + (vDraft.hasPassword ? ' <button type="button" class="btn small sec" id="vPwClear">Eigenes Passwort entfernen</button>' : '')
+      : 'Frei: jeder aus den erlaubten Netzen kann die Ansicht öffnen. <b>Knöpfe sind hier ausgegraut</b> – dafür „geschützt“ wählen.';
+    const c = $('#vPwClear');
+    if (c) c.onclick = () => { vDraft.clearPassword = true; vDraft.password = ''; updateVAccess(); saveBar.refresh(); };
+    $('#vLink').textContent = vLinkOf(vDraft.name);
+  }
+  function renderVAlertList() {
+    const mode = vDraft.alerts.mode;
+    const box = $('#vAlertList');
+    box.hidden = mode === 'keine';
+    if (mode === 'keine') return;
+    const names = [...new Set([...(vData.alerts || []), ...vDraft.alerts.list])];
+    box.innerHTML = `<div class="hint" style="padding:2px 6px">${mode === 'alle' ? 'Angehakt = <b>ausgeschlossen</b> (alle anderen und später angelegte erscheinen)' : 'Angehakt = erscheint in dieser Ansicht'}</div>`
+      + names.map((n) => `<label><input type="checkbox" value="${esc(n)}" ${vDraft.alerts.list.includes(n) ? 'checked' : ''}><span class="nm">${esc(n)}</span></label>`).join('');
+  }
+  $('#vAlertList').addEventListener('change', () => {
+    vDraft.alerts.list = $$('#vAlertList input:checked').map((i) => i.value);
+    vChanged();
+  });
+
+  // Einstellungen der Ansicht
+  $('#vEditor').addEventListener('input', (e) => {
+    if (!vDraft || e.target.closest('#vElEditor') || e.target.closest('#vAlertList')) return;
+    const d = vDraft;
+    d.name = $('#vName').value;
+    d.width = Math.max(200, parseInt($('#vWidth').value, 10) || d.width);
+    d.heightMode = $('#vHeightMode').value;
+    d.height = Math.max(100, parseInt($('#vHeight').value, 10) || d.height);
+    d.background = $('#vBg').value;
+    d.access = $('#vAccess').value;
+    if ($('#vPassword').value) { d.password = $('#vPassword').value; d.clearPassword = false; } else delete d.password;
+    const mode = $('#vAlertMode').value;
+    if (mode !== d.alerts.mode) { d.alerts.mode = mode; d.alerts.list = []; renderVAlertList(); }
+    d.alerts.sound = $('#vAlertSound').checked;
+    $('#vHeight').disabled = d.heightMode === 'dynamisch';
+    updateVAccess();
+    if (['vWidth', 'vHeight', 'vHeightMode'].includes(e.target.id)) sizeVPreview();
+    vChanged();
+  });
+  $('#vEditor').addEventListener('change', (e) => {
+    if (['vHeightMode', 'vAccess', 'vAlertMode', 'vAlertSound', 'vBg'].includes(e.target.id)) $('#vEditor').dispatchEvent(new Event('input'));
+  });
+
+  // ---------------- Elemente
+  const vType = (t) => vData.types[t] || { label: t, fields: {}, size: { w: 200, h: 100 } };
+  const vElName = (el) => el.name || vType(el.type).label;
+  function renderVElements() {
+    $('#vElList').innerHTML = vDraft.elements.map((el, i) => `
+      <li data-id="${el.id}" class="${el.id === vElSel ? 'active' : ''}">
+        <span>${VTYPE_ICON[el.type] || ''}</span><span class="nm">${esc(vElName(el))}</span>
+        <span class="meta">${el.w} × ${el.h}</span>
+        <button class="btn small sec" data-act="up" title="Nach vorne (über andere)" ${i === vDraft.elements.length - 1 ? 'disabled' : ''}>▲</button>
+        <button class="btn small sec" data-act="down" title="Nach hinten" ${i === 0 ? 'disabled' : ''}>▼</button>
+        <button class="btn small sec" data-act="dup" title="Verdoppeln">⧉</button>
+        <button class="btn small sec" data-act="del" title="Entfernen">✕</button>
+      </li>`).join('') || '<li class="hint" style="cursor:default">Noch keine Elemente – oben Art wählen und „+ Hinzufügen“.</li>';
+    renderVElEditor();
+  }
+  $('#vAdd').onclick = () => {
+    if (!vDraft) return;
+    const type = $('#vAddType').value;
+    const t = vType(type);
+    const settings = Object.fromEntries(Object.entries(t.fields).map(([k, f]) => [k, clone(f.default)]));
+    const el = { id: Math.random().toString(16).slice(2, 10), type, name: '', x: 20, y: 20, w: Math.min(t.size.w, vDraft.width - 40), h: t.size.h, settings };
+    vDraft.elements.push(el);
+    vElSel = el.id;
+    renderVElements();
+    vChanged(true);
+  };
+  $('#vElList').addEventListener('click', (e) => {
+    const li = e.target.closest('li[data-id]');
+    if (!li) return;
+    const i = vDraft.elements.findIndex((x) => x.id === li.dataset.id);
+    const b = e.target.closest('button[data-act]');
+    if (!b) { vElSel = li.dataset.id; renderVElements(); return; }
+    e.stopPropagation();
+    const els = vDraft.elements;
+    if (b.dataset.act === 'del') { els.splice(i, 1); if (vElSel === li.dataset.id) vElSel = null; }
+    if (b.dataset.act === 'up' && i < els.length - 1) [els[i], els[i + 1]] = [els[i + 1], els[i]];
+    if (b.dataset.act === 'down' && i > 0) [els[i], els[i - 1]] = [els[i - 1], els[i]];
+    if (b.dataset.act === 'dup') {
+      const c = { ...clone(els[i]), id: Math.random().toString(16).slice(2, 10), x: els[i].x + 20, y: els[i].y + 20 };
+      els.splice(i + 1, 0, c);
+      vElSel = c.id;
+    }
+    renderVElements();
+    vChanged(true);
+  });
+  /** Sondertypen (overlay, widget, sbaction) als Auswahl mit den aktuellen Möglichkeiten */
+  function vFieldDef(f, value) {
+    if (f.type === 'overlay') return { ...f, type: 'select', options: (vData.overlays || []).map((o) => ({ value: o, label: o })) };
+    if (f.type === 'widget') return { ...f, type: 'select', options: [{ value: '', label: '– keins –' }, ...(vData.widgets || []).map((w) => ({ value: w.id, label: w.name }))] };
+    if (f.type === 'sbaction') {
+      const opts = (vSbActions || []).map((a) => ({ value: a.id, label: `${a.group ? a.group + ' / ' : ''}${a.name}` }));
+      if (value && !opts.some((o) => o.value === value)) opts.unshift({ value, label: `(gespeichert) ${value}` });
+      return { ...f, type: 'select', options: [{ value: '', label: vSbActions ? '– Aktion wählen –' : '– lädt / Streamer.bot nicht verbunden –' }, ...opts] };
+    }
+    return f;
+  }
+  function renderVElEditor() {
+    const el = vDraft && vDraft.elements.find((x) => x.id === vElSel);
+    $('#vElEditor').hidden = !el;
+    if (!el) return;
+    $('#vElTitle').textContent = `${VTYPE_ICON[el.type] || ''} ${vType(el.type).label}`;
+    fillVElGeo(el);
+    const t = vType(el.type);
+    const keys = Object.keys(t.fields);
+    $('#vElFields').innerHTML = groupedFields(`view:${el.type}`, keys, t.fields, (k) => fieldInput(k, vFieldDef(t.fields[k], el.settings[k]), el.settings[k], `vf-${el.id}`));
+    if (el.type === 'button' && !vSbActions) loadVSbActions();
+  }
+  function fillVElGeo(el) {
+    $$('#vElGeo [data-g]').forEach((i) => { if (document.activeElement !== i) i.value = el[i.dataset.g] ?? ''; });
+  }
+  async function loadVSbActions() {
+    try {
+      vSbActions = (await api('GET', '/api/views/sb-actions')).actions;
+      renderVElEditor();
+    } catch (_) { vSbActions = null; }
+  }
+  $('#vElGeo').addEventListener('input', (e) => {
+    const el = vDraft.elements.find((x) => x.id === vElSel);
+    if (!el || !e.target.dataset.g) return;
+    const k = e.target.dataset.g;
+    if (k === 'name') el.name = e.target.value;
+    else {
+      const n = parseInt(e.target.value, 10);
+      if (Number.isFinite(n)) el[k] = k === 'w' || k === 'h' ? Math.max(20, n) : n;
+    }
+    const li = $(`#vElList li[data-id="${el.id}"] .nm`);
+    if (li) li.textContent = vElName(el);
+    vChanged();
+  });
+  $('#vElFields').addEventListener('input', readVElFields);
+  $('#vElFields').addEventListener('change', readVElFields);
+  function readVElFields(e) {
+    const el = vDraft.elements.find((x) => x.id === vElSel);
+    if (!el) return;
+    if (e && e.target.type === 'range') {
+      const out = $(`[data-out="${e.target.dataset.key}"]`, $('#vElFields'));
+      if (out) out.textContent = e.target.value;
+    }
+    Object.assign(el.settings, readWidgetFields('#vElFields'));
+    if (el.type === 'button') {
+      const sel = $('#vElFields [data-key="sbAktion"]');
+      const a = (vSbActions || []).find((x) => x.id === el.settings.sbAktion);
+      el.settings.sbAktionName = a ? a.name : (sel && el.settings.sbAktion ? el.settings.sbAktionName : '');
+    }
+    vChanged();
+  }
+
+  // ---------------- Vorschau (Originalgröße) + Positionieren
+  function vStageH() {
+    if (vDraft.heightMode !== 'dynamisch') return vDraft.height;
+    return Math.max(100, ...vDraft.elements.map((e) => e.y + e.h)) + 10;
+  }
+  function sizeVPreview() {
+    const wrap = $('#tab-views .view-preview-wrap');
+    const h = vStageH();
+    wrap.style.width = `${vDraft.width}px`;
+    wrap.style.height = `${h}px`;
+    vFrame().style.width = `${vDraft.width}px`;
+    vFrame().style.height = `${h}px`;
+  }
+  let vPostRaf = 0;
+  function postVPreview() {
+    cancelAnimationFrame(vPostRaf);
+    vPostRaf = requestAnimationFrame(() => {
+      const f = vFrame();
+      if (!vDraft || !f.contentWindow) return;
+      const view = { ...clone(vDraft), slug: slugify(vDraft.name) };
+      f.contentWindow.postMessage({ type: 'view-config', config: { view, buttons: vDraft.access === 'geschuetzt', chatEventTexts: vData.chatEventTexts || {}, broadcaster: vData.broadcaster || '' } }, location.origin);
+    });
+  }
+  window.addEventListener('message', (e) => {
+    if (e.origin === location.origin && e.data && e.data.type === 'view-preview-ready') { postVPreview(); attachVLayout(); }
+  });
+  function attachVLayout() {
+    if (!vDraft || currentTab !== 'views') return;
+    if (!vFrame().src) vFrame().src = '/ansicht-vorschau';
+    layoutEd.attach({
+      frame: vFrame(),
+      width: vDraft.width,
+      height: vStageH(),
+      targets: vDraft.elements.map((el) => ({
+        key: el.id, box: true, cls: 't-view',
+        label: vElName(el),
+        find: (d) => d.querySelector(`[data-eid="${el.id}"]`),
+        get: () => ({ x: el.x, y: el.y, w: el.w, h: el.h }),
+        set: (p) => {
+          Object.assign(el, { x: p.x, y: p.y, w: p.w ?? el.w, h: p.h ?? el.h });
+          if (el.id === vElSel) fillVElGeo(el);
+          const m = $(`#vElList li[data-id="${el.id}"] .meta`);
+          if (m) m.textContent = `${el.w} × ${el.h}`;
+          if (vDraft.heightMode === 'dynamisch') sizeVPreview();
+          postVPreview();
+          saveBar.refresh();
+        },
+      })),
+      select: (key) => { if (vElSel !== key) { vElSel = key; renderVElements(); } },
+      isSelected: (key) => key === vElSel,
+    });
+  }
+  /** structural = Elemente hinzugefügt/entfernt/umsortiert (Rahmen neu aufbauen) */
+  function vChanged(structural = false) {
+    if (vDraft.heightMode === 'dynamisch') sizeVPreview();
+    postVPreview();
+    if (structural) attachVLayout();
+    saveBar.refresh();
+  }
+
+  // ---------------- Speichern / Löschen
+  const vStripped = (v) => {
+    if (!v) return {};
+    const { hasPassword, slug, password, clearPassword, ...rest } = v;
+    return rest;
+  };
+  saveTargets.views = {
+    empty: 'Keine Webansicht ausgewählt',
+    active: () => !!vDraft,
+    scope: () => (vSel === '__new' ? 'neue Webansicht' : `Webansicht „${vSel}“`),
+    diff() {
+      const a = vStripped(vBase);
+      const b = vStripped(vDraft);
+      const out = diffBy([['name', 'Name'], ['width', 'Breite'], ['height', 'Höhe'], ['heightMode', 'Höhe fest/dynamisch'], ['background', 'Hintergrund'], ['access', 'Zugriff']], a, b);
+      if (vDraft.password) out.push({ label: 'Eigenes Passwort', from: vBase && vBase.hasPassword ? 'gesetzt' : '–', to: 'neu gesetzt' });
+      if (vDraft.clearPassword) out.push({ label: 'Eigenes Passwort', from: 'gesetzt', to: 'entfernt' });
+      if (JSON.stringify(a.alerts || null) !== JSON.stringify(b.alerts || null)) out.push({ label: 'Alerts', from: a.alerts ? a.alerts.mode : '–', to: `${b.alerts.mode}${b.alerts.list.length ? ` (${b.alerts.list.length})` : ''}${b.alerts.sound ? ', mit Ton' : ''}` });
+      const ea = new Map((a.elements || []).map((e) => [e.id, e]));
+      const eb = new Map((b.elements || []).map((e) => [e.id, e]));
+      for (const [id, e] of eb) {
+        const o = ea.get(id);
+        if (!o) out.push({ label: `+ ${vElName(e)}`, from: '–', to: 'neu' });
+        else if (JSON.stringify(o) !== JSON.stringify(e)) {
+          const what = [];
+          if (o.x !== e.x || o.y !== e.y) what.push('Position');
+          if (o.w !== e.w || o.h !== e.h) what.push('Größe');
+          if (JSON.stringify(o.settings) !== JSON.stringify(e.settings)) what.push('Einstellungen');
+          if (o.name !== e.name) what.push('Name');
+          out.push({ label: vElName(e), from: '', to: what.join(', ') || 'geändert' });
+        }
+      }
+      for (const [id, e] of ea) if (!eb.has(id)) out.push({ label: `– ${vElName(e)}`, from: 'vorhanden', to: 'entfernt' });
+      if ((a.elements || []).map((e) => e.id).join() !== (b.elements || []).map((e) => e.id).filter((id) => ea.has(id)).join() && out.every((c) => !c.label.startsWith('+') && !c.label.startsWith('–'))) {
+        out.push({ label: 'Reihenfolge der Elemente', from: '', to: 'geändert' });
+      }
+      return vSel === '__new' ? [{ label: 'Neue Webansicht', to: vDraft.name || '(noch ohne Namen)' }, ...out] : out;
+    },
+    async save() {
+      const payload = { ...vStripped(vDraft) };
+      if (vDraft.password) payload.password = vDraft.password;
+      if (vDraft.clearPassword) payload.clearPassword = true;
+      const r = await api('POST', '/api/views/save', { originalSlug: vSel === '__new' ? null : vSel, view: payload });
+      vSel = r.view.slug;
+      await loadViews();
+      selectView(vSel, true);
+      toast(`Webansicht „${r.view.name}“ gespeichert`);
+    },
+    discard() {
+      if (vSel === '__new') { vSel = null; vDraft = null; loadViews(true); return; }
+      selectView(vSel, true);
+    },
+  };
+  $('#vDelete').onclick = async () => {
+    if (!vDraft || vSel === '__new' || !confirm(`Webansicht „${vDraft.name}“ löschen?`)) return;
+    try {
+      await api('POST', '/api/views/delete', { slug: vSel });
+      vSel = null;
+      vDraft = null;
+      vBase = null;
+      toast('Gelöscht');
+      loadViews(true);
+    } catch (e) { fail(e); }
+  };
+  $('#vOpen').onclick = () => window.open(`/ansicht/${encodeURIComponent(vSel)}`, '_blank');
+
+  // ---------------- Geräte
+  const vFmtTime = (t) => (t ? new Date(t).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'noch nie');
+  const shortUa = (ua) => {
+    const m = String(ua || '').match(/(Android [\d.]+|iPhone OS [\d_]+|iPad|Windows NT [\d.]+|Mac OS X [\d_]+|Linux)/);
+    const b = String(ua || '').match(/(Chrome|Firefox|Safari|Edg)\/[\d.]+/);
+    return [m && m[1].replace(/_/g, '.'), b && b[0].split('.')[0]].filter(Boolean).join(' · ') || 'unbekanntes Gerät';
+  };
+  let vReqKey = '';
+  function renderVDevices() {
+    const reqs = vData.requests || [];
+    const key = JSON.stringify(reqs.map((r) => r.pollId));
+    if (key !== vReqKey) {
+      vReqKey = key;
+      $('#vReqs').innerHTML = reqs.length ? reqs.map((r) => `
+        <div class="dev-req" data-poll="${esc(r.pollId)}">
+          <div class="code">${esc(r.code)}</div>
+          <div class="info"><b>Anfrage für „${esc(r.view)}“</b><br><small>${esc(shortUa(r.ua))} · ${esc(r.ip)} · ${vFmtTime(r.at)}</small></div>
+          <input class="small-input" placeholder="Name, z.B. Tisch-Tablet" data-name>
+          <button class="btn small" data-scope="eine">Nur diese Ansicht</button>
+          <button class="btn small" data-scope="alle">Alle Ansichten</button>
+          <button class="btn small sec" data-deny>Ablehnen</button>
+        </div>`).join('') : '<p class="hint">Keine offenen Anfragen.</p>';
+      if (reqs.length && currentTab === 'views') toast(`Gerät fragt Freigabe an (Code ${reqs[reqs.length - 1].code})`, 'warn');
+    }
+    const devs = vData.devices || [];
+    $('#vDevs').innerHTML = devs.length ? `<table class="dev-table"><tr><th>Gerät</th><th>Darf</th><th>Zuletzt gesehen</th><th></th></tr>${devs.map((d) => `
+      <tr data-id="${esc(d.id)}"><td><input class="small-input" value="${esc(d.name)}" data-rename><br><small class="hint">${esc(shortUa(d.ua))} · freigegeben ${vFmtTime(d.createdAt)}</small></td>
+      <td>${d.views === '*' ? 'alle Ansichten' : esc((d.views || []).join(', ') || '–')}</td><td>${vFmtTime(d.lastSeen)}</td>
+      <td><button class="btn small sec" data-revoke>Widerrufen</button></td></tr>`).join('')}</table>` : '<p class="hint">Noch keine freigegebenen Geräte.</p>';
+  }
+  $('#vReqs').addEventListener('click', async (e) => {
+    const box = e.target.closest('.dev-req');
+    if (!box) return;
+    const b = e.target.closest('button');
+    if (!b) return;
+    try {
+      const r = await api('POST', '/api/views/devices', b.dataset.deny !== undefined
+        ? { act: 'deny', pollId: box.dataset.poll }
+        : { act: 'approve', pollId: box.dataset.poll, scope: b.dataset.scope, name: $('[data-name]', box).value });
+      Object.assign(vData, { devices: r.devices, requests: r.requests });
+      vReqKey = '';
+      renderVDevices();
+      toast(b.dataset.deny !== undefined ? 'Abgelehnt' : 'Gerät freigegeben');
+    } catch (err) { fail(err); }
+  });
+  $('#vDevs').addEventListener('click', async (e) => {
+    const tr = e.target.closest('tr[data-id]');
+    if (!tr || !e.target.closest('[data-revoke]')) return;
+    if (!confirm('Freigabe für dieses Gerät widerrufen? Es muss danach neu angefragt werden.')) return;
+    try {
+      const r = await api('POST', '/api/views/devices', { act: 'revoke', id: tr.dataset.id });
+      vData.devices = r.devices;
+      renderVDevices();
+    } catch (err) { fail(err); }
+  });
+  $('#vDevs').addEventListener('change', async (e) => {
+    const tr = e.target.closest('tr[data-id]');
+    if (!tr || e.target.dataset.rename === undefined) return;
+    try { await api('POST', '/api/views/devices', { act: 'update', id: tr.dataset.id, name: e.target.value }); toast('Name gespeichert'); } catch (err) { fail(err); }
   });
 
   // ================================================================ Start

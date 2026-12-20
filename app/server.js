@@ -27,6 +27,9 @@ const backups = require('./lib/backups');
 const mcp = require('./lib/mcp');
 const chat = require('./lib/chat');
 const overlays = require('./lib/overlays');
+const views = require('./lib/views');
+const viewtypes = require('./lib/viewtypes');
+const feed = require('./lib/feed');
 const { zip } = require('./lib/zip');
 
 // ------------------------------------------------------------ Start
@@ -101,12 +104,23 @@ backups.init(() => {
   alerts.reload();
   overlays.reload();
   widgets.reload();
+  views.reload();
   queue.reloadCss();
 });
 // Chat aus Streamer.bot (WebSocket) -> Overlays
 chat.init((ev, data) => queue.broadcast(ev, data));
+// Webansichten (Monitoring): nur eingeschaltet laufen Ereignisliste, Zähler und Warteschlangen-Meldungen
+feed.init((ev, data) => queue.broadcast(ev, data), () => views.isEnabled());
+views.init(applyViews);
+function applyViews() {
+  const on = views.isEnabled();
+  chat.setExtra(on, feed.SB_EVENTS, (type, d) => feed.onStreamerbot(type, d));
+  queue.onState(on ? (st) => queue.broadcast('queue-state', st) : null);
+  queue.broadcast('views', { t: Date.now(), enabled: on }); // offene Webansichten laden ihre Einstellungen neu
+}
+applyViews();
 // KI-Schnittstelle (MCP) – in der Verwaltung schaltbar
-mcp.init({ alerts, media, widgets, overlays, queue, session, backups, chat, cssFile: CSS_FILE, logEvent, version: cfg.VERSION });
+mcp.init({ alerts, media, widgets, overlays, views, viewtypes, queue, session, backups, chat, cssFile: CSS_FILE, logEvent, version: cfg.VERSION });
 
 /** Alerts und Ereignisse ins Stream-Protokoll schreiben und an Widgets weiterreichen */
 function logEvent(kind, type, vars) {
@@ -145,6 +159,7 @@ async function handleAlert(req, res, url) {
     const built = alerts.buildPlayable(def, vars);
     built.warnings.forEach((w) => log(`Warnung (${def.name}): ${w}`));
     const r = queue.enqueue({ play: built.play, name: def.name, source: 'streamerbot', media: built.media, vars });
+    feed.onAlert(def.name);
     return sendJson(res, 200, { ok: true, played: true, ...r, warnings: built.warnings });
   }
 
@@ -163,6 +178,7 @@ async function handleAlert(req, res, url) {
       htmlParams: Object.keys(vars).slice(0, 50).map((k) => `${k}={${k}}`).join('&'),
     }, vars, '__direkt');
     const r = queue.enqueue({ play: built.play, name: null, source: 'direkt', media: built.media, vars });
+    feed.onAlert('direkt');
     return sendJson(res, 200, { ok: true, played: true, ...r });
   }
 
@@ -195,6 +211,128 @@ async function widgetStartData(req, url) {
   const data = body && typeof body === 'object' && !Array.isArray(body) ? { ...body } : {};
   for (const [k, v] of url.searchParams) if (!(k in data)) data[k] = v;
   return data;
+}
+
+// ------------------------------------------------------------ Webansichten (/ansicht/<name>)
+const DEVICE_COOKIE = 'alert_device';
+function viewCtx(req) {
+  return { admin: auth.isAuthed(req), scopes: auth.viewScopes(req), deviceToken: auth.parseCookies(req)[DEVICE_COOKIE] || '' };
+}
+/** Kopfzeilen der Chat-Ereignisse aus den Einstellungen des Chat-Widgets */
+function chatEventTexts() {
+  const chatW = widgets.list().find((w) => w.id === 'chat');
+  const out = {};
+  if (chatW) for (const [k, val] of Object.entries(chatW.settings || {})) if (/^ev[A-Z]/.test(k)) out[k] = val;
+  return out;
+}
+/** Alles, was die Seite einer Ansicht braucht (ohne Passwort-Hash) */
+function viewConfig(v, how) {
+  const evTexts = chatEventTexts();
+  return {
+    view: views.publicView(v),
+    access: how,
+    buttons: v.access === 'geschuetzt', // Knöpfe nur in geschützten Ansichten
+    chatEventTexts: evTexts,
+    broadcaster: chat.status.broadcaster ? chat.status.broadcaster.name : '',
+    version: cfg.VERSION,
+  };
+}
+async function runViewButton(el) {
+  const s = el.settings;
+  switch (s.aktion) {
+    case 'sb':
+      if (!s.sbAktion && !s.sbAktionName) throw new HttpError(400, 'Keine Streamer.bot-Aktion gewählt');
+      await chat.doAction(s.sbAktion, s.sbAktionName);
+      return `Streamer.bot: „${s.sbAktionName || s.sbAktion}“ ausgeführt`;
+    case 'pause': queue.setPaused(true); return 'Alerts pausiert';
+    case 'resume': queue.setPaused(false); return 'Alerts fortgesetzt';
+    case 'pausetoggle': {
+      const p = !queue.snapshot().paused;
+      queue.setPaused(p);
+      return p ? 'Alerts pausiert' : 'Alerts fortgesetzt';
+    }
+    case 'skip': return queue.skip() ? 'Alert übersprungen' : 'Kein Alert läuft';
+    case 'replay': {
+      const h = queue.snapshot().history.find((x) => x.source !== 'test');
+      if (!h) throw new HttpError(404, 'Noch kein Alert im Verlauf');
+      queue.replay(h.id);
+      return `„${h.name || 'Alert'}“ wird wiederholt`;
+    }
+    case 'widgetStart':
+    case 'widgetStop':
+    case 'widgetToggle': {
+      if (!s.widget) throw new HttpError(400, 'Kein Widget gewählt');
+      const r = s.aktion === 'widgetStart' ? widgets.start(s.widget, {}) : s.aktion === 'widgetStop' ? widgets.stop(s.widget) : widgets.toggle(s.widget, {});
+      return r && r.running === false ? 'Widget gestoppt' : 'Widget gestartet';
+    }
+    case 'chatClear': chat.clearHistory(); return 'Chat geleert';
+    default: throw new HttpError(400, 'Unbekannte Aktion');
+  }
+}
+async function handleView(req, res, url, name, sub) {
+  const M = req.method;
+  const v = views.get(name);
+  const off = !views.isEnabled();
+  if (!sub) {
+    if (off || !v) {
+      res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      return res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Webansicht</title>
+        <body style="background:#0e0e10;color:#efeff1;font:18px system-ui;display:grid;place-items:center;height:100vh;margin:0">
+        <p>${off ? 'Webansichten sind ausgeschaltet.' : 'Diese Webansicht gibt es nicht.'}</p>`);
+    }
+    return media.serveFile(req, res, page('view.html')); // Seite prüft den Zugriff selbst über /config
+  }
+  if (off || !v) throw new HttpError(404, off ? 'Webansichten sind ausgeschaltet' : 'Webansicht nicht gefunden');
+  const ip = clientIp(req);
+  // Anmelden mit Admin-Passwort oder dem Passwort der Ansicht
+  if (sub === 'login' && M === 'POST') {
+    if (req.headers['x-view'] !== '1') throw new HttpError(403, 'Fehlender Header');
+    const b = await readBody(req, 8 * 1024);
+    if (auth.blocked(ip)) throw new HttpError(429, 'Zu viele Fehlversuche – bitte eine Minute warten');
+    const admin = auth.passwordMatches(b.password);
+    const own = !admin && views.pwMatches(v.pwHash, b.password);
+    auth.recordAttempt(ip, admin || own, `Anmeldung an Webansicht „${v.slug}“`);
+    if (!admin && !own) throw new HttpError(401, 'Passwort falsch');
+    return sendJson(res, 200, { ok: true }, { 'Set-Cookie': auth.viewCookie(req, admin ? '*' : v.slug) });
+  }
+  // Gerät freigeben lassen
+  if (sub === 'geraet' && M === 'POST') {
+    if (req.headers['x-view'] !== '1') throw new HttpError(403, 'Fehlender Header');
+    await readBody(req, 1024);
+    return sendJson(res, 200, { ok: true, ...views.request(v.slug, req.headers['user-agent'], ip) });
+  }
+  let m;
+  if ((m = /^geraet\/([a-f0-9]{32})$/.exec(sub)) && M === 'GET') {
+    const r = views.poll(m[1]);
+    if (r.status === 'freigegeben') {
+      return sendJson(res, 200, { ok: true, status: r.status }, {
+        'Set-Cookie': `${DEVICE_COOKIE}=${r.token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${400 * 86400}`,
+      });
+    }
+    return sendJson(res, 200, { ok: true, status: r.status });
+  }
+  const acc = views.access(v, viewCtx(req));
+  if (sub === 'config' && M === 'GET') {
+    if (!acc.ok) {
+      return sendJson(res, 200, { ok: true, locked: true, name: v.name, hasPassword: !!v.pwHash, adminLogin: auth.enabled() }, { 'Cache-Control': 'no-store' });
+    }
+    return sendJson(res, 200, { ok: true, ...viewConfig(v, acc.how) }, { 'Cache-Control': 'no-store' });
+  }
+  if (!acc.ok) throw new HttpError(401, 'Nicht freigegeben');
+  if (sub === 'daten' && M === 'GET') {
+    return sendJson(res, 200, { ok: true, ...feed.snapshot(), queue: queue.publicState(), chat: chat.getHistory(150) }, { 'Cache-Control': 'no-store' });
+  }
+  if (sub === 'knopf' && M === 'POST') {
+    if (req.headers['x-view'] !== '1') throw new HttpError(403, 'Fehlender Header');
+    if (v.access !== 'geschuetzt') throw new HttpError(403, 'Knöpfe funktionieren nur in geschützten Webansichten');
+    const b = await readBody(req, 4 * 1024);
+    const el = v.elements.find((e) => e.id === String(b.id || '') && e.type === 'button');
+    if (!el) throw new HttpError(404, 'Knopf nicht gefunden');
+    const msg = await runViewButton(el);
+    log(`Webansicht „${v.slug}“: Knopf „${el.settings.beschriftung}“ – ${msg}`);
+    return sendJson(res, 200, { ok: true, message: msg });
+  }
+  throw new HttpError(404, 'Unbekannte Route');
 }
 
 // ------------------------------------------------------------ Verwaltungs-API
@@ -405,6 +543,46 @@ async function handleApi(req, res, url, p) {
     return sendExtension(res, host, bridge);
   }
 
+  // --- Webansichten
+  if (p === '/api/views' && M === 'GET') {
+    return sendJson(res, 200, {
+      ok: true, enabled: views.isEnabled(), views: views.list().map(views.publicView), types: viewtypes.describe(),
+      devices: views.devices(), requests: views.pending(), sbState: chat.status.state,
+      overlays: overlays.list().map((o) => o.name), widgets: widgets.list().map((w) => ({ id: w.id, name: w.name })),
+      alerts: alerts.list().map((a) => a.name), chatEventTexts: chatEventTexts(),
+      broadcaster: chat.status.broadcaster ? chat.status.broadcaster.name : '',
+    });
+  }
+  if (p === '/api/views/daten' && M === 'GET') {
+    return sendJson(res, 200, { ok: true, ...feed.snapshot(), queue: queue.publicState(), chat: chat.getHistory(150) });
+  }
+  if (p === '/api/views/enabled' && M === 'POST') {
+    const b = await readBody(req);
+    views.setEnabled(!!b.enabled);
+    return sendJson(res, 200, { ok: true, enabled: views.isEnabled() });
+  }
+  if (p === '/api/views/save' && M === 'POST') {
+    const b = await readBody(req, 2 * 1024 * 1024);
+    const v = views.saveView(b.originalSlug || null, b.view || {});
+    log(`Webansicht „${v.name}“ gespeichert`);
+    return sendJson(res, 200, { ok: true, view: views.publicView(v) });
+  }
+  if (p === '/api/views/delete' && M === 'POST') {
+    const b = await readBody(req);
+    views.removeView(String(b.slug || ''));
+    return sendJson(res, 200, { ok: true });
+  }
+  if (p === '/api/views/sb-actions' && M === 'GET') return sendJson(res, 200, { ok: true, actions: await chat.getActions() });
+  if (p === '/api/views/devices' && M === 'POST') {
+    const b = await readBody(req);
+    if (b.act === 'approve') views.approve(String(b.pollId || ''), b.scope === 'alle' ? 'alle' : 'eine', b.name);
+    else if (b.act === 'deny') views.deny(String(b.pollId || ''));
+    else if (b.act === 'revoke') views.revoke(String(b.id || ''));
+    else if (b.act === 'update') views.updateDevice(String(b.id || ''), { name: b.name, views: b.views });
+    else throw new HttpError(400, 'Unbekannte Aktion');
+    return sendJson(res, 200, { ok: true, devices: views.devices(), requests: views.pending() });
+  }
+
   // --- Einrichtung
   if ((p === '/api/streamerbot.cs' || p === '/api/streamerbot-event.cs') && M === 'GET') {
     const host = String(req.headers.host || `localhost:${cfg.PORT}`).replace(/[^A-Za-z0-9.:\-[\]]/g, '');
@@ -462,6 +640,13 @@ async function handle(req, res) {
     return sendJson(res, 200, { ok: true });
   }
   if (p === '/alert') return handleAlert(req, res, url);
+  let vm;
+  if ((vm = /^\/ansicht\/([^/]+)(?:\/(.+))?$/.exec(p))) return handleView(req, res, url, decodeURIComponent(vm[1]), vm[2] || '');
+  if (p === '/ansicht-vorschau') {
+    // Vorschau im Editor: zeigt den (ungespeicherten) Entwurf, den die Verwaltung per postMessage schickt
+    if (!auth.isAuthed(req)) throw new HttpError(401, 'Nicht angemeldet');
+    return media.serveFile(req, res, page('view.html'));
+  }
   // KI-Schnittstelle: eigener Zugangsschlüssel, in der Verwaltung schaltbar
   if (p === '/mcp') return mcp.handle(req, res, clientIp(req), readRaw);
   if (p === '/event') return handleEvent(req, res, url);
@@ -631,6 +816,7 @@ const shutdown = () => {
   widgets.flush();
   session.flush();
   mcp.flush();
+  feed.flush();
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 2000).unref();
 };

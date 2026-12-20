@@ -62,7 +62,21 @@ function addClient(req, res, ack) {
 }
 
 // ------------------------------------------------------------ Verlauf
+// Zustand geändert (für Webansichten): gebündelt nach 50 ms melden
+let stateHook = null;
+let stateTimer = null;
+function changed() {
+  if (!stateHook || stateTimer) return;
+  stateTimer = setTimeout(() => {
+    stateTimer = null;
+    try { stateHook(publicState()); } catch (_) { /* egal */ }
+  }, 50);
+}
+const publicState = () => ({ paused: state.paused, current: summary(current), queue: queue.map(summary) });
+const onState = (fn) => { stateHook = fn; };
+
 function historyAdd(item) {
+  changed();
   state.history.unshift({
     id: item.id,
     at: item.created,
@@ -78,6 +92,7 @@ function historyAdd(item) {
   saver.later();
 }
 function historyStatus(id, status) {
+  changed();
   const h = state.history.find((x) => x.id === id);
   if (h) {
     h.status = status;
@@ -177,6 +192,7 @@ function removeQueued(id) {
 function setPaused(p) {
   state.paused = !!p;
   saver.now();
+  changed();
   log(state.paused ? 'Alerts pausiert' : 'Alerts fortgesetzt');
   if (!state.paused) {
     const now = Date.now();
@@ -223,5 +239,5 @@ function onConnect(fn) {
 
 module.exports = {
   init, addClient, onConnect, broadcast, enqueue, finish, skip, clear, removeQueued, setPaused, replay, clearHistory,
-  snapshot, reloadCss, shutdown, overlayCount,
+  snapshot, reloadCss, shutdown, overlayCount, onState, publicState,
 };

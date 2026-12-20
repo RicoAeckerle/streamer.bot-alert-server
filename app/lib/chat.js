@@ -41,6 +41,9 @@ const pending = new Map();
 const status = { state: 'aus', error: '', since: Date.now(), sb: null, subscribed: [], lastMessageAt: null, messages: 0, broadcaster: null };
 let history = [];
 let raw = [];
+// Zusätzliche Ereignisse (Webansichten: Ereignisliste, Zähler) – nur abonniert, solange eingeschaltet
+let extra = { events: [], handler: null };
+let available = null; // Ereignisse, die Streamer.bot anbietet (GetEvents)
 // Emotes von Drittanbietern: Name -> { url, urlStatic, animated, provider }
 const thirdParty = { '7tv': new Map(), bttv: new Map(), ffz: new Map() };
 const emoteInfo = { loadedAt: null, counts: {}, errors: {} };
@@ -205,10 +208,11 @@ async function onHello(hello) {
   try {
     const avail = await request('GetEvents');
     if (avail && avail.events) {
+      available = avail.events;
       events = {};
       for (const [src, list] of Object.entries(WANTED)) {
         const have = avail.events[src] || [];
-        const ok = list.filter((e) => have.includes(e));
+        const ok = [...new Set([...list, ...(src === 'Twitch' ? extra.events : [])])].filter((e) => have.includes(e));
         if (ok.length) events[src] = ok;
       }
     }
@@ -240,6 +244,9 @@ function onEvent(msg) {
   const type = `${msg.event.source}.${msg.event.type}`;
   remember(msg);
   const d = msg.data || {};
+  if (extra.handler && msg.event.source === 'Twitch' && extra.events.includes(msg.event.type)) {
+    try { extra.handler(type, d); } catch (e) { log(`Ereignis ${type}: ${e.message}`); }
+  }
   if (type === 'Twitch.ChatMessage') {
     const m = normalize(d);
     if (m) onChatMessage(m, d);
@@ -686,10 +693,48 @@ function testMessage({ user = 'TestUser', text = 'Hallo Chat! Kappa PogChamp', r
   if (!preview) push(m); // preview: nur für die Vorschau in der Verwaltung, nicht an OBS
   return m;
 }
+/**
+ * Zusätzliche Twitch-Ereignisse abonnieren (on) bzw. abbestellen (off) – z.B. für die Webansichten.
+ * handler(type, data) bekommt jedes dieser Ereignisse.
+ */
+async function setExtra(on, events, handler) {
+  const before = extra.events;
+  extra = on ? { events: events.slice(), handler } : { events: [], handler: null };
+  if (!ws || status.state !== 'verbunden') return; // beim nächsten Verbinden berücksichtigt
+  const base = WANTED.Twitch;
+  const have = (available && available.Twitch) || [];
+  const add = extra.events.filter((e) => !base.includes(e) && !before.includes(e) && (!available || have.includes(e)));
+  const drop = before.filter((e) => !base.includes(e) && !extra.events.includes(e));
+  try {
+    if (add.length) await request('Subscribe', { events: { Twitch: add } });
+    if (drop.length) await request('UnSubscribe', { events: { Twitch: drop } });
+    status.subscribed = [...new Set([...status.subscribed.filter((x) => !drop.map((e) => `Twitch.${e}`).includes(x)), ...add.map((e) => `Twitch.${e}`)])];
+  } catch (e) {
+    log(`Chat: Ereignisse umstellen fehlgeschlagen (${e.message}) – verbinde neu`);
+    disconnect();
+    connect();
+  }
+}
+/** Streamer.bot-Aktionen (für Knöpfe der Webansichten) */
+async function getActions() {
+  if (!ws || status.state !== 'verbunden') throw new HttpError(503, 'Keine Verbindung zu Streamer.bot (Verwaltung → Chat)');
+  const r = await request('GetActions');
+  return (r.actions || []).map((a) => ({ id: String(a.id || ''), name: String(a.name || ''), group: String(a.group || ''), enabled: a.enabled !== false }))
+    .sort((a, b) => (a.group + a.name).localeCompare(b.group + b.name, 'de'));
+}
+async function doAction(id, name, args = {}) {
+  if (!ws || status.state !== 'verbunden') throw new HttpError(503, 'Keine Verbindung zu Streamer.bot');
+  const action = id ? { id } : { name };
+  const r = await request('DoAction', { action, args });
+  if (r.status && r.status !== 'ok') throw new HttpError(502, `Streamer.bot: ${r.error || r.status}`);
+  return true;
+}
+
 const getHistory = (limit = 50) => history.slice(-Math.max(1, Math.min(HISTORY_MAX, limit)));
 const clearHistory = () => remove({ all: true });
 
 module.exports = {
   init, adminState, saveSettings, testMessage, getHistory, clearHistory, normalize, buildEvent, loadThirdPartyEmotes, TEST_EVENTS,
+  setExtra, getActions, doAction,
   get status() { return { ...status }; },
 };

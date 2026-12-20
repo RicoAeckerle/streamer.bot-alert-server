@@ -7,6 +7,7 @@
   // ?widget=<id>    -> nur dieses eine Widget mit seinen Standard-Einstellungen (Einzelansicht), keine Alerts
   // ?layers=a,b     -> nur bestimmte Ebenen: background, persistent, alerts (Standard: alle)
   // ?debug          -> Statuszeile unten links
+  // ?view=1         -> Alert-Ebene einer Webansicht: Alerts immer an, ?nur=a,b bzw. ?ohne=a,b filtern, ?ton=0 stumm
   const LOCAL = params.has('local');
   const ONLY = params.get('widget');
   const OVERLAY = ONLY ? null : decodeURIComponent((location.pathname.match(/^\/overlay\/([^/]+)/) || [])[1] || '') || 'standard';
@@ -14,6 +15,12 @@
   const SHOW_ALERTS = !ONLY && LAYERS.includes('alerts');
   const ACK = !LOCAL && SHOW_ALERTS && params.get('ack') !== '0';
   const DEBUG = params.has('debug');
+  const VIEWMODE = params.has('view');
+  const listParam = (k) => (params.get(k) === null ? null : new Set(params.get(k).split(',').map((x) => x.trim()).filter(Boolean)));
+  const NUR = listParam('nur');
+  const OHNE = listParam('ohne');
+  const MUTE = params.get('ton') === '0';
+  const alertAllowed = (name) => (NUR ? NUR.has(name || '') : OHNE ? !OHNE.has(name || '') : true);
   const LOAD_TIMEOUT_MS = 10000;
 
   const box = document.getElementById('alert');
@@ -237,7 +244,7 @@
 
   function applyOverlays(all) {
     overlayDefs = all || {};
-    if (!ONLY) {
+    if (!ONLY && !VIEWMODE) {
       const def = overlayDefs[OVERLAY];
       if (!def) status(`Overlay „${OVERLAY}“ gibt es (noch) nicht – in der Verwaltung unter „Overlays“ anlegen`);
       const flag = def ? def.alerts !== false : true;
@@ -636,7 +643,19 @@
   const qs = new URLSearchParams();
   if (!ACK) qs.set('ack', '0');
   if (OVERLAY) qs.set('overlay', OVERLAY);
-  const es = new EventSource('/events' + (qs.toString() ? `?${qs}` : ''));
+  // In einer Webansicht (?relay=1) kommen die Ereignisse von der Ansicht: eine Verbindung für alles,
+  // denn Browser erlauben nur etwa 6 gleichzeitige Verbindungen pro Server
+  const RELAY = params.has('relay') && window.parent !== window;
+  const es = RELAY ? relaySource() : new EventSource('/events' + (qs.toString() ? `?${qs}` : ''));
+  function relaySource() {
+    const ls = {};
+    window.addEventListener('message', (e) => {
+      if (e.origin !== location.origin || e.source !== window.parent || !e.data || !e.data.__relay) return;
+      (ls[e.data.event] || []).forEach((fn) => fn({ data: e.data.data }));
+    });
+    window.parent.postMessage({ __relayReady: true }, location.origin);
+    return { onerror: null, addEventListener(t, fn) { (ls[t] = ls[t] || []).push(fn); } };
+  }
   // Nach einem Update des Servers (neue Version) lädt sich das Overlay selbst neu – sonst liefe in OBS weiter
   // das alte Script, weil sich die Verbindung automatisch wiederherstellt, die Seite aber nicht neu lädt.
   let serverVersion = null;
@@ -652,7 +671,9 @@
     status('Verbunden – warte auf Alerts');
   });
   es.addEventListener('alert', (e) => {
-    const a = JSON.parse(e.data);
+    let a = JSON.parse(e.data);
+    if (VIEWMODE && !alertAllowed(a.name)) return; // Webansicht: dieser Alert ist nicht ausgewählt
+    if (MUTE) a = { ...a, volume: 0, mediaMuted: true, sound: a.sound ? { ...a.sound, volume: 0 } : a.sound };
     show(a);
     broadcastToWidgets({ type: 'alert-playing', alert: { id: a.id, name: a.name, text: a.text, kind: a.kind } });
   });

@@ -130,12 +130,15 @@ Diese Infos bekommt der KI-Client beim Verbinden auch direkt vom Server (MCP-`in
 | `create_widget` | Anlegen | neues Widget aus Dateien |
 | `list_overlays`, `get_overlay` | Lesen | Overlays (Zusammenstellungen je Browserquelle) mit ihren Widget-Instanzen |
 | `create_overlay` | Anlegen | neues Overlay (leer oder als Kopie), Adresse `/overlay/<name>` |
+| `list_views`, `get_view` | Lesen | Webansichten (Monitoring, `/ansicht/<link>`) mit Elementen und den verfügbaren Elementtypen |
+| `create_view` | Anlegen | neue Webansicht (Name, Größe, Zugriff, Alerts, Elemente) |
+| `update_view`, `set_views_enabled` | Bearbeiten | Webansicht ändern (Elementliste ersetzen), Funktion ein-/ausschalten |
 | `update_alert` | Bearbeiten | Felder ändern (Position und Testwerte werden zusammengeführt), umbenennen |
 | `write_media_text`, `rename_media` | Bearbeiten | HTML/SVG überschreiben, Dateien umbenennen (Alerts werden angepasst) |
 | `write_widget_files`, `update_widget_settings`, `update_widget_display` | Bearbeiten | Widget-Dateien, Standard-Einstellungen und Position der Einzelansicht |
 | `add_overlay_widget`, `update_overlay_widget`, `update_overlay` | Bearbeiten | Widget in ein Overlay einfügen, Instanz positionieren, einzelne Einstellungen überschreiben bzw. wieder erben (`inherit`), Alerts an/aus, umbenennen |
 | `set_css` | Bearbeiten | CSS ersetzen |
-| `delete_alert`, `delete_media`, `delete_widget`, `delete_widget_file`, `remove_overlay_widget`, `delete_overlay` | Löschen | Löschen |
+| `delete_alert`, `delete_media`, `delete_widget`, `delete_widget_file`, `remove_overlay_widget`, `delete_overlay`, `delete_view` | Löschen | Löschen |
 | `send_test_alert`, `send_event`, `start_widget`, `stop_widget`, `set_paused`, `skip_current_alert` | Live | wirkt sofort im Stream |
 
 Jede ändernde Antwort enthält eine `backupId` (die zugehörige Sicherung in der Verwaltung).

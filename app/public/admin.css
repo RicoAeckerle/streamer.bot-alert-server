@@ -341,3 +341,35 @@ label.check small { color: var(--muted); }
 .test-fields > .set-group > .set-body { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 0 12px; padding-top: 10px; }
 /* Ereignis-Texte brauchen Platz: Kopfzeilen-Felder über die ganze Breite */
 .test-fields > .set-group > .set-body > label:has(> input[data-key$="Text"]) { grid-column: 1 / -1; }
+
+/* ---------- Reiterleiste: Menüs Monitoring / Verwaltung */
+.tabs { align-items: stretch; }
+.tab-menu { display: flex; }
+.tab-menu-btn { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted); font: inherit; padding: 10px 14px; cursor: pointer; white-space: nowrap; }
+.tab-menu-btn:hover, .tab-menu.open .tab-menu-btn { color: var(--text); }
+.tab-menu-btn.active { color: var(--text); border-bottom-color: var(--accent); }
+.tab-menu-list { position: fixed; z-index: 60; min-width: 230px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 10px 30px rgba(0, 0, 0, .5); padding: 4px; }
+.tab-menu-list a { display: block; padding: 9px 12px; border-radius: 6px; border-bottom: 0 !important; color: var(--text); }
+.tab-menu-list a:hover { background: var(--panel2); }
+.tab-menu-list a.active { background: #2c2240; }
+a.pill-link { color: inherit; text-decoration: none; cursor: pointer; }
+a.pill-link:hover { border-color: var(--accent); }
+
+/* ---------- Einrasten: Hilfslinien */
+.snap-guide { position: absolute; pointer-events: none; z-index: 3000000; background: #ff4fd8; box-shadow: 0 0 4px #ff4fd8; }
+.snap-guide.gx { top: 0; bottom: 0; width: 1px; }
+.snap-guide.gy { left: 0; right: 0; height: 1px; }
+
+/* ---------- Webansichten */
+#vBody.v-off { opacity: .4; pointer-events: none; filter: grayscale(.6); }
+.warn-text { color: var(--warn); }
+.view-preview-scroll { overflow: auto; max-height: 85vh; border: 1px solid var(--border); border-radius: 8px; background: repeating-conic-gradient(#1b1b20 0% 25%, #141418 0% 50%) 50% / 24px 24px; }
+.view-preview-wrap { position: relative; }
+.view-frame { display: block; border: 0; background: transparent; }
+.layout-handle.t-view { border-color: #00bcd4; }
+.dev-req { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px; border: 1px solid var(--warn); border-radius: 8px; margin-bottom: 8px; background: rgba(154, 103, 0, .1); }
+.dev-req .code { font-size: 28px; font-weight: 800; letter-spacing: .1em; color: #f2cc60; }
+.dev-req .info { flex: 1; min-width: 200px; }
+.dev-table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+.dev-table th, .dev-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+#tab-views input[type=color] { height: 38px; padding: 2px; }

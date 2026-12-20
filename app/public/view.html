@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#0e0e10">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>Webansicht</title>
+  <link rel="stylesheet" href="/static/view.css">
+</head>
+<body>
+  <!-- Webansicht (Monitoring): feste Leinwand, wird ins Fenster eingepasst -->
+  <div id="scroller"><div id="stage"><div id="els"></div><div id="alertBox"></div></div></div>
+  <div id="viewBlink"></div>
+  <div id="tapSound" hidden>🔈 Antippen für Ton</div>
+  <div id="toast" hidden></div>
+  <div id="lock" hidden>
+    <div class="card">
+      <h1 id="lockName">Webansicht</h1>
+      <p class="hint">Diese Webansicht ist geschützt.</p>
+      <form id="lockForm">
+        <input id="lockPw" type="password" placeholder="Passwort" autocomplete="current-password">
+        <button type="submit">Anmelden</button>
+      </form>
+      <p id="lockErr" class="err" hidden></p>
+      <div class="or"><span>oder</span></div>
+      <button id="devBtn" type="button" class="sec">Dieses Gerät freigeben lassen</button>
+      <div id="devWait" hidden>
+        <p>Code für die Freigabe:</p>
+        <div id="devCode" class="code">····</div>
+        <p class="hint">In der Verwaltung unter <b>Monitoring → Webansichten → Geräte</b> freigeben. Diese Seite wartet …</p>
+      </div>
+    </div>
+  </div>
+  <script src="/static/view.js"></script>
+</body>
+</html>

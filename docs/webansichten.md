@@ -1,0 +1,87 @@
+# Webansichten (Monitoring)
+
+Frei zusammengestellte Seiten mit Live-Inhalten – gedacht z. B. für ein **Tablet am Tisch**, das Chat, Ereignisse,
+Twitch-Infos und Knöpfe zeigt. Eingerichtet unter **Verwaltung → 📊 Monitoring → Webansichten**.
+
+```
+Tablet / Handy / zweiter Monitor  ──►  http://UNRAID-IP:8787/ansicht/tisch-tablet
+                                       Chat · Ereignisliste · Warteschlange · Twitch-Infos · Uhr · Knöpfe · Alerts
+```
+
+## Einschalten
+
+Ganz oben auf der Seite: **„Webansichten aktiv“**. Ausgeschaltet sind alle Links gesperrt, und der Server abonniert
+keine zusätzlichen Ereignisse bei Streamer.bot (Ressourcen schonen). Chat, Ereignisse und Streamer.bot-Knöpfe
+brauchen die Verbindung zu Streamer.bot (**Verwaltung → Chat**).
+
+## Ansicht anlegen
+
+- **Name** (Pflicht) – daraus entsteht der Link: „Tisch Tablet“ → `/ansicht/tisch-tablet`
+- **Breite** fest in Pixeln, **Höhe** fest oder *dynamisch* (wächst bis zum untersten Element, dann scrollbar)
+- **Hintergrund**, **Zugriff** (siehe unten), **Alerts** (siehe unten)
+- **Elemente** hinzufügen, in der Vorschau (Originalgröße, unter den Einstellungen) verschieben und an den Ecken in
+  der Größe ändern. Sie rasten an den Rändern, der Mitte und an anderen Elementen ein – mit gedrückter **Alt**-Taste frei.
+  ▲/▼ legt Elemente nach vorne oder hinten, ⧉ verdoppelt.
+- Speichern über die Speicherleiste (Strg+S)
+
+**Auf dem Gerät** wird die Ansicht immer ganz ins Fenster eingepasst (verkleinert oder vergrößert, ohne
+Scrollbalken, nichts verrutscht – auch beim Drehen des Tablets). Bei dynamischer Höhe wird nur auf die Breite
+eingepasst, dann kann man scrollen.
+
+## Elemente
+
+| Element | Inhalt |
+|---|---|
+| 💬 **Chat** | langer Verlauf zum Scrollen, Uhrzeit, Abzeichen, Emotes, Chat-Ereignisse (Serie, Resub, Ankündigung … mit den Kopfzeilen aus dem Chat-Widget), gelöschte Nachrichten durchgestrichen oder entfernt |
+| 📋 **Ereignisliste** | Follow, Sub/Resub, Gift-Subs, Raid, Bits, First Words, Hype-Train, ausgelöste Alerts – je Art ein-/ausschaltbar |
+| ⏳ **Warteschlange** | als Zahl (wartend + was gerade läuft) oder als Liste |
+| 📈 **Twitch-Infos** | Zuschauer live, Stream läuft seit, neue Follower / Subs / Bits **in diesem Stream** (Neustart bei „Stream online“) |
+| 🕒 **Uhr** | mit oder ohne Sekunden und Datum |
+| 🖼️ **Overlay** / 🧩 **Widget** | ein Overlay bzw. die Einzelansicht eines Widgets, eingepasst in den Rahmen |
+| 🏞️ **Bild**, ▭ **Hintergrund**, 🔤 **Text** | statische Elemente (Bilder aus *Medien*) |
+| 🔘 **Knopf** | löst eine **Streamer.bot-Aktion** aus (Liste kommt von Streamer.bot) oder eine Funktion des Alert-Servers: Alerts pausieren/fortsetzen/umschalten, überspringen, letzten Alert wiederholen, Widget starten/stoppen/umschalten, Chat leeren. Optional mit Sicherheitsabfrage |
+
+### Blinken und Ton bei Neuem
+
+Chat, Ereignisliste und Warteschlange können bei neuen Einträgen **blinken** – damit man eine neue Chatnachricht aus
+dem Augenwinkel bemerkt:
+
+- **Was blinkt:** Rahmen des Elements, Hintergrund des Elements oder die **ganze Webansicht**
+- **Farben** (mehrere im Wechsel, z. B. `#ff0000, #ffcc00`), **Wechsel-Intervall**, **Dauer**
+- **Ausnahmen:** Bots (Liste), eigene Nachrichten (Broadcaster), `!`-Befehle, bestimmte Nutzer; bei der
+  Ereignisliste je Ereignisart
+- **Ton:** 4 eingebaute Pings (im Browser erzeugt) oder eine Datei aus *Medien*, mit Lautstärke. Browser spielen Ton
+  erst nach einer Berührung ab – die Ansicht zeigt dafür einmal „Antippen für Ton“.
+
+## Alerts in der Ansicht
+
+Pro Ansicht: **keine**, **nur ausgewählte** oder **alle (außer …)** – bei „alle“ erscheinen auch später angelegte Alerts,
+die Liste schließt dann einzelne aus. Die Alerts liegen wie im Overlay über der Ansicht (16:9, eingepasst, gleiche
+Positionen). Der Ton ist standardmäßig **aus** (ein Tablet neben dem Mikrofon würde ihn sonst in den Stream übertragen).
+Die Ansicht steuert die Warteschlange nie – sie meldet keinen Alert als „fertig“.
+
+## Zugriff
+
+| Zugriff | Wer darf die Ansicht öffnen | Knöpfe |
+|---|---|---|
+| **frei** | jeder aus den erlaubten Netzen (`ALLOWED_NETWORKS`) | ausgegraut |
+| **geschützt** | mit dem **Admin-Passwort**, dem optionalen **eigenen Passwort der Ansicht** oder als **freigegebenes Gerät** | funktionieren |
+
+- Die Anmeldung bleibt **30 Tage** gespeichert und öffnet **nur Webansichten**, nie die Verwaltung.
+  Mit dem Admin-Passwort gilt sie für alle Ansichten, mit dem eigenen Passwort nur für diese.
+- **Gerät freigeben** (ohne Passwort auf dem Tablet): Auf dem Gerät „Dieses Gerät freigeben lassen“ antippen –
+  es zeigt einen Code. In der Verwaltung unter **Webansichten → Geräte** erscheint die Anfrage mit Code, Gerät und IP;
+  dort **„Nur diese Ansicht“** oder **„Alle Ansichten“** wählen (optional mit Namen). Das Gerät bekommt einen eigenen,
+  langen Schlüssel (Cookie) und bleibt freigegeben, bis du die Freigabe **widerrufst**.
+  Eine MAC-Adresse kann ein Browser nicht liefern – der Schlüssel ersetzt sie.
+- Die Einstellungen der Webansichten gibt es nur in der Verwaltung (Admin-Anmeldung).
+
+> [!IMPORTANT]
+> Wie alles am Alert-Server sind Webansichten nur fürs Heimnetz gedacht (siehe [SECURITY.md](../SECURITY.md)).
+> Chatnachrichten sind – wie bei den Overlays – auch über die öffentlichen Overlay-Adressen lesbar; „geschützt“
+> schützt die Ansicht selbst und vor allem die **Knöpfe**.
+
+## Daten
+
+`/data/config/views.json` (Ansichten, Geräte), `/data/config/feed.json` (Ereignisliste, Zähler). Beides bleibt bei
+Updates erhalten; die Ansichten sind in den automatischen Sicherungen des KI-Zugriffs enthalten.

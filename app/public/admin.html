@@ -13,7 +13,7 @@
   <div class="brand">Alert-Server <small id="version"></small></div>
   <div class="pills">
     <span id="obsPill" class="pill">…</span>
-    <span id="queuePill" class="pill">…</span>
+    <a id="queuePill" class="pill pill-link" href="#queue" title="Warteschlange &amp; Verlauf öffnen">…</a>
   </div>
   <div class="top-actions">
     <button id="pauseBtn" class="btn sec" title="Alerts sammeln statt abspielen">⏸ Pausieren</button>
@@ -28,11 +28,23 @@
   <a href="#media" data-tab="media">Medien</a>
   <a href="#overlays" data-tab="overlays">Overlays</a>
   <a href="#widgets" data-tab="widgets">Widgets</a>
-  <a href="#chat" data-tab="chat">Chat</a>
-  <a href="#queue" data-tab="queue">Warteschlange &amp; Verlauf</a>
-  <a href="#style" data-tab="style">Aussehen</a>
-  <a href="#mcp" data-tab="mcp">KI-Zugriff</a>
-  <a href="#setup" data-tab="setup">Einrichtung</a>
+  <!-- Menüs: Knopf zeigt den geöffneten Punkt an -->
+  <div class="tab-menu" data-menu="monitoring">
+    <button type="button" class="tab-menu-btn" data-label="📊 Monitoring">📊 Monitoring ▾</button>
+    <div class="tab-menu-list" hidden>
+      <a href="#queue" data-tab="queue">Warteschlange &amp; Verlauf</a>
+      <a href="#views" data-tab="views">Webansichten</a>
+    </div>
+  </div>
+  <div class="tab-menu" data-menu="verwaltung">
+    <button type="button" class="tab-menu-btn" data-label="⚙ Verwaltung">⚙ Verwaltung ▾</button>
+    <div class="tab-menu-list" hidden>
+      <a href="#chat" data-tab="chat">Chat</a>
+      <a href="#style" data-tab="style">Aussehen</a>
+      <a href="#mcp" data-tab="mcp">KI-Zugriff</a>
+      <a href="#setup" data-tab="setup">Einrichtung</a>
+    </div>
+  </div>
 </nav>
 </div>
 
@@ -425,6 +437,83 @@
         <thead><tr><th>Zeit</th><th>Art</th><th>Typ</th><th>Daten</th></tr></thead>
         <tbody id="sessionTable"></tbody>
       </table>
+    </div>
+  </section>
+
+  <!-- ============================================================ WEBANSICHTEN (Monitoring) -->
+  <section id="tab-views" class="tab" hidden>
+    <div class="panel">
+      <div class="panel-head">
+        <h2>Webansichten <small class="hint">z.B. fürs Tablet am Tisch: Chat, Ereignisse, Infos und Knöpfe – live</small></h2>
+        <label class="switch"><input type="checkbox" id="vEnabled"><span>Webansichten aktiv</span></label>
+      </div>
+      <p id="vEnabledHint" class="hint"></p>
+    </div>
+    <div id="vBody">
+      <div class="alerts-layout">
+        <div class="panel list-panel">
+          <div class="panel-head"><h2>Ansichten</h2><button id="vNew" class="btn small">+ Neu</button></div>
+          <ul id="vList" class="alert-list"></ul>
+        </div>
+        <div>
+          <div id="vEmpty" class="panel empty">Links eine Webansicht wählen oder mit „+ Neu“ anlegen.</div>
+          <div id="vEditor" class="panel" hidden>
+            <div class="panel-head">
+              <h2 id="vTitle">Webansicht</h2>
+              <div class="btn-row"><button id="vOpen" class="btn small sec">↗ Öffnen</button><button id="vDelete" class="btn small sec">Löschen</button></div>
+            </div>
+            <div class="grid2">
+              <label>Name <small>Pflicht – daraus entsteht der Link</small><input id="vName" placeholder="z.B. Tisch Tablet"></label>
+              <div class="field"><div class="label">Link</div><div class="copy-row"><code id="vLink">–</code><button class="btn small sec" data-copy="vLink">Kopieren</button></div></div>
+            </div>
+            <div class="grid3">
+              <label>Breite (px)<input id="vWidth" type="number" min="200" max="7680" step="10"></label>
+              <label>Höhe<select id="vHeightMode"><option value="fest">fest</option><option value="dynamisch">dynamisch (wächst mit, dann scrollbar)</option></select></label>
+              <label>Höhe (px)<input id="vHeight" type="number" min="100" max="8000" step="10"></label>
+              <label>Hintergrund<input id="vBg" type="color"></label>
+              <label>Zugriff<select id="vAccess"><option value="frei">frei (jeder im Heimnetz)</option><option value="geschuetzt">geschützt (Passwort oder freigegebenes Gerät)</option></select></label>
+              <label id="vPwRow">Eigenes Passwort <small id="vPwState"></small><input id="vPassword" type="password" autocomplete="new-password" placeholder="leer = unverändert"></label>
+            </div>
+            <p id="vAccessHint" class="hint"></p>
+            <div class="sub-box">
+              <h3>Alerts in dieser Ansicht <small>liegen wie im Overlay über der Ansicht (16:9 eingepasst), steuern die Warteschlange nicht</small></h3>
+              <div class="grid3">
+                <label>Alerts<select id="vAlertMode"><option value="keine">keine</option><option value="auswahl">nur ausgewählte</option><option value="alle">alle (außer …)</option></select></label>
+                <label class="switch-row" style="align-self:end"><input type="checkbox" id="vAlertSound"> Ton der Alerts <small>(Vorsicht: Mikrofon in der Nähe)</small></label>
+              </div>
+              <div id="vAlertList" class="media-pick" hidden></div>
+            </div>
+            <div class="sub-box">
+              <h3>Elemente <small>in der Vorschau unten verschieben und an den Ecken in der Größe ändern – rastet an Rändern und anderen Elementen ein (Alt = frei)</small></h3>
+              <div class="btn-row">
+                <select id="vAddType" class="small-input"></select>
+                <button id="vAdd" class="btn small">+ Hinzufügen</button>
+              </div>
+              <ul id="vElList" class="ov-items"></ul>
+              <div id="vElEditor" hidden>
+                <div class="layout-row" id="vElGeo">
+                  <b id="vElTitle">Element</b>
+                  <label>X <input type="number" data-g="x" step="1"></label>
+                  <label>Y <input type="number" data-g="y" step="1"></label>
+                  <label>Breite <input type="number" data-g="w" min="20" step="1"></label>
+                  <label>Höhe <input type="number" data-g="h" min="20" step="1"></label>
+                  <label>Name <input data-g="name" placeholder="optional"></label>
+                </div>
+                <div id="vElFields" class="test-fields"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="panel" id="vPreviewPanel" hidden>
+        <div class="panel-head"><h2>Vorschau <small class="hint">Originalgröße · Knöpfe lösen hier nichts aus</small></h2></div>
+        <div class="view-preview-scroll"><div class="view-preview-wrap"><iframe class="view-frame" title="Vorschau der Webansicht"></iframe></div></div>
+      </div>
+      <div class="panel">
+        <h2>Geräte <small class="hint">Ein Tablet fragt über „Dieses Gerät freigeben lassen“ an – hier freigeben, für eine oder alle Ansichten</small></h2>
+        <div id="vReqs"></div>
+        <div id="vDevs"></div>
+      </div>
     </div>
   </section>
 

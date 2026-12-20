@@ -61,16 +61,60 @@ function loginCookie() {
 }
 const logoutCookie = () => `${COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0`;
 
+// ------------------------------------------------------------ Webansichten
+// Eigenes Cookie: öffnet nur Webansichten (nie die Verwaltung). Inhalt: Ablauf + Liste der Ansichten ("*" = alle)
+const VIEW_COOKIE = 'alert_view';
+function viewScopes(req) {
+  if (!key) return new Set();
+  const v = parseCookies(req)[VIEW_COOKIE];
+  if (!v) return new Set();
+  const [exp, scopes, sig] = v.split('.');
+  if (!exp || !sig || Number(exp) < Date.now()) return new Set();
+  const a = Buffer.from(sig);
+  const b = Buffer.from(sign(`view:${exp}.${scopes}`));
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return new Set();
+  return new Set(Buffer.from(scopes, 'base64url').toString('utf8').split(',').filter(Boolean));
+}
+function viewCookie(req, scope, days = 30) {
+  const all = viewScopes(req);
+  all.add(scope);
+  const maxAge = days * 86400;
+  const exp = String(Date.now() + maxAge * 1000);
+  const scopes = Buffer.from([...all].slice(-50).join(','), 'utf8').toString('base64url');
+  return `${VIEW_COOKIE}=${exp}.${scopes}.${sign(`view:${exp}.${scopes}`)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}`;
+}
+
 // Einfacher Schutz gegen Durchprobieren: nach 5 Fehlversuchen 60 s Sperre pro IP
 const fails = new Map();
 function blocked(ip) {
   const f = fails.get(ip);
   return f && f.until > Date.now();
 }
-function checkPassword(ip, pw) {
+/** Admin-Passwort richtig? (ohne Zählen der Fehlversuche) */
+function passwordMatches(pw) {
+  if (!key) return false;
   const a = crypto.createHash('sha256').update(String(pw || '')).digest();
   const b = crypto.createHash('sha256').update(cfg.ADMIN_PASSWORD).digest();
-  const ok = key && crypto.timingSafeEqual(a, b);
+  return crypto.timingSafeEqual(a, b);
+}
+/** Ergebnis eines Anmeldeversuchs zählen (Sperre nach 5 Fehlversuchen) */
+function recordAttempt(ip, ok, what = 'Anmeldung') {
+  if (ok) {
+    fails.delete(ip);
+    log(`${what} erfolgreich (${ip})`);
+    return;
+  }
+  const f = fails.get(ip) || { n: 0, until: 0 };
+  f.n++;
+  if (f.n >= 5) {
+    f.until = Date.now() + 60000;
+    f.n = 0;
+  }
+  fails.set(ip, f);
+  log(`Fehlgeschlagene ${what} (${ip})`);
+}
+function checkPassword(ip, pw) {
+  const ok = passwordMatches(pw);
   if (ok) {
     fails.delete(ip);
     log(`Anmeldung erfolgreich (${ip})`);
@@ -87,4 +131,7 @@ function checkPassword(ip, pw) {
   return ok;
 }
 
-module.exports = { init, enabled, isAuthed, loginCookie, logoutCookie, blocked, checkPassword };
+module.exports = {
+  init, enabled, isAuthed, loginCookie, logoutCookie, blocked, checkPassword, passwordMatches, recordAttempt,
+  parseCookies, viewScopes, viewCookie,
+};

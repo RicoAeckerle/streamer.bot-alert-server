@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.5.0 – 2026-12-20 (dev)
+
+- **Webansichten** (Monitoring → Webansichten): frei zusammengestellte Seiten z. B. fürs Tablet am Tisch, Link
+  `/ansicht/<name>`; Funktion oben auf der Seite einschaltbar (aus = alles gesperrt, nichts läuft mit)
+  - Breite fest, Höhe fest oder dynamisch; auf dem Gerät immer ganz ins Fenster eingepasst (ohne Scrollbalken)
+  - Elemente: Chat (Verlauf, Uhrzeit, Chat-Ereignisse, gelöschte durchgestrichen), Ereignisliste (Follow, Sub/Resub,
+    Gift-Subs, Raid, Bits, First Words, Hype-Train, Alerts), Warteschlange (Zahl oder Liste), Twitch-Infos (Zuschauer,
+    Laufzeit, neue Follower/Subs/Bits in diesem Stream), Uhr, Overlay, Widget, Bild, Hintergrund, Text, Knopf
+  - **Blinken bei Neuem** (Rahmen, Hintergrund oder ganze Ansicht; Farben, Intervall, Dauer; Ausnahmen für Bots,
+    eigene Nachrichten, `!`-Befehle, Nutzer, Ereignisarten) und optional **Ping** (4 eingebaute oder Datei)
+  - **Knöpfe**: Streamer.bot-Aktion (Liste von Streamer.bot) oder Alert-Server-Funktion (Pause, Überspringen,
+    letzten Alert wiederholen, Widget starten/stoppen, Chat leeren), optional mit Sicherheitsabfrage
+  - Alerts pro Ansicht: keine / nur ausgewählte / alle (außer …), Ton standardmäßig aus
+  - Zugriff frei oder geschützt: Admin-Passwort, eigenes Passwort der Ansicht oder **freigegebenes Gerät**
+    (Anfrage mit Code, Freigabe für eine oder alle Ansichten, widerrufbar); Anmeldung 30 Tage, nie für die Verwaltung;
+    Knöpfe nur in geschützten Ansichten
+  - Editor mit Vorschau in Originalgröße; KI-Zugriff: `list_views`, `get_view`, `create_view`, `update_view`,
+    `set_views_enabled`, `delete_view`; Doku: docs/webansichten.md
+  - Eingebettete Overlays, Widgets und die Alert-Ebene teilen sich eine Verbindung der Ansicht
+- **Menüleiste**: Inhalte (Alerts, Medien, Overlays, Widgets) als Reiter, dazu die Menüs „📊 Monitoring“
+  (Warteschlange & Verlauf, Webansichten) und „⚙ Verwaltung“ (Chat, Aussehen, KI-Zugriff, Einrichtung);
+  Klick auf die Statusanzeige öffnet Warteschlange & Verlauf
+- **Einrasten** beim Positionieren (Alerts, Overlays, Widgets, Webansichten) an Rändern, Mitte und anderen Objekten,
+  mit Hilfslinien; Alt = frei
 ## 0.4.5 – 2026-12-20 (dev)
 
 - Chat: **Chat-Ereignisse** – Zuschauer-Serie (Watch Streak), neues Abo, Resub, Ankündigung, neues Bits-Abzeichen,

@@ -48,6 +48,10 @@ Streamer.bot ── Alert + Variablen ──► Alert-Server :8787 ◄── SSE
   eigener deutscher Kopfzeile über der Nachricht des Zuschauers
 - **Overlays:** mehrere Widgets zu einer Browserquelle zusammenstellen (`/overlay/<name>`, z. B. eine pro Szene),
   jede Instanz mit eigenen Einstellungen und eigener Position, Alerts pro Overlay an/aus
+- **Webansichten (Monitoring):** frei zusammengestellte Seiten z. B. fürs Tablet am Tisch – Chat, Ereignisliste,
+  Warteschlange, Twitch-Infos, Uhr, Overlays, Bilder und **Knöpfe** (Streamer.bot-Aktionen, Pause, Überspringen …),
+  **Blinken und Ping bei Neuem**, Alerts wahlweise mit drauf; geschützt per Passwort oder freigegebenem Gerät
+- **Positionieren mit Einrasten** an Rändern, Mitte und anderen Elementen (Alt = frei)
 - **Ereignisse ohne Anzeige** (z. B. erste Chatnachricht) und ein **Stream-Protokoll** aller Alerts und Ereignisse,
   z. B. für einen Abspann mit allen Chattern
 - **KI-Zugriff (MCP):** Claude Code, Claude Desktop & Co. im Heimnetz können Alerts, Medien, Widgets und das
@@ -281,6 +285,16 @@ Widget **„Chat“** an – eine Verbindung für alle Szenen, der Verlauf kommt
 
 GIFs (z. B. von T2/T3-Subs) wahlweise im Chat oder frei positioniert über das Widget **„Chat-GIFs“**.
 Details: [docs/chat.md](docs/chat.md).
+
+---
+
+## Webansichten (Monitoring)
+
+Unter **📊 Monitoring → Webansichten** stellst du Seiten für ein Tablet, Handy oder einen zweiten Monitor zusammen:
+Chat (blinkt bei neuen Nachrichten), Ereignisliste (Follow, Sub, Raid, Bits …), Warteschlange, Twitch-Infos, Uhr,
+Overlays, Bilder und Knöpfe für Streamer.bot-Aktionen. Erst die Funktion oben auf der Seite einschalten, dann eine
+Ansicht anlegen – der Link ist z. B. `http://UNRAID-IP:8787/ansicht/tisch-tablet`. Geschützte Ansichten öffnen mit
+Passwort oder als in der Verwaltung freigegebenes Gerät. Details: [docs/webansichten.md](docs/webansichten.md).
 
 ---
 

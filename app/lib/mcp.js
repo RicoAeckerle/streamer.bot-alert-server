@@ -505,6 +505,69 @@ const TOOLS = [
     },
   },
   {
+    name: 'list_views', level: 'read', title: 'Webansichten auflisten', annotations: RO,
+    description: 'Webansichten (Monitoring, z.B. fürs Tablet am Tisch: /ansicht/<link>) mit Größe, Zugriff und Anzahl der Elemente. enabled = Funktion eingeschaltet.',
+    inputSchema: S.obj('', {}),
+    run: () => ({
+      enabled: deps.views.isEnabled(),
+      views: deps.views.list().map((v) => ({ name: v.name, link: v.slug, url: `/ansicht/${v.slug}`, width: v.width, height: v.height, heightMode: v.heightMode, access: v.access, elements: v.elements.length })),
+    }),
+  },
+  {
+    name: 'get_view', level: 'read', title: 'Webansicht lesen', annotations: RO,
+    description: 'Eine Webansicht vollständig (Elemente mit id, type, x, y, w, h, settings) plus die verfügbaren Elementtypen mit ihren Feldern (elementTypes).',
+    inputSchema: S.obj('', { link: S.str('Link der Ansicht (z.B. "tisch-tablet")') }, { required: ['link'] }),
+    run: (a) => {
+      const v = deps.views.get(needArg(a, 'link'));
+      if (!v) throw new HttpError(404, `Webansicht „${a.link}“ nicht gefunden`);
+      return { view: deps.views.publicView(v), elementTypes: deps.viewtypes.describe() };
+    },
+  },
+  {
+    name: 'create_view', level: 'create', title: 'Webansicht anlegen', annotations: WR,
+    description: 'Neue Webansicht anlegen. view = { name (Pflicht, ergibt den Link), width, height, heightMode "fest"|"dynamisch", background, access "frei"|"geschuetzt", alerts { mode "keine"|"auswahl"|"alle", list, sound }, elements [{ type, x, y, w, h, settings }] }. Typen und Felder: get_view → elementTypes (oder einfach Standardwerte nutzen). Knöpfe funktionieren nur bei access "geschuetzt".',
+    inputSchema: S.obj('', { view: S_OBJ('Die Webansicht') }, { required: ['view'] }),
+    run: (a) => {
+      if (!a.view || typeof a.view !== 'object') throw new HttpError(400, '"view" fehlt');
+      const backupId = backup('create_view', `Webansicht „${a.view.name}“ angelegt`, [{ path: deps.views.FILE }]);
+      const v = deps.views.saveView(null, { ...a.view, password: undefined });
+      return { view: deps.views.publicView(v), url: `/ansicht/${v.slug}`, enabled: deps.views.isEnabled(), backupId };
+    },
+  },
+  {
+    name: 'update_view', level: 'edit', title: 'Webansicht ändern', annotations: WR,
+    description: 'Webansicht ändern: Felder in "changes" überschreiben die vorhandenen (elements ersetzt die komplette Liste – vorher get_view lesen und Elemente mit ihrer id übernehmen). Ein Namenswechsel ändert den Link.',
+    inputSchema: S.obj('', { link: S.str('Link der Ansicht'), changes: S_OBJ('Zu ändernde Felder') }, { required: ['link', 'changes'] }),
+    run: (a) => {
+      const v = deps.views.get(needArg(a, 'link'));
+      if (!v) throw new HttpError(404, `Webansicht „${a.link}“ nicht gefunden`);
+      const backupId = backup('update_view', `Webansicht „${v.name}“ geändert`, [{ path: deps.views.FILE }]);
+      const { pwHash, ...cur } = v;
+      const nv = deps.views.saveView(v.slug, { ...cur, ...(a.changes || {}), password: undefined });
+      return { view: deps.views.publicView(nv), backupId };
+    },
+  },
+  {
+    name: 'set_views_enabled', level: 'edit', title: 'Webansichten ein-/ausschalten', annotations: WR,
+    description: 'Funktion Webansichten ein- oder ausschalten (aus = alle Links gesperrt, Ereignisliste und Zähler stoppen).',
+    inputSchema: S.obj('', { enabled: S.bool('eingeschaltet') }, { required: ['enabled'] }),
+    run: (a) => {
+      const backupId = backup('set_views_enabled', `Webansichten ${a.enabled ? 'ein' : 'aus'}geschaltet`, [{ path: deps.views.FILE }]);
+      deps.views.setEnabled(!!a.enabled);
+      return { enabled: deps.views.isEnabled(), backupId };
+    },
+  },
+  {
+    name: 'delete_view', level: 'full', title: 'Webansicht löschen', annotations: DEL,
+    description: 'Webansicht löschen. Ihr Link zeigt danach nichts mehr.',
+    inputSchema: S.obj('', { link: S.str('Link der Ansicht') }, { required: ['link'] }),
+    run: (a) => {
+      const backupId = backup('delete_view', `Webansicht „${a.link}“ gelöscht`, [{ path: deps.views.FILE }]);
+      deps.views.removeView(needArg(a, 'link'));
+      return { deleted: a.link, backupId };
+    },
+  },
+  {
     name: 'set_css', level: 'edit', title: 'Aussehen (CSS) schreiben', annotations: WR,
     description: 'Eigenes CSS des Overlays komplett ersetzen (vorher get_css lesen). OBS übernimmt es sofort.',
     inputSchema: S.obj('', { css: S.str('kompletter CSS-Inhalt') }, { required: ['css'] }),
@@ -639,6 +702,7 @@ const DOCS = [
   { uri: 'alertserver://docs/overlay-typen', file: 'overlay-typen.md', name: 'overlay-typen', title: 'Overlay-Typen: Anforderungen an Video, Audio, Bild, Text, HTML-Alert, Widget' },
   { uri: 'alertserver://docs/widgets', file: 'widgets.md', name: 'widgets', title: 'Widgets bauen: widget.json, SDK, Ereignisse, Stream-Protokoll' },
   { uri: 'alertserver://docs/chat', file: 'chat.md', name: 'chat', title: 'Chat-Overlay aus Streamer.bot: Einrichtung, Einstellungen, GIFs, Overlays je Szene' },
+  { uri: 'alertserver://docs/webansichten', file: 'webansichten.md', name: 'webansichten', title: 'Webansichten (Monitoring): Seiten fürs Tablet mit Chat, Ereignissen, Knöpfen; Zugriff und Gerätefreigabe' },
   { uri: 'alertserver://docs/ki-prompt-widget', file: 'ki-prompt-widget.md', name: 'ki-prompt-widget', title: 'Vorgaben für KI-generierte Widgets und HTML-Alerts' },
   { uri: 'alertserver://sdk/widget-sdk.js', file: null, name: 'widget-sdk', title: 'Quelltext des Widget-SDK (/widget-sdk.js)', mime: 'text/javascript' },
 ];
