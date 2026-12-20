@@ -14,17 +14,12 @@ Tags: `dev` = neuester Build · `beta` = von Rico bestätigt · `latest` = nur a
 
 ---
 
-## Nächste Version: 0.4.5
-
-**Stand:** bereits auf `main` umgesetzt (vor Einführung dieses Ablaufs), **noch nicht gebaut**.
-Details siehe CHANGELOG-Eintrag „0.4.5 – noch nicht gebaut“.
-
-- Chat-Ereignisse mit deutscher Kopfzeile: Zuschauer-Serie, Abo, Resub, Ankündigung, Bits-Abzeichen,
-  Kanalpunkte mit Text, Cheer – je Ereignis Kopfzeile + Nachricht / nur Nachricht / aus, Text änderbar
-- Kanalpunkte-Einlösung und Chat-Nachricht werden zusammengeführt
-- Chat-Einstellungen in sieben ausklappbaren Gruppen (`"group"` im widget.json)
-- Nach dem ersten Stream prüfen: Rohdaten der echten Ereignisse (Chat → Letzte Rohdaten)
+## Nächste Version: 0.4.6
 
 ## Geplant (noch nicht umgesetzt)
 
 _– noch nichts –_
+
+## Nach dem nächsten Stream prüfen
+
+- Chat-Ereignisse (0.4.5) mit echten Twitch-Daten: Rohdaten unter Chat → Letzte Rohdaten

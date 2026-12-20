@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.5 – noch nicht gebaut
+## 0.4.5 – 2026-12-20 (dev)
 
 - Chat: **Chat-Ereignisse** – Zuschauer-Serie (Watch Streak), neues Abo, Resub, Ankündigung, neues Bits-Abzeichen,
   Kanalpunkte mit Text und Cheers erscheinen mit einer **Kopfzeile** über der Nachricht des Zuschauers
