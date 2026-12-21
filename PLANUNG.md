@@ -19,7 +19,12 @@ Tags: `dev` = neuester Build · `beta` = von Rico bestätigt · `latest` = nur a
 
 ## Geplant (noch nicht umgesetzt)
 
-_– noch nichts –_
+### Fehler: Ereignisliste (Verwaltung → Streamer.bot) klappt sich von selbst wieder auf
+
+- Ursache: Die Seite lädt alle 4 s den Stand vom Server und baut die Ereignisliste dabei komplett neu; geöffnet wird
+  dann nach festen Regeln (Twitch immer offen) statt nach dem, was du auf- oder zugeklappt hast
+- Lösung: Liste nur neu aufbauen, wenn sich wirklich etwas geändert hat; auf-/zugeklappte Gruppen merken
+  (wie bei den Einstellungs-Gruppen, bleibt auch nach Neuladen); gleiches für Ereignisspeicher und Bibliothek prüfen
 
 ## Nach dem nächsten Stream prüfen
 
