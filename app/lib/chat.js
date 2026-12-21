@@ -31,7 +31,14 @@ const MERGE_MS = 2500; // Kanalpunkte mit Text: so lange auf die passende Chat-N
 let settings = {
   version: 1, enabled: false, host: '', port: 8080, endpoint: '/', password: '', twitchUserId: '',
   emotes7tv: true, emotesBttv: true, emotesFfz: true,
+  chatEnabled: true, // Chat verwenden (abonniert die Chat-Ereignisse)
+  selected: [], // von Hand ausgewählte Ereignisse ("Twitch.Follow" …) – werden gespeichert, sonst nichts
 };
+/** Ereignisse, die der Chat braucht */
+const CHAT_EVENTS = WANTED.Twitch.map((e) => `Twitch.${e}`);
+// Verbraucher (Webansichten, Alerts per WebSocket …): name -> { events: [...], handler(type, data, flat) }
+const consumers = new Map();
+let hooks = { record: () => ({}), available: () => {} };
 let broadcast = () => {};
 let ws = null;
 let reconnectTimer = null;
@@ -41,8 +48,6 @@ const pending = new Map();
 const status = { state: 'aus', error: '', since: Date.now(), sb: null, subscribed: [], lastMessageAt: null, messages: 0, broadcaster: null };
 let history = [];
 let raw = [];
-// Zusätzliche Ereignisse (Webansichten: Ereignisliste, Zähler) – nur abonniert, solange eingeschaltet
-let extra = { events: [], handler: null };
 let available = null; // Ereignisse, die Streamer.bot anbietet (GetEvents)
 // Emotes von Drittanbietern: Name -> { url, urlStatic, animated, provider }
 const thirdParty = { '7tv': new Map(), bttv: new Map(), ffz: new Map() };
@@ -50,8 +55,9 @@ const emoteInfo = { loadedAt: null, counts: {}, errors: {} };
 let emoteTimer = null;
 
 // ------------------------------------------------------------ Einstellungen
-function init(broadcastFn) {
+function init(broadcastFn, hookFns = {}) {
   broadcast = broadcastFn || broadcast;
+  hooks = { ...hooks, ...hookFns };
   settings = { ...settings, ...readJson(FILE, {}) };
   if (settings.enabled && settings.host) connect();
   else setStatus('aus');
@@ -60,9 +66,20 @@ function publicSettings() {
   const { password, ...rest } = settings;
   return { ...rest, hasPassword: !!password };
 }
+/** Wer braucht welches Ereignis? { "Twitch.ChatMessage": ["Chat"], … } */
+function requiredBy() {
+  const out = {};
+  const add = (t, who) => { (out[t] = out[t] || []).push(who); };
+  if (settings.chatEnabled) CHAT_EVENTS.forEach((t) => add(t, 'Chat'));
+  for (const [name, c] of consumers) c.events.forEach((t) => ((c.labels && c.labels[t]) || [c.label || name]).forEach((w) => add(t, w)));
+  return out;
+}
+/** Alle zu abonnierenden Ereignisse: ausgewählt + benötigt */
+const wantedSet = () => new Set([...settings.selected, ...Object.keys(requiredBy())]);
 function adminState() {
   return {
     settings: publicSettings(), status: { ...status }, raw: raw.slice().reverse(),
+    available, requiredBy: requiredBy(),
     emotes: { ...emoteInfo, counts: Object.fromEntries(Object.entries(thirdParty).map(([k, m]) => [k, m.size])) },
     history: history.length,
   };
@@ -78,12 +95,16 @@ function saveSettings(input = {}) {
   if ('endpoint' in input) s.endpoint = `/${String(input.endpoint || '').trim().replace(/^\/+/, '')}`.slice(0, 100);
   if ('password' in input && input.password !== undefined && input.password !== null && input.password !== '__unverändert__') s.password = String(input.password).slice(0, 200);
   if ('twitchUserId' in input) s.twitchUserId = String(input.twitchUserId || '').replace(/\D/g, '').slice(0, 20);
-  for (const k of ['emotes7tv', 'emotesBttv', 'emotesFfz']) if (k in input) s[k] = !!input[k];
+  for (const k of ['emotes7tv', 'emotesBttv', 'emotesFfz', 'chatEnabled']) if (k in input) s[k] = !!input[k];
+  if (Array.isArray(input.selected)) s.selected = [...new Set(input.selected.map(String).filter((t) => /^[A-Za-z0-9]+\.[A-Za-z0-9]+$/.test(t)))].slice(0, 500);
+  const reconnect = ['enabled', 'host', 'port', 'endpoint', 'password'].some((k) => s[k] !== settings[k]);
   settings = s;
   writeJsonAtomic(FILE, settings);
-  disconnect();
-  if (settings.enabled && settings.host) connect();
-  else setStatus('aus');
+  if (reconnect) {
+    disconnect();
+    if (settings.enabled && settings.host) connect();
+    else setStatus('aus');
+  } else resubscribe();
   return adminState();
 }
 
@@ -204,20 +225,15 @@ async function onHello(hello) {
     if (r.status !== 'ok') throw new Error('Passwort falsch – Streamer.bot hat die Anmeldung abgelehnt');
   }
   // Nur Ereignisse abonnieren, die diese Streamer.bot-Version kennt
-  let events = WANTED;
   try {
     const avail = await request('GetEvents');
     if (avail && avail.events) {
       available = avail.events;
-      events = {};
-      for (const [src, list] of Object.entries(WANTED)) {
-        const have = avail.events[src] || [];
-        const ok = [...new Set([...list, ...(src === 'Twitch' ? extra.events : [])])].filter((e) => have.includes(e));
-        if (ok.length) events[src] = ok;
-      }
+      try { hooks.available(available); } catch (e) { log(`Ereignisliste: ${e.message}`); }
     }
   } catch { /* ältere Version: einfach versuchen */ }
-  const sub = await request('Subscribe', { events });
+  const events = grouped(wantedSet());
+  const sub = Object.keys(events).length ? await request('Subscribe', { events }) : { status: 'ok' };
   if (sub.status && sub.status !== 'ok') throw new Error(`Abonnieren fehlgeschlagen: ${sub.error || sub.status}`);
   status.subscribed = Object.entries(events).flatMap(([src, l]) => l.map((e) => `${src}.${e}`));
   try {
@@ -240,13 +256,61 @@ function remember(msg) {
   if (raw.length > RAW_MAX) raw.shift();
 }
 
+/** { Twitch: ["Follow", …], … } – nur, was Streamer.bot anbietet (falls bekannt) */
+function grouped(set) {
+  const out = {};
+  for (const t of set) {
+    const i = t.indexOf('.');
+    const src = t.slice(0, i);
+    const ev = t.slice(i + 1);
+    if (available && !(available[src] || []).includes(ev)) continue;
+    (out[src] = out[src] || []).push(ev);
+  }
+  return out;
+}
+/** Abos an die aktuelle Auswahl anpassen (ohne neu zu verbinden) */
+let resubTimer = null;
+function resubscribe() {
+  clearTimeout(resubTimer);
+  resubTimer = setTimeout(async () => {
+    if (!ws || status.state !== 'verbunden') return; // beim nächsten Verbinden berücksichtigt
+    const want = [...wantedSet()];
+    const have = new Set(status.subscribed);
+    const add = want.filter((t) => !have.has(t));
+    const drop = [...have].filter((t) => !want.includes(t));
+    try {
+      if (add.length && Object.keys(grouped(add)).length) await request('Subscribe', { events: grouped(add) });
+      if (drop.length) await request('UnSubscribe', { events: grouped(drop) });
+      status.subscribed = Object.entries(grouped(want)).flatMap(([src, l]) => l.map((e) => `${src}.${e}`));
+      if (add.length || drop.length) log(`Streamer.bot: Abos angepasst (+${add.length} / −${drop.length})`);
+    } catch (e) {
+      log(`Streamer.bot: Abos anpassen fehlgeschlagen (${e.message}) – verbinde neu`);
+      disconnect();
+      connect();
+    }
+  }, 200);
+}
+/** Verbraucher anmelden (events = ["Twitch.Follow", …]; leer = abmelden) */
+function setConsumer(name, events, handler, label, labels) {
+  if (!events || !events.length) consumers.delete(name);
+  else consumers.set(name, { events: [...new Set(events)], handler, label, labels });
+  resubscribe();
+}
+
 function onEvent(msg) {
   const type = `${msg.event.source}.${msg.event.type}`;
   remember(msg);
   const d = msg.data || {};
-  if (extra.handler && msg.event.source === 'Twitch' && extra.events.includes(msg.event.type)) {
-    try { extra.handler(type, d); } catch (e) { log(`Ereignis ${type}: ${e.message}`); }
+  // Zentral speichern (Ereignisspeicher + Bibliothek), dann an die Verbraucher
+  let flat = {};
+  if (wantedSet().has(type)) {
+    try { flat = hooks.record(type, d) || {}; } catch (e) { log(`Ereignis ${type} speichern: ${e.message}`); }
   }
+  for (const [name, c] of consumers) {
+    if (!c.events.includes(type)) continue;
+    try { c.handler(type, d, flat); } catch (e) { log(`Ereignis ${type} (${name}): ${e.message}`); }
+  }
+  if (!settings.chatEnabled || !CHAT_EVENTS.includes(type)) return;
   if (type === 'Twitch.ChatMessage') {
     const m = normalize(d);
     if (m) onChatMessage(m, d);
@@ -693,34 +757,35 @@ function testMessage({ user = 'TestUser', text = 'Hallo Chat! Kappa PogChamp', r
   if (!preview) push(m); // preview: nur für die Vorschau in der Verwaltung, nicht an OBS
   return m;
 }
-/**
- * Zusätzliche Twitch-Ereignisse abonnieren (on) bzw. abbestellen (off) – z.B. für die Webansichten.
- * handler(type, data) bekommt jedes dieser Ereignisse.
- */
-async function setExtra(on, events, handler) {
-  const before = extra.events;
-  extra = on ? { events: events.slice(), handler } : { events: [], handler: null };
-  if (!ws || status.state !== 'verbunden') return; // beim nächsten Verbinden berücksichtigt
-  const base = WANTED.Twitch;
-  const have = (available && available.Twitch) || [];
-  const add = extra.events.filter((e) => !base.includes(e) && !before.includes(e) && (!available || have.includes(e)));
-  const drop = before.filter((e) => !base.includes(e) && !extra.events.includes(e));
-  try {
-    if (add.length) await request('Subscribe', { events: { Twitch: add } });
-    if (drop.length) await request('UnSubscribe', { events: { Twitch: drop } });
-    status.subscribed = [...new Set([...status.subscribed.filter((x) => !drop.map((e) => `Twitch.${e}`).includes(x)), ...add.map((e) => `Twitch.${e}`)])];
-  } catch (e) {
-    log(`Chat: Ereignisse umstellen fehlgeschlagen (${e.message}) – verbinde neu`);
-    disconnect();
-    connect();
-  }
-}
 /** Streamer.bot-Aktionen (für Knöpfe der Webansichten) */
 async function getActions() {
   if (!ws || status.state !== 'verbunden') throw new HttpError(503, 'Keine Verbindung zu Streamer.bot (Verwaltung → Chat)');
   const r = await request('GetActions');
   return (r.actions || []).map((a) => ({ id: String(a.id || ''), name: String(a.name || ''), group: String(a.group || ''), enabled: a.enabled !== false }))
     .sort((a, b) => (a.group + a.name).localeCompare(b.group + b.name, 'de'));
+}
+/** Anfrage an Streamer.bot (Konsole): Status, Credits */
+async function sbRequest(req, extraFields = {}) {
+  if (!ws || status.state !== 'verbunden') throw new HttpError(503, 'Keine Verbindung zu Streamer.bot');
+  const r = await request(req, extraFields, 10000);
+  if (r.status && r.status !== 'ok') throw new HttpError(502, `Streamer.bot: ${r.error || r.status}`);
+  const { id, status: st, ...rest } = r;
+  return rest;
+}
+let lastCredits = null;
+async function credits(op = 'get') {
+  const req = op === 'test' ? 'TestCredits' : op === 'clear' ? 'ClearCredits' : 'GetCredits';
+  const r = await sbRequest(req);
+  if (op === 'clear') lastCredits = { at: Date.now(), credits: {} };
+  else lastCredits = { at: Date.now(), credits: r.credits || r };
+  return lastCredits;
+}
+/** Für Widgets: zuletzt geholte Credits (bei Verbindung frisch geholt) */
+async function creditsForWidgets() {
+  if (ws && status.state === 'verbunden') {
+    try { return await credits('get'); } catch { /* fallback */ }
+  }
+  return lastCredits || { at: null, credits: {} };
 }
 async function doAction(id, name, args = {}) {
   if (!ws || status.state !== 'verbunden') throw new HttpError(503, 'Keine Verbindung zu Streamer.bot');
@@ -735,6 +800,6 @@ const clearHistory = () => remove({ all: true });
 
 module.exports = {
   init, adminState, saveSettings, testMessage, getHistory, clearHistory, normalize, buildEvent, loadThirdPartyEmotes, TEST_EVENTS,
-  setExtra, getActions, doAction,
+  setConsumer, getActions, doAction, getSelected: () => settings.selected, sbRequest, credits, creditsForWidgets, CHAT_EVENTS,
   get status() { return { ...status }; },
 };

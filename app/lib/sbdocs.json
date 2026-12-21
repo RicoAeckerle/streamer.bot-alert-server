@@ -1,0 +1,3845 @@
+{
+ "generatedAt": "2026-12-21",
+ "clientVersion": "2.0.2",
+ "docsCommit": "dc78228",
+ "sources": {
+  "General": [
+   "Custom"
+  ],
+  "Twitch": [
+   "Follow",
+   "Cheer",
+   "Sub",
+   "ReSub",
+   "GiftSub",
+   "GiftBomb",
+   "Raid",
+   "HypeTrainStart",
+   "HypeTrainUpdate",
+   "HypeTrainLevelUp",
+   "HypeTrainEnd",
+   "RewardRedemption",
+   "RewardCreated",
+   "RewardUpdated",
+   "RewardDeleted",
+   "CommunityGoalContribution",
+   "CommunityGoalEnded",
+   "StreamUpdate",
+   "Whisper",
+   "FirstWord",
+   "SubCounterRollover",
+   "BroadcastUpdate",
+   "StreamUpdateGameOnConnect",
+   "PresentViewers",
+   "PollCreated",
+   "PollUpdated",
+   "PollCompleted",
+   "PredictionCreated",
+   "PredictionUpdated",
+   "PredictionCompleted",
+   "PredictionCanceled",
+   "PredictionLocked",
+   "ChatMessage",
+   "ChatMessageDeleted",
+   "UserTimedOut",
+   "UserBanned",
+   "Announcement",
+   "AdRun",
+   "BotWhisper",
+   "CharityDonation",
+   "CharityCompleted",
+   "CoinCheer",
+   "ShoutoutCreated",
+   "UserUntimedOut",
+   "CharityStarted",
+   "CharityProgress",
+   "GoalBegin",
+   "GoalProgress",
+   "GoalEnd",
+   "ShieldModeBegin",
+   "ShieldModeEnd",
+   "StreamOnline",
+   "StreamOffline",
+   "ShoutoutReceived",
+   "ChatCleared",
+   "RaidStart",
+   "RaidSend",
+   "RaidCancelled",
+   "PollTerminated",
+   "PyramidSuccess",
+   "PyramidBroken",
+   "ViewerCountUpdate",
+   "GuestStarSessionBegin",
+   "GuestStarSessionEnd",
+   "GuestStarGuestUpdate",
+   "GuestStarSlotUpdate",
+   "GuestStarSettingsUpdate",
+   "HypeChat",
+   "RewardRedemptionUpdated",
+   "HypeChatLevel",
+   "BroadcasterAuthenticated",
+   "BroadcasterChatConnected",
+   "BroadcasterChatDisconnected",
+   "BroadcasterEventSubConnected",
+   "BroadcasterEventSubDisconnected",
+   "SevenTVEmoteAdded",
+   "SevenTVEmoteRemoved",
+   "BetterTTVEmoteAdded",
+   "BetterTTVEmoteRemoved",
+   "BotEventSubConnected",
+   "BotEventSubDisconnected",
+   "UpcomingAd",
+   "ModeratorAdded",
+   "ModeratorRemoved",
+   "VipAdded",
+   "VipRemoved",
+   "UserUnbanned",
+   "UnbanRequestApproved",
+   "UnbanRequestDenied",
+   "AutomaticRewardRedemption",
+   "UnbanRequestCreated",
+   "PowerUp",
+   "ChatEmoteModeOn",
+   "ChatEmoteModeOff",
+   "ChatFollowerModeOn",
+   "ChatFollowerModeOff",
+   "ChatFollowerModeChanged",
+   "ChatSlowModeOn",
+   "ChatSlowModeOff",
+   "ChatSlowModeChanged",
+   "ChatSubscriberModeOn",
+   "ChatSubscriberModeOff",
+   "ChatUniqueModeOn",
+   "ChatUniqueModeOff",
+   "AutoModMessageHeld",
+   "AutoModMessageUpdate",
+   "BlockedTermsAdded",
+   "BlockedTermsDeleted",
+   "WarnedUser",
+   "SuspiciousUserUpdate",
+   "PermittedTermsAdded",
+   "PermittedTermsDeleted",
+   "WarningAcknowledged",
+   "WatchStreak",
+   "PollArchived",
+   "SharedChatSessionBegin",
+   "SharedChatSessionUpdate",
+   "SharedChatSessionEnd",
+   "PrimePaidUpgrade",
+   "PayItForward",
+   "GiftPaidUpgrade",
+   "BitsBadgeTier",
+   "SharedChatAnnouncement",
+   "SharedChatRaid",
+   "SharedChatPrimePaidUpgrade",
+   "SharedChatGiftPaidUpgrade",
+   "SharedChatPayItForward",
+   "SharedChatSub",
+   "SharedChatResub",
+   "SharedChatSubGift",
+   "SharedChatCommunitySubGift",
+   "SharedChatUserBanned",
+   "SharedChatUserUnbanned",
+   "SharedChatUserTimedout",
+   "SharedChatUserUntimedout",
+   "SharedChatMessageDeleted"
+  ],
+  "Streamlabs": [
+   "Donation",
+   "Merchandise",
+   "Connected",
+   "Disconnected",
+   "CharityDonation",
+   "Authenticated"
+  ],
+  "SpeechToText": [
+   "Dictation",
+   "Command"
+  ],
+  "Command": [
+   "Triggered",
+   "Cooldown"
+  ],
+  "FileWatcher": [
+   "Changed",
+   "Created",
+   "Deleted",
+   "Renamed"
+  ],
+  "FileTail": [
+   "Changed"
+  ],
+  "Quote": [
+   "Added",
+   "Show"
+  ],
+  "Misc": [
+   "TimedAction",
+   "Test",
+   "ProcessStarted",
+   "ProcessStopped",
+   "ChatWindowAction",
+   "StreamerbotStarted",
+   "StreamerbotExiting",
+   "ToastActivation",
+   "GlobalVariableUpdated",
+   "UserGlobalVariableUpdated",
+   "GlobalVariableCreated",
+   "GlobalVariableDeleted",
+   "ApplicationImport"
+  ],
+  "Raw": [
+   "Action",
+   "SubAction",
+   "ActionCompleted"
+  ],
+  "WebsocketClient": [
+   "Open",
+   "Close",
+   "Message"
+  ],
+  "StreamElements": [
+   "Tip",
+   "Merch",
+   "Connected",
+   "Disconnected",
+   "Authenticated"
+  ],
+  "WebsocketCustomServer": [
+   "Open",
+   "Close",
+   "Message"
+  ],
+  "DonorDrive": [
+   "Donation",
+   "ProfileUpdated",
+   "Incentive"
+  ],
+  "YouTube": [
+   "BroadcastStarted",
+   "BroadcastEnded",
+   "Message",
+   "MessageDeleted",
+   "UserBanned",
+   "SuperChat",
+   "SuperSticker",
+   "NewSponsor",
+   "MemberMileStone",
+   "NewSponsorOnlyStarted",
+   "NewSponsorOnlyEnded",
+   "StatisticsUpdated",
+   "BroadcastUpdated",
+   "MembershipGift",
+   "GiftMembershipReceived",
+   "FirstWords",
+   "PresentViewers",
+   "NewSubscriber",
+   "BroadcastMonitoringStarted",
+   "BroadcastMonitoringEnded",
+   "BroadcastAdded",
+   "BroadcastRemoved",
+   "SevenTVEmoteAdded",
+   "SevenTVEmoteRemoved",
+   "BetterTTVEmoteAdded",
+   "BetterTTVEmoteRemoved",
+   "PollClosed",
+   "PollStarted",
+   "PollUpdated"
+  ],
+  "Pulsoid": [
+   "HeartRatePulse"
+  ],
+  "HypeRate": [
+   "HeartRatePulse",
+   "TwitchClipCreated",
+   "Connected",
+   "Disconnected"
+  ],
+  "Kofi": [
+   "Donation",
+   "Subscription",
+   "Resubscription",
+   "ShopOrder",
+   "Commission"
+  ],
+  "Patreon": [
+   "FollowCreated",
+   "FollowDeleted",
+   "PledgeCreated",
+   "PledgeUpdated",
+   "PledgeDeleted"
+  ],
+  "Application": [
+   "ActionAdded",
+   "ActionUpdated",
+   "ActionDeleted",
+   "CommandAdded",
+   "CommandUpdated",
+   "CommandDeleted"
+  ],
+  "TipeeeStream": [
+   "Donation"
+  ],
+  "TreatStream": [
+   "Treat",
+   "Authenticated",
+   "Connected",
+   "Disconnected"
+  ],
+  "Shopify": [
+   "OrderCreated",
+   "OrderPaid"
+  ],
+  "Obs": [
+   "Connected",
+   "Disconnected",
+   "Event",
+   "SceneChanged",
+   "StreamingStarted",
+   "StreamingStopped",
+   "RecordingStarted",
+   "RecordingStopped",
+   "VendorEvent"
+  ],
+  "Midi": [
+   "Message"
+  ],
+  "Inputs": [
+   "InputKeyPress",
+   "InputMouseClick"
+  ],
+  "StreamDeck": [
+   "Action",
+   "Connected",
+   "Disconnected",
+   "Info"
+  ],
+  "Custom": [
+   "Event",
+   "CodeEvent"
+  ],
+  "VTubeStudio": [
+   "ModelLoaded",
+   "ModelUnloaded",
+   "BackgroundChanged",
+   "ModelConfigChanged",
+   "HotkeyTriggered",
+   "ModelAnimation",
+   "Connected",
+   "Disconnected",
+   "TrackingStatusChanged",
+   "ItemEvent",
+   "ModelClicked"
+  ],
+  "CrowdControl": [
+   "GameSessionStart",
+   "GameSessionEnd",
+   "EffectRequest",
+   "EffectSuccess",
+   "EffectFailure",
+   "TimedEffectStarted",
+   "TimedEffectEnded",
+   "TimedEffectUpdated",
+   "CoinExchange"
+  ],
+  "Elgato": [
+   "WaveLinkOutputSwitched",
+   "WaveLinkOutputVolumeChanged",
+   "WaveLinkOutputMuteChanged",
+   "WaveLinkSelectedOutputChanged",
+   "WaveLinkInputVolumeChanged",
+   "WaveLinkInputMuteChanged",
+   "WaveLinkInputNameChanged",
+   "WaveLinkMicrophoneGainChanged",
+   "WaveLinkMicrophoneOutputVolumeChanged",
+   "WaveLinkMicrophoneBalanceChanged",
+   "WaveLinkMicrophoneMuteChanged",
+   "WaveLinkMicrophoneSettingChanged",
+   "WaveLinkFilterAdded",
+   "WaveLinkFilterChanged",
+   "WaveLinkFilterDeleted",
+   "WaveLinkFilterBypassStateChanged",
+   "WaveLinkConnected",
+   "WaveLinkDisconnected",
+   "WaveLinkInputLevelMeterChanged",
+   "WaveLinkOutputLevelMeterChanged",
+   "CameraHubConnected",
+   "CameraHubDisconnected",
+   "CameraHubWebcamConnected",
+   "CameraHubWebcamrDisconnected",
+   "CameraHubWebcamActivated",
+   "CameraHubWebcamDeactivated",
+   "CameraHubSelectedWebcamChanged",
+   "CameraHubWebcamMirrored",
+   "CameraHubWebcamFlipped",
+   "CameraHubWebcamDeviceOrientationChanged",
+   "CameraHubWebcamExposureAutoLockEnabled",
+   "CameraHubWebcamExposureAutoLockDisabled",
+   "CameraHubWebcamSnapshotTaken",
+   "CameraHubWebcamZoomChanged",
+   "CameraHubWebcamContrastChanged",
+   "CameraHubWebcamWhiteBalanceChanged",
+   "CameraHubWebcamAutoExposureEnabled",
+   "CameraHubWebcamAutoExposureDisabled",
+   "CameraHubWebcamAutoWhiteBalanceEnabled",
+   "CameraHubWebcamAutoWhiteBalanceDisabled",
+   "CameraHubWebcamNoiseReductionEnabled",
+   "CameraHubWebcamNoiseReductionDisabled",
+   "CameraHubWebcamISOChanged",
+   "CameraHubWebcamShutterSpeedChanged",
+   "CameraHubWebcamSharpnessChanged",
+   "CameraHubWebcamAntiFlickerChanged",
+   "CameraHubWebcamLensChanged",
+   "CameraHubWebcamARLensChanged",
+   "CameraHubWebcamBitrateChanged",
+   "CameraHubWebcamFlashEnabled",
+   "CameraHubWebcamFlashDisabled",
+   "CameraHubWebcamPanChanged",
+   "CameraHubTiltChanged",
+   "CameraHubWebcamOverscanChanged",
+   "CameraHubWebcamAutoFocusEnabled",
+   "CameraHubWebcamAutoFocusDisabled",
+   "CameraHubWebcamFocusChanged",
+   "CameraHubWebcamWhiteBalanceTintChanged",
+   "CameraHubWebcamBrightnessChanged",
+   "CameraHubWebcamSaturationChanged",
+   "CameraHubWebcamLiveISOChanged",
+   "CameraHubWebcamLiveShutterSpeedChanged",
+   "CameraHubWebcamLiveWhiteBalanceChanged",
+   "CameraHubWebcamLiveWhiteBalanceTintChanged",
+   "CameraHubPrompterConnected",
+   "CameraHubPrompterDisconnected",
+   "CameraHubPrompterModeChanged",
+   "CameraHubPrompterBrightnessChanged",
+   "CameraHubPrompterFontChanged",
+   "CameraHubPrompterFontSizeChanged",
+   "CameraHubPrompterAutoScrollEnabled",
+   "CameraHubPrompterAutoScrollDisabled",
+   "CameraHubPrompterAutoScrollChapterEnabled",
+   "CameraHubPrompterAutoScrollChapterDisabled",
+   "CameraHubPrompterScrollSpeedChanged",
+   "CameraHubPrompterOpacityChanged",
+   "CameraHubPrompterHorizontalMarginChanged",
+   "CameraHubPrompterVerticalMarginChanged",
+   "CameraHubPrompterLineSpacingChanged",
+   "CameraHubPrompterFontColorChanged",
+   "CameraHubPrompterBackgroundColorChanged",
+   "CameraHubPrompterSelectedChapterChanged",
+   "CameraHubPrompterChannelsChanged",
+   "CameraHubPrompterSelectedChannelChanged",
+   "CameraHubPrompterContrastChanged",
+   "CameraHubPrompterCrosshairEnabled",
+   "CameraHubPrompterCrosshairDisabled",
+   "CameraHubPrompterCrosshairImageChanged",
+   "CameraHubPrompterCrosshairColorChanged",
+   "CameraHubPrompterSelectedScriptChanged"
+  ],
+  "StreamlabsDesktop": [
+   "Connected",
+   "Disconnected",
+   "SceneChanged",
+   "StreamingStarted",
+   "StreamingStopped",
+   "RecordingStarted",
+   "RecordingStopped"
+  ],
+  "SpeakerBot": [
+   "Connected",
+   "Disconnected"
+  ],
+  "Fourthwall": [
+   "ProductCreated",
+   "ProductUpdated",
+   "GiftPurchase",
+   "OrderPlaced",
+   "OrderUpdated",
+   "Donation",
+   "SubscriptionPurchased",
+   "SubscriptionExpired",
+   "SubscriptionChanged",
+   "ThankYouSent",
+   "NewsletterSubscribed",
+   "GiftDrawStarted",
+   "GiftDrawEnded"
+  ],
+  "Trovo": [
+   "BroadcasterAuthenticated",
+   "BroadcasterChatConnected",
+   "BroadcasterChatDisconnected",
+   "FirstWords",
+   "PresentViewers",
+   "ChatMessage",
+   "Follow",
+   "SpellCast",
+   "CustomSpellCast",
+   "Raid",
+   "Subscription",
+   "Resubscription",
+   "GiftSubscription",
+   "MassGiftSubscription",
+   "StreamOnline",
+   "StreamOffline"
+  ],
+  "ThrowingSystem": [
+   "Connected",
+   "WebsocketConnected",
+   "WebsocketDisconnected",
+   "EventsConnected",
+   "EventsDisconnected",
+   "ItemHit",
+   "TriggerActivated",
+   "TriggerEnded"
+  ],
+  "Pallygg": [
+   "Connected",
+   "Disconnected",
+   "CampaignTip"
+  ],
+  "StreamerBotRemote": [
+   "InstanceConnected",
+   "InstanceDisconnected",
+   "InstanceTrigger",
+   "InstanceSignal"
+  ],
+  "VoiceMod": [
+   "Connected",
+   "Disconnected",
+   "VoiceLoaded",
+   "SoundboardChanged"
+  ],
+  "Group": [
+   "Added",
+   "Removed",
+   "Cleared",
+   "UsersAdded",
+   "UsersRemoved"
+  ],
+  "MeldStudio": [
+   "Connected",
+   "Disconnected",
+   "StreamingStarted",
+   "StreamingStopped",
+   "RecordingStarted",
+   "RecordingStopped",
+   "SceneChanged",
+   "LayerVisbilityChanged",
+   "LEffectEnabledStateChanged",
+   "TrackMonitoringStateChanged",
+   "TrackMustedStateChanged",
+   "Event"
+  ],
+  "StreamerBot": [
+   "CustomWebook"
+  ],
+  "Kick": [
+   "BroadcasterAuthenticated",
+   "BroadcasterChatConnected",
+   "BroadcasterChatDisconnected",
+   "FirstWords",
+   "PresentViewers",
+   "ChatMessage",
+   "Follow",
+   "StreamOnline",
+   "StreamOffline",
+   "Subscription",
+   "Resubscription",
+   "GiftSubscription",
+   "MassGiftSubscription",
+   "UserTimedOut",
+   "UserBanned",
+   "ChannelUpdate",
+   "SevenTVEmoteAdded",
+   "SevenTVEmoteRemoved",
+   "ViewerCountUpdate"
+  ],
+  "System": [
+   "ClipboardChanged"
+  ]
+ },
+ "events": {
+  "Kick.ChannelUpdate": {
+   "trigger": [
+    "categoryUpdated",
+    "categoryId",
+    "categoryName",
+    "categoryThumbnail",
+    "oldCategoryId",
+    "oldCategoryName",
+    "oldCategoryThumbnail",
+    "statusUpdated",
+    "status",
+    "oldStatus"
+   ]
+  },
+  "Kick.FirstWords": {
+   "trigger": [
+    "firstMessage"
+   ]
+  },
+  "Kick.GiftSubscription": {
+   "trigger": [
+    "recipient",
+    "recipient",
+    "recipient",
+    "recipient",
+    "recipient",
+    "subscribedAt",
+    "expiresAt"
+   ]
+  },
+  "Kick.MassGiftSubscription": {
+   "trigger": [
+    "recipient",
+    "recipient",
+    "recipient",
+    "recipient",
+    "recipient",
+    "subscribedAt",
+    "expiresAt",
+    "count"
+   ]
+  },
+  "Kick.PresentViewers": {
+   "trigger": [
+    "isTest",
+    "isLive",
+    "users",
+    "id",
+    "userName",
+    "display",
+    "role",
+    "isSubscribed",
+    "title",
+    "viewerCount",
+    "startedAt",
+    "categoryId",
+    "categoryName",
+    "categoryThumbnail"
+   ]
+  },
+  "Kick.Resubscription": {
+   "trigger": [
+    "expiresAt",
+    "duration",
+    "monthsSubscribed",
+    "badgeCount",
+    "badge",
+    "badge",
+    "badge",
+    "badge"
+   ]
+  },
+  "Kick.SevenTVEmoteAdded": {
+   "trigger": [
+    "emote",
+    "imageUrl"
+   ]
+  },
+  "Kick.SevenTVEmoteRemoved": {
+   "trigger": [
+    "emote",
+    "imageUrl"
+   ]
+  },
+  "Kick.StreamOffline": {
+   "trigger": [
+    "startedAt",
+    "endedAt",
+    "title"
+   ]
+  },
+  "Kick.StreamOnline": {
+   "trigger": [
+    "startedAt",
+    "title",
+    "category",
+    "category",
+    "category"
+   ]
+  },
+  "Kick.Subscription": {
+   "trigger": [
+    "expiresAt",
+    "duration",
+    "monthsSubscribed",
+    "badgeCount",
+    "badge",
+    "badge",
+    "badge",
+    "badge"
+   ]
+  },
+  "Kick.UserBanned": {
+   "trigger": [
+    "createdAt",
+    "createdById",
+    "createdByUsername",
+    "createdByDisplayName",
+    "reason"
+   ]
+  },
+  "Kick.UserTimedOut": {
+   "trigger": [
+    "createdAt",
+    "createdById",
+    "createdByUsername",
+    "createdByDisplayName",
+    "duration",
+    "reason"
+   ]
+  },
+  "Kick.ViewerCountUpdate": {
+   "trigger": [
+    "viewerCount"
+   ]
+  },
+  "Twitch.AdRun": {
+   "payload": [
+    {
+     "path": "length_seconds",
+     "type": "number"
+    },
+    {
+     "path": "timestamp",
+     "type": "string"
+    },
+    {
+     "path": "is_automatic",
+     "type": "boolean"
+    },
+    {
+     "path": "requester_user_id",
+     "type": "string"
+    },
+    {
+     "path": "requester_user_login",
+     "type": "string"
+    },
+    {
+     "path": "requester_user_name",
+     "type": "string"
+    }
+   ],
+   "trigger": [
+    "adLength",
+    "adLengthMs",
+    "adScheduled"
+   ]
+  },
+  "Twitch.Announcement": {
+   "payload": [
+    {
+     "path": "msgId",
+     "type": "string"
+    },
+    {
+     "path": "subscriber",
+     "type": "boolean"
+    },
+    {
+     "path": "color",
+     "type": "string"
+    },
+    {
+     "path": "message",
+     "type": "string"
+    },
+    {
+     "path": "emotes",
+     "type": "array"
+    },
+    {
+     "path": "id",
+     "type": "string"
+    },
+    {
+     "path": "type",
+     "type": "string"
+    },
+    {
+     "path": "name",
+     "type": "string"
+    },
+    {
+     "path": "startIndex",
+     "type": "number"
+    },
+    {
+     "path": "endIndex",
+     "type": "number"
+    },
+    {
+     "path": "imageUrl",
+     "type": "string"
+    },
+    {
+     "path": "badges",
+     "type": "array"
+    },
+    {
+     "path": "name",
+     "type": "string"
+    },
+    {
+     "path": "version",
+     "type": "string"
+    },
+    {
+     "path": "imageUrl",
+     "type": "string"
+    },
+    {
+     "path": "monthsSubscribed",
+     "type": "number"
+    },
+    {
+     "path": "announcementColor",
+     "type": "string"
+    },
+    {
+     "path": "userId",
+     "type": "string"
+    },
+    {
+     "path": "userName",
+     "type": "string"
+    },
+    {
+     "path": "displayName",
+     "type": "string"
+    },
+    {
+     "path": "role",
+     "type": "number"
+    },
+    {
+     "path": "isTest",
+     "type": "boolean"
+    }
+   ],
+   "trigger": [
+    "fromSharedChat",
+    "role",
+    "isSubscribed",
+    "message",
+    "messageStripped",
+    "announceColor"
+   ]
+  },
+  "Twitch.AutoModMessageHeld": {
+   "trigger": [
+    "messageId",
+    "category",
+    "level",
+    "heldAt",
+    "rawInput",
+    "input"
+   ]
+  },
+  "Twitch.AutomaticRewardRedemption": {
+   "trigger": [
+    "rewardType",
+    "rewardCost",
+    "unlockedEmoteId",
+    "unlockedEmoteName",
+    "userInput",
+    "gigantifiedEmoteId",
+    "gigantifiedEmoteName",
+    "gigantifiedEmoteUrl"
+   ]
+  },
+  "Twitch.BetterTTVEmoteAdded": {
+   "trigger": [
+    "emote",
+    "imageUrl"
+   ]
+  },
+  "Twitch.BetterTTVEmoteRemoved": {
+   "trigger": [
+    "emote",
+    "imageUrl"
+   ]
+  },
+  "Twitch.BlockedTermsAdded": {
+   "trigger": [
+    "createdAt",
+    "moderatorUsername",
+    "moderatorDisplayName",
+    "moderatorId",
+    "termCount",
+    "term",
+    "fromAutomod"
+   ]
+  },
+  "Twitch.BlockedTermsDeleted": {
+   "trigger": [
+    "createdAt",
+    "moderatorUsername",
+    "moderatorDisplayName",
+    "moderatorId",
+    "termCount",
+    "term",
+    "fromAutomod"
+   ]
+  },
+  "Twitch.BotWhisper": {
+   "payload": [
+    {
+     "path": "message.msgId",
+     "type": "string"
+    },
+    {
+     "path": "message.userId",
+     "type": "string"
+    },
+    {
+     "path": "message.username",
+     "type": "string"
+    },
+    {
+     "path": "message.displayName",
+     "type": "string"
+    },
+    {
+     "path": "message.message",
+     "type": "string"
+    },
+    {
+     "path": "message.emotes",
+     "type": "array"
+    },
+    {
+     "path": "message.badges",
+     "type": "array"
+    }
+   ]
+  },
+  "Twitch.CharityCompleted": {
+   "payload": [
+    {
+     "path": "id",
+     "type": "string"
+    },
+    {
+     "path": "current_amount.value",
+     "type": "number"
+    },
+    {
+     "path": "current_amount.decimal_places",
+     "type": "number"
+    },
+    {
+     "path": "current_amount.currency",
+     "type": "string"
+    },
+    {
+     "path": "target_amount.value",
+     "type": "number"
+    },
+    {
+     "path": "target_amount.decimal_places",
+     "type": "number"
+    },
+    {
+     "path": "target_amount.currency",
+     "type": "string"
+    },
+    {
+     "path": "stopped_at",
+     "type": "string"
+    },
+    {
+     "path": "charity_name",
+     "type": "string"
+    },
+    {
+     "path": "charity_description",
+     "type": "string"
+    },
+    {
+     "path": "charity_logo",
+     "type": "string"
+    },
+    {
+     "path": "charity_website",
+     "type": "string"
+    }
+   ]
+  },
+  "Twitch.CharityDonation": {
+   "payload": [
+    {
+     "path": "id",
+     "type": "string"
+    },
+    {
+     "path": "campaign_id",
+     "type": "string"
+    },
+    {
+     "path": "user_id",
+     "type": "string"
+    },
+    {
+     "path": "user_login",
+     "type": "string"
+    },
+    {
+     "path": "user_name",
+     "type": "string"
+    },
+    {
+     "path": "amount.value",
+     "type": "number"
+    },
+    {
+     "path": "amount.decimal_places",
+     "type": "number"
+    },
+    {
+     "path": "amount.currency",
+     "type": "string"
+    },
+    {
+     "path": "charity_name",
+     "type": "string"
+    }
+   ]
+  },
+  "Twitch.CharityProgress": {
+   "payload": [
+    {
+     "path": "id",
+     "type": "string"
+    },
+    {
+     "path": "current_amount.value",
+     "type": "number"
+    },
+    {
+     "path": "current_amount.decimal_places",
+     "type": "number"
+    },
+    {
+     "path": "current_amount.currency",
+     "type": "string"
+    },
+    {
+     "path": "target_amount.value",
+     "type": "number"
+    },
+    {
+     "path": "target_amount.decimal_places",
+     "type": "number"
+    },
+    {
+     "path": "target_amount.currency",
+     "type": "string"
+    },
+    {
+     "path": "charity_name",
+     "type": "string"
+    },
+    {
+     "path": "charity_description",
+     "type": "string"
+    },
+    {
+     "path": "charity_logo",
+     "type": "string"
+    },
+    {
+     "path": "charity_website",
+     "type": "string"
+    }
+   ]
+  },
+  "Twitch.CharityStarted": {
+   "payload": [
+    {
+     "path": "id",
+     "type": "string"
+    },
+    {
+     "path": "current_amount.value",
+     "type": "number"
+    },
+    {
+     "path": "current_amount.decimal_places",
+     "type": "number"
+    },
+    {
+     "path": "current_amount.currency",
+     "type": "string"
+    },
+    {
+     "path": "target_amount.value",
+     "type": "number"
+    },
+    {
+     "path": "target_amount.decimal_places",
+     "type": "number"
+    },
+    {
+     "path": "target_amount.currency",
+     "type": "string"
+    },
+    {
+     "path": "started_at",
+     "type": "string"
+    },
+    {
+     "path": "charity_name",
+     "type": "string"
+    },
+    {
+     "path": "charity_description",
+     "type": "string"
+    },
+    {
+     "path": "charity_logo",
+     "type": "string"
+    },
+    {
+     "path": "charity_website",
+     "type": "string"
+    }
+   ]
+  },
+  "Twitch.ChatCleared": {
+   "payload": [
+    {
+     "path": "target_user_id",
+     "type": "string"
+    },
+    {
+     "path": "target_user_login",
+     "type": "string"
+    },
+    {
+     "path": "created_by_user_id",
+     "type": "string"
+    },
+    {
+     "path": "created_by",
+     "type": "string"
+    },
+    {
+     "path": "moderation_action",
+     "type": "string"
+    },
+    {
+     "path": "type",
+     "type": "string"
+    },
+    {
+     "path": "duration",
+     "type": "number"
+    },
+    {
+     "path": "isTest",
+     "type": "boolean"
+    }
+   ]
+  },
+  "Twitch.ChatMessage": {
+   "payload": [
+    {
+     "path": "message.internal",
+     "type": "boolean"
+    },
+    {
+     "path": "message.msgId",
+     "type": "string"
+    },
+    {
+     "path": "message.userId",
+     "type": "string"
+    },
+    {
+     "path": "message.username",
+     "type": "string"
+    },
+    {
+     "path": "message.role",
+     "type": "number"
+    },
+    {
+     "path": "message.subscriber",
+     "type": "boolean"
+    },
+    {
+     "path": "message.displayName",
+     "type": "string"
+    },
+    {
+     "path": "message.color",
+     "type": "string"
+    },
+    {
+     "path": "message.channel",
+     "type": "string"
+    },
+    {
+     "path": "message.message",
+     "type": "string"
+    },
+    {
+     "path": "message.isHighlighted",
+     "type": "boolean"
+    },
+    {
+     "path": "message.isMe",
+     "type": "boolean"
+    },
+    {
+     "path": "message.isCustomReward",
+     "type": "boolean"
+    },
+    {
+     "path": "message.isAnonymous",
+     "type": "boolean"
+    },
+    {
+     "path": "message.isReply",
+     "type": "boolean"
+    },
+    {
+     "path": "message.bits",
+     "type": "number"
+    },
+    {
+     "path": "message.firstMessage",
+     "type": "boolean"
+    },
+    {
+     "path": "message.hasBits",
+     "type": "boolean"
+    },
+    {
+     "path": "message.emotes",
+     "type": "array"
+    },
+    {
+     "path": "message.cheerEmotes",
+     "type": "array"
+    },
+    {
+     "path": "message.badges",
+     "type": "array"
+    },
+    {
+     "path": "message.monthsSubscribed",
+     "type": "number"
+    },
+    {
+     "path": "message.isTest",
+     "type": "boolean"
+    }
+   ]
+  },
+  "Twitch.ChatMessageDeleted": {
+   "payload": [
+    {
+     "path": "targetMessageId",
+     "type": "string"
+    },
+    {
+     "path": "message",
+     "type": "string"
+    },
+    {
+     "path": "userName",
+     "type": "string"
+    },
+    {
+     "path": "role",
+     "type": "number"
+    },
+    {
+     "path": "isTest",
+     "type": "boolean"
+    }
+   ],
+   "trigger": [
+    "targetMessageId",
+    "message"
+   ]
+  },
+  "Twitch.Cheer": {
+   "payload": [
+    {
+     "path": "internal",
+     "type": "boolean"
+    },
+    {
+     "path": "msgId",
+     "type": "string"
+    },
+    {
+     "path": "userId",
+     "type": "string"
+    },
+    {
+     "path": "username",
+     "type": "string"
+    },
+    {
+     "path": "role",
+     "type": "number"
+    },
+    {
+     "path": "subscriber",
+     "type": "boolean"
+    },
+    {
+     "path": "displayName",
+     "type": "string"
+    },
+    {
+     "path": "channel",
+     "type": "string"
+    },
+    {
+     "path": "message",
+     "type": "string"
+    },
+    {
+     "path": "isHighlighted",
+     "type": "boolean"
+    },
+    {
+     "path": "isMe",
+     "type": "boolean"
+    },
+    {
+     "path": "isCustomReward",
+     "type": "boolean"
+    },
+    {
+     "path": "isAnonymous",
+     "type": "boolean"
+    },
+    {
+     "path": "isReply",
+     "type": "boolean"
+    },
+    {
+     "path": "bits",
+     "type": "number"
+    },
+    {
+     "path": "firstMessage",
+     "type": "boolean"
+    },
+    {
+     "path": "hasBits",
+     "type": "boolean"
+    },
+    {
+     "path": "emotes",
+     "type": "array"
+    },
+    {
+     "path": "cheerEmotes",
+     "type": "array"
+    },
+    {
+     "path": "badges",
+     "type": "array"
+    },
+    {
+     "path": "monthsSubscribed",
+     "type": "number"
+    },
+    {
+     "path": "isTest",
+     "type": "boolean"
+    }
+   ]
+  },
+  "Twitch.CommunityGoalContribution": {
+   "payload": [
+    {
+     "path": "dateTime",
+     "type": "string"
+    },
+    {
+     "path": "channelId",
+     "type": "string"
+    },
+    {
+     "path": "id",
+     "type": "string"
+    },
+    {
+     "path": "title",
+     "type": "string"
+    },
+    {
+     "path": "description",
+     "type": "string"
+    },
+    {
+     "path": "inStock",
+     "type": "boolean"
+    },
+    {
+     "path": "amount",
+     "type": "number"
+    },
+    {
+     "path": "contributed",
+     "type": "number"
+    },
+    {
+     "path": "duration",
+     "type": "number"
+    },
+    {
+     "path": "startedAt",
+     "type": "string"
+    },
+    {
+     "path": "endsAt",
+     "type": "string"
+    },
+    {
+     "path": "daysLeft",
+     "type": "number"
+    },
+    {
+     "path": "userId",
+     "type": "string"
+    },
+    {
+     "path": "userName",
+     "type": "string"
+    },
+    {
+     "path": "displayName",
+     "type": "string"
+    },
+    {
+     "path": "userContributed",
+     "type": "number"
+    },
+    {
+     "path": "userStreamContributed",
+     "type": "number"
+    },
+    {
+     "path": "userTotalContributed",
+     "type": "number"
+    },
+    {
+     "path": "isTest",
+     "type": "boolean"
+    }
+   ]
+  },
+  "Twitch.CommunityGoalEnded": {
+   "payload": [
+    {
+     "path": "userId",
+     "type": "string"
+    },
+    {
+     "path": "userName",
+     "type": "string"
+    },
+    {
+     "path": "displayName",
+     "type": "string"
+    },
+    {
+     "path": "dateTime",
+     "type": "string"
+    },
+    {
+     "path": "channelId",
+     "type": "string"
+    },
+    {
+     "path": "id",
+     "type": "string"
+    },
+    {
+     "path": "title",
+     "type": "string"
+    },
+    {
+     "path": "description",
+     "type": "string"
+    },
+    {
+     "path": "inStock",
+     "type": "boolean"
+    },
+    {
+     "path": "amount",
+     "type": "number"
+    },
+    {
+     "path": "contributed",
+     "type": "number"
+    },
+    {
+     "path": "duration",
+     "type": "number"
+    },
+    {
+     "path": "isTest",
+     "type": "boolean"
+    }
+   ]
+  },
+  "Twitch.FirstWord": {
+   "payload": [
+    {
+     "path": "message.internal",
+     "type": "boolean"
+    },
+    {
+     "path": "message.msgId",
+     "type": "string"
+    },
+    {
+     "path": "message.userId",
+     "type": "string"
+    },
+    {
+     "path": "message.username",
+     "type": "string"
+    },
+    {
+     "path": "message.role",
+     "type": "number"
+    },
+    {
+     "path": "message.subscriber",
+     "type": "boolean"
+    },
+    {
+     "path": "message.displayName",
+     "type": "string"
+    },
+    {
+     "path": "message.color",
+     "type": "string"
+    },
+    {
+     "path": "message.channel",
+     "type": "string"
+    },
+    {
+     "path": "message.message",
+     "type": "string"
+    },
+    {
+     "path": "message.isHighlighted",
+     "type": "boolean"
+    },
+    {
+     "path": "message.isMe",
+     "type": "boolean"
+    },
+    {
+     "path": "message.isCustomReward",
+     "type": "boolean"
+    },
+    {
+     "path": "message.isAnonymous",
+     "type": "boolean"
+    },
+    {
+     "path": "message.isReply",
+     "type": "boolean"
+    },
+    {
+     "path": "message.bits",
+     "type": "number"
+    },
+    {
+     "path": "message.firstMessage",
+     "type": "boolean"
+    },
+    {
+     "path": "message.hasBits",
+     "type": "boolean"
+    },
+    {
+     "path": "message.emotes",
+     "type": "array"
+    },
+    {
+     "path": "message.cheerEmotes",
+     "type": "array"
+    },
+    {
+     "path": "message.badges",
+     "type": "array"
+    },
+    {
+     "path": "message.monthsSubscribed",
+     "type": "number"
+    },
+    {
+     "path": "message.isTest",
+     "type": "boolean"
+    }
+   ]
+  },
+  "Twitch.Follow": {
+   "payload": [
+    {
+     "path": "user_id",
+     "type": "string"
+    },
+    {
+     "path": "user_login",
+     "type": "string"
+    },
+    {
+     "path": "user_name",
+     "type": "string"
+    },
+    {
+     "path": "followed_at",
+     "type": "string"
+    }
+   ]
+  },
+  "Twitch.GiftBomb": {
+   "trigger": [
+    "gifts",
+    "totalGifts",
+    "gift",
+    "gift",
+    "gift",
+    "anonymous",
+    "tier",
+    "systemMessage",
+    "totalGiftsShared",
+    "bonusGifts"
+   ]
+  },
+  "Twitch.GiftSub": {
+   "payload": [
+    {
+     "path": "isAnonymous",
+     "type": "boolean"
+    },
+    {
+     "path": "totalSubsGifted",
+     "type": "number"
+    },
+    {
+     "path": "cumulativeMonths",
+     "type": "number"
+    },
+    {
+     "path": "monthsGifted",
+     "type": "number"
+    },
+    {
+     "path": "fromSubBomb",
+     "type": "boolean"
+    },
+    {
+     "path": "subBombCount",
+     "type": "number"
+    },
+    {
+     "path": "recipientUserId",
+     "type": "string"
+    },
+    {
+     "path": "recipientUsername",
+     "type": "string"
+    },
+    {
+     "path": "recipientDisplayName",
+     "type": "string"
+    },
+    {
+     "path": "subTier",
+     "type": "number"
+    },
+    {
+     "path": "emotes",
+     "type": "array"
+    },
+    {
+     "path": "badges",
+     "type": "array"
+    },
+    {
+     "path": "userId",
+     "type": "string"
+    },
+    {
+     "path": "userName",
+     "type": "string"
+    },
+    {
+     "path": "displayName",
+     "type": "string"
+    },
+    {
+     "path": "role",
+     "type": "number"
+    },
+    {
+     "path": "isTest",
+     "type": "boolean"
+    }
+   ]
+  },
+  "Twitch.GoalBegin": {
+   "trigger": [
+    "goal",
+    "goal",
+    "goal",
+    "goal",
+    "goal",
+    "goal"
+   ]
+  },
+  "Twitch.GoalEnd": {
+   "trigger": [
+    "goal",
+    "goal",
+    "goal",
+    "goal",
+    "goal",
+    "goal",
+    "goal"
+   ]
+  },
+  "Twitch.GoalProgress": {
+   "trigger": [
+    "goal",
+    "goal",
+    "goal",
+    "goal",
+    "goal",
+    "goal"
+   ]
+  },
+  "Twitch.HypeTrainEnd": {
+   "payload": [
+    {
+     "path": "level",
+     "type": "number"
+    },
+    {
+     "path": "ended_at",
+     "type": "string"
+    },
+    {
+     "path": "cooldown_ends_at",
+     "type": "string"
+    },
+    {
+     "path": "isTest",
+     "type": "boolean"
+    },
+    {
+     "path": "id",
+     "type": "string"
+    },
+    {
+     "path": "total",
+     "type": "number"
+    },
+    {
+     "path": "goal",
+     "type": "number"
+    },
+    {
+     "path": "top_contributions",
+     "type": "array"
+    },
+    {
+     "path": "user_id",
+     "type": "string"
+    },
+    {
+     "path": "user_login",
+     "type": "string"
+    },
+    {
+     "path": "user_name",
+     "type": "string"
+    },
+    {
+     "path": "type",
+     "type": "string"
+    },
+    {
+     "path": "total",
+     "type": "number"
+    },
+    {
+     "path": "started_at",
+     "type": "string"
+    }
+   ]
+  },
+  "Twitch.HypeTrainLevelUp": {
+   "payload": [
+    {
+     "path": "level",
+     "type": "number"
+    },
+    {
+     "path": "progress",
+     "type": "number"
+    },
+    {
+     "path": "last_contribution.user_id",
+     "type": "string"
+    },
+    {
+     "path": "last_contribution.user_login",
+     "type": "string"
+    },
+    {
+     "path": "last_contribution.user_name",
+     "type": "string"
+    },
+    {
+     "path": "last_contribution.total",
+     "type": "number"
+    },
+    {
+     "path": "expires_at",
+     "type": "string"
+    },
+    {
+     "path": "isTest",
+     "type": "boolean"
+    },
+    {
+     "path": "id",
+     "type": "string"
+    },
+    {
+     "path": "total",
+     "type": "number"
+    },
+    {
+     "path": "goal",
+     "type": "number"
+    },
+    {
+     "path": "top_contributions",
+     "type": "array"
+    },
+    {
+     "path": "user_id",
+     "type": "string"
+    },
+    {
+     "path": "user_login",
+     "type": "string"
+    },
+    {
+     "path": "user_name",
+     "type": "string"
+    },
+    {
+     "path": "type",
+     "type": "string"
+    },
+    {
+     "path": "total",
+     "type": "number"
+    },
+    {
+     "path": "started_at",
+     "type": "string"
+    }
+   ]
+  },
+  "Twitch.HypeTrainStart": {
+   "payload": [
+    {
+     "path": "level",
+     "type": "number"
+    },
+    {
+     "path": "progress",
+     "type": "number"
+    },
+    {
+     "path": "last_contribution.user_id",
+     "type": "string"
+    },
+    {
+     "path": "last_contribution.user_login",
+     "type": "string"
+    },
+    {
+     "path": "last_contribution.user_name",
+     "type": "string"
+    },
+    {
+     "path": "last_contribution.total",
+     "type": "number"
+    },
+    {
+     "path": "expires_at",
+     "type": "string"
+    },
+    {
+     "path": "isTest",
+     "type": "boolean"
+    },
+    {
+     "path": "id",
+     "type": "string"
+    },
+    {
+     "path": "total",
+     "type": "number"
+    },
+    {
+     "path": "goal",
+     "type": "number"
+    },
+    {
+     "path": "top_contributions",
+     "type": "array"
+    },
+    {
+     "path": "user_id",
+     "type": "string"
+    },
+    {
+     "path": "user_login",
+     "type": "string"
+    },
+    {
+     "path": "user_name",
+     "type": "string"
+    },
+    {
+     "path": "type",
+     "type": "string"
+    },
+    {
+     "path": "total",
+     "type": "number"
+    },
+    {
+     "path": "started_at",
+     "type": "string"
+    }
+   ]
+  },
+  "Twitch.HypeTrainUpdate": {
+   "payload": [
+    {
+     "path": "level",
+     "type": "number"
+    },
+    {
+     "path": "progress",
+     "type": "number"
+    },
+    {
+     "path": "last_contribution.user_id",
+     "type": "string"
+    },
+    {
+     "path": "last_contribution.user_login",
+     "type": "string"
+    },
+    {
+     "path": "last_contribution.user_name",
+     "type": "string"
+    },
+    {
+     "path": "last_contribution.total",
+     "type": "number"
+    },
+    {
+     "path": "expires_at",
+     "type": "string"
+    },
+    {
+     "path": "isTest",
+     "type": "boolean"
+    },
+    {
+     "path": "id",
+     "type": "string"
+    },
+    {
+     "path": "total",
+     "type": "number"
+    },
+    {
+     "path": "goal",
+     "type": "number"
+    },
+    {
+     "path": "top_contributions",
+     "type": "array"
+    },
+    {
+     "path": "user_id",
+     "type": "string"
+    },
+    {
+     "path": "user_login",
+     "type": "string"
+    },
+    {
+     "path": "user_name",
+     "type": "string"
+    },
+    {
+     "path": "type",
+     "type": "string"
+    },
+    {
+     "path": "total",
+     "type": "number"
+    },
+    {
+     "path": "started_at",
+     "type": "string"
+    }
+   ]
+  },
+  "Twitch.PermittedTermsAdded": {
+   "trigger": [
+    "createdAt",
+    "moderatorUsername",
+    "moderatorDisplayName",
+    "moderatorId",
+    "termCount",
+    "term",
+    "fromAutomod"
+   ]
+  },
+  "Twitch.PermittedTermsDeleted": {
+   "trigger": [
+    "createdAt",
+    "moderatorUsername",
+    "moderatorDisplayName",
+    "moderatorId",
+    "termCount",
+    "term",
+    "fromAutomod"
+   ]
+  },
+  "Twitch.PollArchived": {
+   "trigger": [
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll"
+   ]
+  },
+  "Twitch.PollCompleted": {
+   "payload": [
+    {
+     "path": "status",
+     "type": "string"
+    },
+    {
+     "path": "ended_at",
+     "type": "string"
+    },
+    {
+     "path": "winningChoice.id",
+     "type": "string"
+    },
+    {
+     "path": "winningChoice.title",
+     "type": "string"
+    },
+    {
+     "path": "winningChoice.channel_points_votes",
+     "type": "number"
+    },
+    {
+     "path": "winningChoice.votes",
+     "type": "number"
+    },
+    {
+     "path": "id",
+     "type": "string"
+    },
+    {
+     "path": "title",
+     "type": "string"
+    },
+    {
+     "path": "choices",
+     "type": "array"
+    },
+    {
+     "path": "id",
+     "type": "string"
+    },
+    {
+     "path": "title",
+     "type": "string"
+    },
+    {
+     "path": "channel_points_votes",
+     "type": "number"
+    },
+    {
+     "path": "votes",
+     "type": "number"
+    },
+    {
+     "path": "channel_points_voting.is_enabled",
+     "type": "boolean"
+    },
+    {
+     "path": "channel_points_voting.amount_per_vote",
+     "type": "number"
+    },
+    {
+     "path": "started_at",
+     "type": "string"
+    }
+   ],
+   "trigger": [
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll"
+   ]
+  },
+  "Twitch.PollCreated": {
+   "payload": [
+    {
+     "path": "ends_at",
+     "type": "string"
+    },
+    {
+     "path": "id",
+     "type": "string"
+    },
+    {
+     "path": "title",
+     "type": "string"
+    },
+    {
+     "path": "choices",
+     "type": "array"
+    },
+    {
+     "path": "id",
+     "type": "string"
+    },
+    {
+     "path": "title",
+     "type": "string"
+    },
+    {
+     "path": "channel_points_votes",
+     "type": "number"
+    },
+    {
+     "path": "votes",
+     "type": "number"
+    },
+    {
+     "path": "channel_points_voting.is_enabled",
+     "type": "boolean"
+    },
+    {
+     "path": "channel_points_voting.amount_per_vote",
+     "type": "number"
+    },
+    {
+     "path": "started_at",
+     "type": "string"
+    }
+   ],
+   "trigger": [
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll"
+   ]
+  },
+  "Twitch.PollTerminated": {
+   "trigger": [
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll"
+   ]
+  },
+  "Twitch.PollUpdated": {
+   "payload": [
+    {
+     "path": "ends_at",
+     "type": "string"
+    },
+    {
+     "path": "id",
+     "type": "string"
+    },
+    {
+     "path": "title",
+     "type": "string"
+    },
+    {
+     "path": "choices",
+     "type": "array"
+    },
+    {
+     "path": "id",
+     "type": "string"
+    },
+    {
+     "path": "title",
+     "type": "string"
+    },
+    {
+     "path": "channel_points_votes",
+     "type": "number"
+    },
+    {
+     "path": "votes",
+     "type": "number"
+    },
+    {
+     "path": "channel_points_voting.is_enabled",
+     "type": "boolean"
+    },
+    {
+     "path": "channel_points_voting.amount_per_vote",
+     "type": "number"
+    },
+    {
+     "path": "started_at",
+     "type": "string"
+    }
+   ],
+   "trigger": [
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll"
+   ]
+  },
+  "Twitch.PredictionCanceled": {
+   "payload": [
+    {
+     "path": "winning_outcome_id",
+     "type": "string"
+    },
+    {
+     "path": "status",
+     "type": "string"
+    },
+    {
+     "path": "ended_at",
+     "type": "string"
+    },
+    {
+     "path": "id",
+     "type": "string"
+    },
+    {
+     "path": "title",
+     "type": "string"
+    },
+    {
+     "path": "outcomes",
+     "type": "array"
+    },
+    {
+     "path": "id",
+     "type": "string"
+    },
+    {
+     "path": "title",
+     "type": "string"
+    },
+    {
+     "path": "color",
+     "type": "string"
+    },
+    {
+     "path": "users",
+     "type": "number"
+    },
+    {
+     "path": "channel_points",
+     "type": "number"
+    },
+    {
+     "path": "top_predictors",
+     "type": "array"
+    },
+    {
+     "path": "user_id",
+     "type": "string"
+    },
+    {
+     "path": "user_login",
+     "type": "string"
+    },
+    {
+     "path": "user_name",
+     "type": "string"
+    },
+    {
+     "path": "channel_points_used",
+     "type": "number"
+    },
+    {
+     "path": "started_at",
+     "type": "string"
+    }
+   ],
+   "trigger": [
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction"
+   ]
+  },
+  "Twitch.PredictionCompleted": {
+   "payload": [
+    {
+     "path": "winning_outcome_id",
+     "type": "string"
+    },
+    {
+     "path": "status",
+     "type": "string"
+    },
+    {
+     "path": "ended_at",
+     "type": "string"
+    },
+    {
+     "path": "winning_outcome.id",
+     "type": "string"
+    },
+    {
+     "path": "winning_outcome.title",
+     "type": "string"
+    },
+    {
+     "path": "winning_outcome.color",
+     "type": "string"
+    },
+    {
+     "path": "winning_outcome.users",
+     "type": "number"
+    },
+    {
+     "path": "winning_outcome.channel_points",
+     "type": "number"
+    },
+    {
+     "path": "winning_outcome.top_predictors",
+     "type": "array"
+    },
+    {
+     "path": "winning_outcome.user_id",
+     "type": "string"
+    },
+    {
+     "path": "winning_outcome.user_login",
+     "type": "string"
+    },
+    {
+     "path": "winning_outcome.user_name",
+     "type": "string"
+    },
+    {
+     "path": "winning_outcome.channel_points_won",
+     "type": "number"
+    },
+    {
+     "path": "winning_outcome.channel_points_used",
+     "type": "number"
+    },
+    {
+     "path": "id",
+     "type": "string"
+    },
+    {
+     "path": "title",
+     "type": "string"
+    },
+    {
+     "path": "outcomes",
+     "type": "array"
+    },
+    {
+     "path": "id",
+     "type": "string"
+    },
+    {
+     "path": "title",
+     "type": "string"
+    },
+    {
+     "path": "color",
+     "type": "string"
+    },
+    {
+     "path": "users",
+     "type": "number"
+    },
+    {
+     "path": "channel_points",
+     "type": "number"
+    },
+    {
+     "path": "top_predictors",
+     "type": "array"
+    },
+    {
+     "path": "user_id",
+     "type": "string"
+    },
+    {
+     "path": "user_login",
+     "type": "string"
+    },
+    {
+     "path": "user_name",
+     "type": "string"
+    },
+    {
+     "path": "channel_points_won",
+     "type": "number"
+    },
+    {
+     "path": "channel_points_used",
+     "type": "number"
+    },
+    {
+     "path": "started_at",
+     "type": "string"
+    }
+   ],
+   "trigger": [
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction"
+   ]
+  },
+  "Twitch.PredictionCreated": {
+   "payload": [
+    {
+     "path": "locks_at",
+     "type": "string"
+    },
+    {
+     "path": "id",
+     "type": "string"
+    },
+    {
+     "path": "title",
+     "type": "string"
+    },
+    {
+     "path": "outcomes",
+     "type": "array"
+    },
+    {
+     "path": "id",
+     "type": "string"
+    },
+    {
+     "path": "title",
+     "type": "string"
+    },
+    {
+     "path": "color",
+     "type": "string"
+    },
+    {
+     "path": "users",
+     "type": "number"
+    },
+    {
+     "path": "channel_points",
+     "type": "number"
+    },
+    {
+     "path": "started_at",
+     "type": "string"
+    }
+   ],
+   "trigger": [
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction"
+   ]
+  },
+  "Twitch.PredictionLocked": {
+   "payload": [
+    {
+     "path": "locked_at",
+     "type": "string"
+    },
+    {
+     "path": "id",
+     "type": "string"
+    },
+    {
+     "path": "title",
+     "type": "string"
+    },
+    {
+     "path": "outcomes",
+     "type": "array"
+    },
+    {
+     "path": "id",
+     "type": "string"
+    },
+    {
+     "path": "title",
+     "type": "string"
+    },
+    {
+     "path": "color",
+     "type": "string"
+    },
+    {
+     "path": "users",
+     "type": "number"
+    },
+    {
+     "path": "channel_points",
+     "type": "number"
+    },
+    {
+     "path": "top_predictors",
+     "type": "array"
+    },
+    {
+     "path": "user_id",
+     "type": "string"
+    },
+    {
+     "path": "user_login",
+     "type": "string"
+    },
+    {
+     "path": "user_name",
+     "type": "string"
+    },
+    {
+     "path": "channel_points_used",
+     "type": "number"
+    },
+    {
+     "path": "started_at",
+     "type": "string"
+    }
+   ],
+   "trigger": [
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction"
+   ]
+  },
+  "Twitch.PredictionUpdated": {
+   "payload": [
+    {
+     "path": "locks_at",
+     "type": "string"
+    },
+    {
+     "path": "id",
+     "type": "string"
+    },
+    {
+     "path": "title",
+     "type": "string"
+    },
+    {
+     "path": "outcomes",
+     "type": "array"
+    },
+    {
+     "path": "id",
+     "type": "string"
+    },
+    {
+     "path": "title",
+     "type": "string"
+    },
+    {
+     "path": "color",
+     "type": "string"
+    },
+    {
+     "path": "users",
+     "type": "number"
+    },
+    {
+     "path": "channel_points",
+     "type": "number"
+    },
+    {
+     "path": "top_predictors",
+     "type": "array"
+    },
+    {
+     "path": "user_id",
+     "type": "string"
+    },
+    {
+     "path": "user_login",
+     "type": "string"
+    },
+    {
+     "path": "user_name",
+     "type": "string"
+    },
+    {
+     "path": "channel_points_used",
+     "type": "number"
+    },
+    {
+     "path": "started_at",
+     "type": "string"
+    }
+   ],
+   "trigger": [
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction",
+    "prediction"
+   ]
+  },
+  "Twitch.PresentViewers": {
+   "trigger": [
+    "isTest",
+    "isLive",
+    "users",
+    "id",
+    "userName",
+    "display",
+    "role",
+    "isSubscribed"
+   ]
+  },
+  "Twitch.PrimePaidUpgrade": {
+   "trigger": [
+    "systemMessage",
+    "upgradeTier",
+    "upgradeTierString"
+   ]
+  },
+  "Twitch.PyramidBroken": {
+   "payload": [
+    {
+     "path": "ownerId",
+     "type": "string"
+    },
+    {
+     "path": "ownerUsername",
+     "type": "string"
+    },
+    {
+     "path": "ownerDisplay",
+     "type": "string"
+    },
+    {
+     "path": "total",
+     "type": "number"
+    },
+    {
+     "path": "width",
+     "type": "number"
+    },
+    {
+     "path": "emote",
+     "type": "string"
+    },
+    {
+     "path": "user.display",
+     "type": "string"
+    },
+    {
+     "path": "user.id",
+     "type": "string"
+    },
+    {
+     "path": "user.name",
+     "type": "string"
+    },
+    {
+     "path": "user.role",
+     "type": "number"
+    },
+    {
+     "path": "user.subscribed",
+     "type": "boolean"
+    },
+    {
+     "path": "user.type",
+     "type": "string"
+    }
+   ]
+  },
+  "Twitch.PyramidSuccess": {
+   "payload": [
+    {
+     "path": "total",
+     "type": "number"
+    },
+    {
+     "path": "width",
+     "type": "number"
+    },
+    {
+     "path": "emote",
+     "type": "string"
+    },
+    {
+     "path": "user.display",
+     "type": "string"
+    },
+    {
+     "path": "user.id",
+     "type": "string"
+    },
+    {
+     "path": "user.name",
+     "type": "string"
+    },
+    {
+     "path": "user.role",
+     "type": "number"
+    },
+    {
+     "path": "user.subscribed",
+     "type": "boolean"
+    },
+    {
+     "path": "user.type",
+     "type": "string"
+    }
+   ]
+  },
+  "Twitch.Raid": {
+   "payload": [
+    {
+     "path": "from_broadcaster_user_id",
+     "type": "string"
+    },
+    {
+     "path": "from_broadcaster_user_login",
+     "type": "string"
+    },
+    {
+     "path": "from_broadcaster_user_name",
+     "type": "string"
+    },
+    {
+     "path": "to_broadcaster_user_id",
+     "type": "string"
+    },
+    {
+     "path": "to_broadcaster_user_login",
+     "type": "string"
+    },
+    {
+     "path": "to_broadcaster_user_name",
+     "type": "string"
+    },
+    {
+     "path": "viewers",
+     "type": "number"
+    }
+   ],
+   "trigger": [
+    "viewers"
+   ]
+  },
+  "Twitch.ReSub": {
+   "payload": [
+    {
+     "path": "cumulativeMonths",
+     "type": "number"
+    },
+    {
+     "path": "shareStreak",
+     "type": "boolean"
+    },
+    {
+     "path": "streakMonths",
+     "type": "number"
+    },
+    {
+     "path": "subTier",
+     "type": "number"
+    },
+    {
+     "path": "emotes",
+     "type": "array"
+    },
+    {
+     "path": "badges",
+     "type": "array"
+    },
+    {
+     "path": "message",
+     "type": "string"
+    },
+    {
+     "path": "userId",
+     "type": "string"
+    },
+    {
+     "path": "userName",
+     "type": "string"
+    },
+    {
+     "path": "displayName",
+     "type": "string"
+    },
+    {
+     "path": "role",
+     "type": "number"
+    },
+    {
+     "path": "isTest",
+     "type": "boolean"
+    }
+   ],
+   "trigger": [
+    "tier",
+    "monthStreak",
+    "cumulative",
+    "streakShared"
+   ]
+  },
+  "Twitch.RewardCreated": {
+   "payload": [
+    {
+     "path": "id",
+     "type": "string"
+    },
+    {
+     "path": "name",
+     "type": "string"
+    },
+    {
+     "path": "prompt",
+     "type": "string"
+    },
+    {
+     "path": "group",
+     "type": "string"
+    },
+    {
+     "path": "cost",
+     "type": "number"
+    },
+    {
+     "path": "userInput",
+     "type": "boolean"
+    },
+    {
+     "path": "persistCounter",
+     "type": "boolean"
+    },
+    {
+     "path": "persistUserCounter",
+     "type": "boolean"
+    },
+    {
+     "path": "backgroundColor",
+     "type": "string"
+    }
+   ]
+  },
+  "Twitch.RewardDeleted": {
+   "payload": [
+    {
+     "path": "id",
+     "type": "string"
+    },
+    {
+     "path": "is_enabled",
+     "type": "boolean"
+    },
+    {
+     "path": "is_paused",
+     "type": "boolean"
+    },
+    {
+     "path": "is_in_stock",
+     "type": "boolean"
+    },
+    {
+     "path": "title",
+     "type": "string"
+    },
+    {
+     "path": "cost",
+     "type": "number"
+    },
+    {
+     "path": "prompt",
+     "type": "string"
+    },
+    {
+     "path": "is_user_input_required",
+     "type": "boolean"
+    },
+    {
+     "path": "should_redemptions_skip_request_queue",
+     "type": "boolean"
+    },
+    {
+     "path": "max_per_stream.is_enabled",
+     "type": "boolean"
+    },
+    {
+     "path": "max_per_stream.value",
+     "type": "number"
+    },
+    {
+     "path": "max_per_user_per_stream.is_enabled",
+     "type": "boolean"
+    },
+    {
+     "path": "max_per_user_per_stream.value",
+     "type": "number"
+    },
+    {
+     "path": "global_cooldown.is_enabled",
+     "type": "boolean"
+    },
+    {
+     "path": "global_cooldown.seconds",
+     "type": "number"
+    },
+    {
+     "path": "background_color",
+     "type": "string"
+    },
+    {
+     "path": "default_image.url_1x",
+     "type": "string"
+    },
+    {
+     "path": "default_image.url_2x",
+     "type": "string"
+    },
+    {
+     "path": "default_image.url_4x",
+     "type": "string"
+    }
+   ]
+  },
+  "Twitch.RewardRedemption": {
+   "payload": [
+    {
+     "path": "id",
+     "type": "string"
+    },
+    {
+     "path": "user_id",
+     "type": "string"
+    },
+    {
+     "path": "user_login",
+     "type": "string"
+    },
+    {
+     "path": "user_name",
+     "type": "string"
+    },
+    {
+     "path": "user_input",
+     "type": "string"
+    },
+    {
+     "path": "status",
+     "type": "string"
+    },
+    {
+     "path": "reward.id",
+     "type": "string"
+    },
+    {
+     "path": "reward.title",
+     "type": "string"
+    },
+    {
+     "path": "reward.cost",
+     "type": "number"
+    },
+    {
+     "path": "reward.prompt",
+     "type": "string"
+    },
+    {
+     "path": "redeemed_at",
+     "type": "string"
+    }
+   ],
+   "trigger": [
+    "redemptionId",
+    "rewardId",
+    "rewardName",
+    "rewardPrompt",
+    "rewardCost",
+    "counter",
+    "userCounter",
+    "rawInput",
+    "rawInputEscaped",
+    "rawInputUrlEncoded",
+    "skipsQueue",
+    "requiresUserInput",
+    "maxPerStream",
+    "maxPerUserPerStream",
+    "globalCooldown",
+    "backgroundColor"
+   ]
+  },
+  "Twitch.RewardRedemptionUpdated": {
+   "payload": [
+    {
+     "path": "id",
+     "type": "string"
+    },
+    {
+     "path": "user_id",
+     "type": "string"
+    },
+    {
+     "path": "user_login",
+     "type": "string"
+    },
+    {
+     "path": "user_name",
+     "type": "string"
+    },
+    {
+     "path": "user_input",
+     "type": "string"
+    },
+    {
+     "path": "status",
+     "type": "string"
+    },
+    {
+     "path": "reward.id",
+     "type": "string"
+    },
+    {
+     "path": "reward.title",
+     "type": "string"
+    },
+    {
+     "path": "reward.cost",
+     "type": "number"
+    },
+    {
+     "path": "reward.prompt",
+     "type": "string"
+    },
+    {
+     "path": "redeemed_at",
+     "type": "string"
+    }
+   ]
+  },
+  "Twitch.RewardUpdated": {
+   "payload": [
+    {
+     "path": "id",
+     "type": "string"
+    },
+    {
+     "path": "is_enabled",
+     "type": "boolean"
+    },
+    {
+     "path": "is_paused",
+     "type": "boolean"
+    },
+    {
+     "path": "is_in_stock",
+     "type": "boolean"
+    },
+    {
+     "path": "title",
+     "type": "string"
+    },
+    {
+     "path": "cost",
+     "type": "number"
+    },
+    {
+     "path": "prompt",
+     "type": "string"
+    },
+    {
+     "path": "is_user_input_required",
+     "type": "boolean"
+    },
+    {
+     "path": "should_redemptions_skip_request_queue",
+     "type": "boolean"
+    },
+    {
+     "path": "cooldown_expires_at",
+     "type": "string"
+    },
+    {
+     "path": "max_per_stream.is_enabled",
+     "type": "boolean"
+    },
+    {
+     "path": "max_per_stream.value",
+     "type": "number"
+    },
+    {
+     "path": "max_per_user_per_stream.is_enabled",
+     "type": "boolean"
+    },
+    {
+     "path": "max_per_user_per_stream.value",
+     "type": "number"
+    },
+    {
+     "path": "global_cooldown.is_enabled",
+     "type": "boolean"
+    },
+    {
+     "path": "global_cooldown.seconds",
+     "type": "number"
+    },
+    {
+     "path": "background_color",
+     "type": "string"
+    },
+    {
+     "path": "default_image.url_1x",
+     "type": "string"
+    },
+    {
+     "path": "default_image.url_2x",
+     "type": "string"
+    },
+    {
+     "path": "default_image.url_4x",
+     "type": "string"
+    }
+   ]
+  },
+  "Twitch.SevenTVEmoteAdded": {
+   "trigger": [
+    "emote",
+    "imageUrl"
+   ]
+  },
+  "Twitch.SevenTVEmoteRemoved": {
+   "trigger": [
+    "emote",
+    "imageUrl"
+   ]
+  },
+  "Twitch.ShieldModeBegin": {
+   "payload": [
+    {
+     "path": "moderator_user_id",
+     "type": "string"
+    },
+    {
+     "path": "moderator_user_name",
+     "type": "string"
+    },
+    {
+     "path": "moderator_user_login",
+     "type": "string"
+    },
+    {
+     "path": "started_at",
+     "type": "string"
+    }
+   ],
+   "trigger": [
+    "startedAt"
+   ]
+  },
+  "Twitch.ShieldModeEnd": {
+   "payload": [
+    {
+     "path": "moderator_user_id",
+     "type": "string"
+    },
+    {
+     "path": "moderator_user_name",
+     "type": "string"
+    },
+    {
+     "path": "moderator_user_login",
+     "type": "string"
+    },
+    {
+     "path": "ended_at",
+     "type": "string"
+    }
+   ],
+   "trigger": [
+    "endedAt"
+   ]
+  },
+  "Twitch.ShoutoutCreated": {
+   "payload": [
+    {
+     "path": "moderator_user_id",
+     "type": "string"
+    },
+    {
+     "path": "moderator_user_name",
+     "type": "string"
+    },
+    {
+     "path": "moderator_user_login",
+     "type": "string"
+    },
+    {
+     "path": "to_broadcaster_user_id",
+     "type": "string"
+    },
+    {
+     "path": "to_broadcaster_user_login",
+     "type": "string"
+    },
+    {
+     "path": "to_broadcaster_user_name",
+     "type": "string"
+    },
+    {
+     "path": "viewer_count",
+     "type": "number"
+    },
+    {
+     "path": "started_at",
+     "type": "string"
+    },
+    {
+     "path": "cooldown_ends_at",
+     "type": "string"
+    },
+    {
+     "path": "target_cooldown_ends_at",
+     "type": "string"
+    }
+   ],
+   "trigger": [
+    "shoutoutId",
+    "targetUserId",
+    "targetUserLogin",
+    "targetUserDisplayName",
+    "viewerCount",
+    "cooldownEndsAt",
+    "targetCooldownEndsAt"
+   ]
+  },
+  "Twitch.ShoutoutReceived": {
+   "trigger": [
+    "viewerCount"
+   ]
+  },
+  "Twitch.StreamOffline": {
+   "trigger": [
+    "endedAt"
+   ]
+  },
+  "Twitch.StreamOnline": {
+   "trigger": [
+    "startedAt",
+    "game",
+    "gameId",
+    "tagCount",
+    "tag",
+    "tags",
+    "tagsDelimited"
+   ]
+  },
+  "Twitch.StreamUpdate": {
+   "payload": [
+    {
+     "path": "channelId",
+     "type": "string"
+    },
+    {
+     "path": "channel",
+     "type": "string"
+    },
+    {
+     "path": "status",
+     "type": "string"
+    },
+    {
+     "path": "oldStatus",
+     "type": "string"
+    },
+    {
+     "path": "oldGame.id",
+     "type": "string"
+    },
+    {
+     "path": "oldGame.name",
+     "type": "string"
+    },
+    {
+     "path": "game.id",
+     "type": "string"
+    },
+    {
+     "path": "game.name",
+     "type": "string"
+    }
+   ],
+   "trigger": [
+    "status",
+    "gameUpdate",
+    "statusUpdate",
+    "gameId",
+    "gameName",
+    "oldStatus",
+    "oldGameId",
+    "oldGameName",
+    "gameBoxArt",
+    "oldGameBoxArt"
+   ]
+  },
+  "Twitch.Sub": {
+   "payload": [
+    {
+     "path": "subTier",
+     "type": "number"
+    },
+    {
+     "path": "emotes",
+     "type": "array"
+    },
+    {
+     "path": "badges",
+     "type": "array"
+    },
+    {
+     "path": "message",
+     "type": "string"
+    },
+    {
+     "path": "userId",
+     "type": "string"
+    },
+    {
+     "path": "userName",
+     "type": "string"
+    },
+    {
+     "path": "displayName",
+     "type": "string"
+    },
+    {
+     "path": "role",
+     "type": "number"
+    },
+    {
+     "path": "isTest",
+     "type": "boolean"
+    }
+   ],
+   "trigger": [
+    "tier"
+   ]
+  },
+  "Twitch.SubCounterRollover": {
+   "trigger": [
+    "subCounter",
+    "rollover",
+    "rolloverCount"
+   ]
+  },
+  "Twitch.SuspiciousUserUpdate": {
+   "trigger": [
+    "moderator",
+    "moderator",
+    "moderator",
+    "lowTrustStatus"
+   ]
+  },
+  "Twitch.UnbanRequestApproved": {
+   "trigger": [
+    "moderator",
+    "moderator",
+    "moderator",
+    "message",
+    "createdAt"
+   ]
+  },
+  "Twitch.UnbanRequestCreated": {
+   "trigger": [
+    "text",
+    "createdAt"
+   ]
+  },
+  "Twitch.UnbanRequestDenied": {
+   "trigger": [
+    "moderator",
+    "moderator",
+    "moderator",
+    "message",
+    "createdAt"
+   ]
+  },
+  "Twitch.UpcomingAd": {
+   "trigger": [
+    "minutes",
+    "nextAdAt",
+    "snoozesLeft",
+    "adLength"
+   ]
+  },
+  "Twitch.UserBanned": {
+   "payload": [
+    {
+     "path": "target_user_display",
+     "type": "string"
+    },
+    {
+     "path": "target_user_id",
+     "type": "string"
+    },
+    {
+     "path": "target_user_login",
+     "type": "string"
+    },
+    {
+     "path": "created_at",
+     "type": "string"
+    },
+    {
+     "path": "created_by_user_id",
+     "type": "string"
+    },
+    {
+     "path": "created_by",
+     "type": "string"
+    },
+    {
+     "path": "moderation_action",
+     "type": "string"
+    },
+    {
+     "path": "type",
+     "type": "string"
+    },
+    {
+     "path": "duration",
+     "type": "number"
+    },
+    {
+     "path": "reason",
+     "type": "string"
+    },
+    {
+     "path": "isTest",
+     "type": "boolean"
+    }
+   ],
+   "trigger": [
+    "user",
+    "userName",
+    "userId",
+    "createdAt",
+    "createdById",
+    "createdByUsername",
+    "createdByDisplayName",
+    "reason"
+   ]
+  },
+  "Twitch.UserTimedOut": {
+   "payload": [
+    {
+     "path": "target_user_display",
+     "type": "string"
+    },
+    {
+     "path": "target_user_id",
+     "type": "string"
+    },
+    {
+     "path": "target_user_login",
+     "type": "string"
+    },
+    {
+     "path": "created_at",
+     "type": "string"
+    },
+    {
+     "path": "created_by_user_id",
+     "type": "string"
+    },
+    {
+     "path": "created_by",
+     "type": "string"
+    },
+    {
+     "path": "moderation_action",
+     "type": "string"
+    },
+    {
+     "path": "type",
+     "type": "string"
+    },
+    {
+     "path": "duration",
+     "type": "number"
+    },
+    {
+     "path": "reason",
+     "type": "string"
+    },
+    {
+     "path": "isTest",
+     "type": "boolean"
+    }
+   ],
+   "trigger": [
+    "user",
+    "userName",
+    "userId",
+    "createdAt",
+    "createdById",
+    "createdByUsername",
+    "createdByDisplayName",
+    "reason",
+    "duration"
+   ]
+  },
+  "Twitch.UserUnbanned": {
+   "trigger": [
+    "createdAt",
+    "createdByDisplayName",
+    "createdByUsername",
+    "createdById"
+   ]
+  },
+  "Twitch.UserUntimedOut": {
+   "trigger": [
+    "createdAt",
+    "createdByDisplayName",
+    "createdByUsername",
+    "createdById"
+   ]
+  },
+  "Twitch.ViewerCountUpdate": {
+   "payload": [
+    {
+     "path": "viewers",
+     "type": "number"
+    }
+   ],
+   "trigger": [
+    "viewerCount"
+   ]
+  },
+  "Twitch.WarnedUser": {
+   "trigger": [
+    "moderator",
+    "moderator",
+    "moderator",
+    "reason"
+   ]
+  },
+  "Twitch.WatchStreak": {
+   "trigger": [
+    "systemMessage",
+    "watchStreak",
+    "channelPointsAwarded",
+    "watchStreakId"
+   ]
+  },
+  "Twitch.Whisper": {
+   "payload": [
+    {
+     "path": "message.msgId",
+     "type": "string"
+    },
+    {
+     "path": "message.userId",
+     "type": "string"
+    },
+    {
+     "path": "message.username",
+     "type": "string"
+    },
+    {
+     "path": "message.displayName",
+     "type": "string"
+    },
+    {
+     "path": "message.message",
+     "type": "string"
+    },
+    {
+     "path": "message.emotes",
+     "type": "array"
+    },
+    {
+     "path": "message.badges",
+     "type": "array"
+    }
+   ]
+  },
+  "YouTube.FirstWords": {
+   "trigger": [
+    "messageId",
+    "message",
+    "publishedAt",
+    "rawInput",
+    "rawInputEscaped",
+    "input"
+   ]
+  },
+  "YouTube.GiftMembershipReceived": {
+   "trigger": [
+    "id",
+    "tier",
+    "gifterUser",
+    "gifterUserName",
+    "gifterUserId",
+    "gifterUserType",
+    "gifterProfileUrl",
+    "gifterIsSponsor"
+   ]
+  },
+  "YouTube.MemberMileStone": {
+   "trigger": [
+    "messageId",
+    "publishedAt",
+    "months",
+    "levelName",
+    "message"
+   ]
+  },
+  "YouTube.Message": {
+   "trigger": [
+    "messageId",
+    "message",
+    "publishedAt",
+    "parts",
+    "emotes"
+   ]
+  },
+  "YouTube.NewSponsor": {
+   "trigger": [
+    "messageId",
+    "publishedAt",
+    "isUpgrade",
+    "levelName"
+   ]
+  },
+  "YouTube.PollClosed": {
+   "trigger": [
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll"
+   ]
+  },
+  "YouTube.PresentViewers": {
+   "trigger": [
+    "isTest",
+    "isLive",
+    "users",
+    "id",
+    "userName",
+    "display",
+    "role",
+    "isSubscribed"
+   ]
+  },
+  "YouTube.StatisticsUpdated": {
+   "trigger": [
+    "likeCount",
+    "dislikeCount",
+    "viewCount",
+    "favoriteCount",
+    "commentCount",
+    "concurrentViewers"
+   ]
+  },
+  "YouTube.SuperChat": {
+   "trigger": [
+    "messageId",
+    "message",
+    "publishedAt",
+    "tier",
+    "amount",
+    "microAmount",
+    "currencyCode"
+   ]
+  },
+  "YouTube.SuperSticker": {
+   "trigger": [
+    "messageId",
+    "publishedAt",
+    "tier",
+    "amount",
+    "microAmount",
+    "currencyCode",
+    "stickerId",
+    "stickerAltText",
+    "stickerLanguage",
+    "stickerImageUrl"
+   ]
+  },
+  "YouTube.UserBanned": {
+   "trigger": [
+    "banType",
+    "banDuration"
+   ]
+  }
+ }
+}

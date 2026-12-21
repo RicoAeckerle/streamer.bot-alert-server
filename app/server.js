@@ -30,6 +30,9 @@ const overlays = require('./lib/overlays');
 const views = require('./lib/views');
 const viewtypes = require('./lib/viewtypes');
 const feed = require('./lib/feed');
+const senders = require('./lib/senders');
+const notices = require('./lib/notices');
+const sbevents = require('./lib/sbevents');
 const { zip } = require('./lib/zip');
 
 // ------------------------------------------------------------ Start
@@ -73,6 +76,7 @@ if (!fs.existsSync(CSS_FILE)) {
 
 // Erster Start: Beispielvideo + Beispiel-Alert anlegen (nur einmal, danach nie wieder)
 const INIT_MARK = path.join(cfg.CONFIG_DIR, '.initialized');
+const freshInstall = !fs.existsSync(INIT_MARK) && !fs.existsSync(path.join(cfg.CONFIG_DIR, 'alerts.json'));
 if (!fs.existsSync(INIT_MARK)) {
   try {
     const firstRun = !fs.existsSync(path.join(cfg.CONFIG_DIR, 'alerts.json'))
@@ -99,6 +103,7 @@ if (!fs.existsSync(INIT_MARK)) {
 }
 
 netfilter.init();
+senders.init(freshInstall);
 alerts.init();
 queue.init();
 auth.init();
@@ -119,20 +124,78 @@ backups.init(() => {
   views.reload();
   queue.reloadCss();
 });
-// Chat aus Streamer.bot (WebSocket) -> Overlays
-chat.init((ev, data) => queue.broadcast(ev, data));
+// Meldungen (Warnungen, Ereignis-Infos)
+notices.init((ev, data) => queue.broadcast(ev, data));
+// Streamer.bot (WebSocket): zentrale Verbindung, Ereignisspeicher + Bibliothek, Chat, Alerts per WebSocket
+sbevents.init({
+  affectedAlerts: (type) => alerts.wsTriggers()[type] || [],
+  relevant: (type) => !!alerts.wsTriggers()[type] || chat.getSelected().includes(type),
+});
+chat.init((ev, data) => queue.broadcast(ev, data), {
+  record: (type, d) => sbevents.record(type, d),
+  available: (av) => sbevents.syncAvailable(av),
+});
+// Alerts mit Quelle WebSocket: Ereignisse abonnieren und bei passendem Filter auslösen
+const recentTrigger = new Map(); // Alert -> { link, ws } Zeitpunkt (doppelt verknüpft?)
+function noteTrigger(name, via) {
+  const now = Date.now();
+  const r = recentTrigger.get(name) || {};
+  r[via] = now;
+  recentTrigger.set(name, r);
+  const other = via === 'link' ? r.ws : r.link;
+  if (other && now - other < 5000) {
+    notices.warn(`doppelt|${name}`, `Alert „${name}“ wurde per Link und per WebSocket ausgelöst`, {
+      alert: name, hinweis: 'Innerhalb von 5 Sekunden kam derselbe Alert über beide Wege – vermutlich ist er in Streamer.bot zusätzlich per Link/C# verknüpft. Quelle im Alert auf „WebSocket“ oder „Link“ stellen.',
+    });
+  }
+}
+function onWsEvent(type, d, flat) {
+  const vars = alerts.cleanVars(flat);
+  const hits = alerts.list().filter((a) => a.enabled && a.source !== 'link' && a.wsEvent === type && alerts.evalFilter(a.filter, flat).match);
+  for (const a of hits) {
+    alerts.recordReceived(a, vars);
+    const built = alerts.buildPlayable(a, vars);
+    try {
+      queue.enqueue({ play: built.play, name: a.name, source: 'websocket', media: built.media, vars });
+      feed.onAlert(a.name);
+      noteTrigger(a.name, 'ws');
+    } catch (e) { log(`Alert ${a.name} (WebSocket): ${e.message}`); }
+  }
+  if (hits.length > 1) {
+    const names = hits.map((a) => a.name);
+    notices.warn(`mehrfach|${type}|${names.join(',')}`, `${hits.length} Alerts auf ein Ereignis (${type})`, {
+      ereignis: type, alerts: names.map((n) => `${n}: ${alerts.filterText(alerts.get(n).filter)}`),
+      hinweis: 'Alle passenden Alerts wurden abgespielt. Filter so einstellen, dass sie sich ausschließen.',
+    });
+  }
+}
+function applyAlertConsumers() {
+  const t = alerts.wsTriggers();
+  chat.setConsumer('alerts', Object.keys(t), onWsEvent, 'Alerts', Object.fromEntries(Object.entries(t).map(([k, names]) => [k, names.map((n) => `Alert „${n}“`)])));
+}
+alerts.onChange(applyAlertConsumers);
+applyAlertConsumers();
 // Webansichten (Monitoring): nur eingeschaltet laufen Ereignisliste, Zähler und Warteschlangen-Meldungen
 feed.init((ev, data) => queue.broadcast(ev, data), () => views.isEnabled());
 views.init(applyViews);
 function applyViews() {
   const on = views.isEnabled();
-  chat.setExtra(on, feed.SB_EVENTS, (type, d) => feed.onStreamerbot(type, d));
+  chat.setConsumer('views', on ? feed.SB_EVENTS.map((e) => `Twitch.${e}`) : [], (type, d) => feed.onStreamerbot(type, d), 'Webansichten');
   queue.onState(on ? (st) => queue.broadcast('queue-state', st) : null);
   queue.broadcast('views', { t: Date.now(), enabled: on }); // offene Webansichten laden ihre Einstellungen neu
 }
 applyViews();
 // KI-Schnittstelle (MCP) – in der Verwaltung schaltbar
-mcp.init({ alerts, media, widgets, overlays, views, viewtypes, queue, session, backups, chat, cssFile: CSS_FILE, logEvent, version: cfg.VERSION });
+mcp.init({ alerts, media, widgets, overlays, views, viewtypes, sbevents, queue, session, backups, chat, cssFile: CSS_FILE, logEvent, version: cfg.VERSION });
+
+/** Ereignisliste von Streamer.bot (live) oder aus der Doku */
+function sbeventsSources() {
+  const st = chat.adminState();
+  if (st.available) return st.available;
+  const out = {};
+  for (const t of sbevents.allDocTypes()) { const [s, e] = t.split('.'); (out[s] = out[s] || []).push(e); }
+  return out;
+}
 
 /** Alerts und Ereignisse ins Stream-Protokoll schreiben und an Widgets weiterreichen */
 function logEvent(kind, type, vars) {
@@ -149,11 +212,23 @@ const redirect = (res, to, headers = {}) => {
 const clientIp = (req) => netfilter.normalizeIp(req.socket.remoteAddress);
 
 // ------------------------------------------------------------ /alert
-const RESERVED = new Set(['alert', 'alertName', 'video', 'media', 'file', 'text', 'volume', 'duration', 'style', 'token', 'vars']);
+const RESERVED = new Set(['alert', 'alertName', 'video', 'media', 'file', 'text', 'volume', 'duration', 'style', 'token', 'key', 'vars']);
+
+/**
+ * Freigaben: Aktionen nur von freigegebenen Absendern (IP oder Schlüssel). Angemeldete Verwaltung darf immer.
+ * Schlüssel per ?key=…, im JSON-Body "key" oder Header X-Alert-Key.
+ */
+function guardSender(req, url, body, what) {
+  if (auth.isAuthed(req)) return;
+  const key = (body && typeof body === 'object' && !Array.isArray(body) && body.key) || url.searchParams.get('key') || req.headers['x-alert-key'] || '';
+  const r = senders.check(clientIp(req), key, what);
+  if (!r.ok) throw new HttpError(403, 'Absender nicht freigegeben – in der Verwaltung unter „Freigaben“ freigeben oder einen Schlüssel (key=…) verwenden');
+}
 
 async function handleAlert(req, res, url) {
   const body = await readBody(req);
   const p = { ...Object.fromEntries(url.searchParams), ...(body && typeof body === 'object' && !Array.isArray(body) ? body : {}) };
+  guardSender(req, url, body, `/alert?alert=${p.alert || p.alertName || (p.video ? 'video' : p.text ? 'text' : '')}`);
   const rawVars = p.vars && typeof p.vars === 'object' ? { ...p.vars } : {};
   for (const [k, v] of Object.entries(p)) if (!RESERVED.has(k) && typeof v !== 'object') rawVars[k] = v;
   const vars = alerts.cleanVars(rawVars);
@@ -163,6 +238,10 @@ async function handleAlert(req, res, url) {
   // 1) Angelegter Alert
   const def = name ? alerts.get(name) : null;
   if (def) {
+    if (def.source === 'ws') {
+      log(`Alert „${def.name}“ per Link empfangen, hört aber nur auf den WebSocket – ignoriert`);
+      return sendJson(res, 200, { ok: true, played: false, reason: 'Dieser Alert wird nur über den Streamer.bot-WebSocket ausgelöst (Quelle im Alert ändern)' });
+    }
     alerts.recordReceived(def, vars);
     if (!def.enabled) {
       log(`Alert „${def.name}“ empfangen, ist aber deaktiviert`);
@@ -172,6 +251,7 @@ async function handleAlert(req, res, url) {
     built.warnings.forEach((w) => log(`Warnung (${def.name}): ${w}`));
     const r = queue.enqueue({ play: built.play, name: def.name, source: 'streamerbot', media: built.media, vars });
     feed.onAlert(def.name);
+    noteTrigger(def.name, 'link');
     return sendJson(res, 200, { ok: true, played: true, ...r, warnings: built.warnings });
   }
 
@@ -204,12 +284,13 @@ async function handleAlert(req, res, url) {
 }
 
 // ------------------------------------------------------------ /event und Widget-Startdaten
-const EVENT_RESERVED = new Set(['type', 'event', 'eventType', 'data', 'vars', 'token']);
+const EVENT_RESERVED = new Set(['type', 'event', 'eventType', 'data', 'vars', 'token', 'key']);
 
 /** Ereignis ohne Anzeige: landet im Stream-Protokoll und geht an alle Widgets (z.B. "first-words" für Chatter) */
 async function handleEvent(req, res, url) {
   const body = await readBody(req);
   const p = { ...Object.fromEntries(url.searchParams), ...(body && typeof body === 'object' && !Array.isArray(body) ? body : {}) };
+  guardSender(req, url, body, `/event?type=${p.type || p.event || p.eventType || ''}`);
   const raw = p.data && typeof p.data === 'object' ? { ...p.data } : p.vars && typeof p.vars === 'object' ? { ...p.vars } : {};
   for (const [k, v] of Object.entries(p)) if (!EVENT_RESERVED.has(k) && typeof v !== 'object') raw[k] = v;
   const type = slugName(p.type || p.event || p.eventType || '');
@@ -222,6 +303,7 @@ async function widgetStartData(req, url) {
   const body = await readBody(req);
   const data = body && typeof body === 'object' && !Array.isArray(body) ? { ...body } : {};
   for (const [k, v] of url.searchParams) if (!(k in data)) data[k] = v;
+  delete data.key; // Freigabe-Schlüssel ist keine Startvariable
   return data;
 }
 
@@ -372,7 +454,12 @@ async function handleApi(req, res, url, p) {
     return sendJson(res, 200, { ok: true, publicUrl: serverSettings.publicUrl });
   }
   if (p === '/api/state' && M === 'GET') {
-    return sendJson(res, 200, { ok: true, version: cfg.VERSION, ...queue.snapshot(), unknown: alerts.listUnknown() });
+    const ss = senders.state();
+    return sendJson(res, 200, {
+      ok: true, version: cfg.VERSION, ...queue.snapshot(), unknown: alerts.listUnknown(),
+      senders: { enforce: ss.enforce, unknown: ss.unknown.length },
+      notices: notices.counts(),
+    });
   }
 
   // --- Alerts
@@ -381,7 +468,17 @@ async function handleApi(req, res, url, p) {
     const b = await readBody(req);
     const a = alerts.save(b.originalName || null, b.alert || {});
     log(`Alert „${a.name}“ gespeichert`);
-    return sendJson(res, 200, { ok: true, alert: a });
+    // Überschneidungen mit anderen Alerts auf dasselbe Ereignis
+    const overlaps = alerts.overlapsFor(a);
+    for (const o of overlaps) {
+      const pair = [a.name, o.name].sort();
+      notices.warn(`ueberschneidung|${a.wsEvent}|${pair.join(',')}`, `Alerts „${pair[0]}“ und „${pair[1]}“ können gleichzeitig auslösen (${a.wsEvent})`, {
+        ereignis: a.wsEvent, alerts: [`${a.name}: ${alerts.filterText(a.filter)}`, `${o.name}: ${o.filter}`],
+        hinweis: 'Die Filter schließen sich nicht aus – bei einem passenden Ereignis spielen beide.',
+      });
+    }
+    if (b.infoId) notices.alertDone(String(b.infoId), a.name, alerts.wsTriggers()[a.wsEvent] || []);
+    return sendJson(res, 200, { ok: true, alert: a, overlaps });
   }
   if (p === '/api/alerts/delete' && M === 'POST') {
     const b = await readBody(req);
@@ -566,6 +663,78 @@ async function handleApi(req, res, url, p) {
     return sendExtension(res, host, bridge);
   }
 
+  // --- Streamer.bot (zentral)
+  if (p === '/api/streamerbot' && M === 'GET') {
+    return sendJson(res, 200, { ok: true, ...chat.adminState(), docs: sbevents.docsInfo(), docSources: sbeventsSources() });
+  }
+  if (p === '/api/streamerbot/events' && M === 'GET') {
+    return sendJson(res, 200, { ok: true, events: sbevents.events({ type: url.searchParams.get('type') || '', limit: parseInt(url.searchParams.get('limit') || '100', 10) }) });
+  }
+  if (p === '/api/streamerbot/events/clear' && M === 'POST') { await readBody(req); sbevents.clear(); return sendJson(res, 200, { ok: true }); }
+  if (p === '/api/streamerbot/library' && M === 'GET') {
+    const t = url.searchParams.get('type');
+    return sendJson(res, 200, t ? { ok: true, entry: sbevents.libraryEntry(t) } : { ok: true, library: sbevents.library() });
+  }
+  if (p === '/api/streamerbot/request' && M === 'POST') {
+    const b = await readBody(req);
+    if (b.op === 'status') {
+      const [info, bc] = await Promise.all([chat.sbRequest('GetInfo').catch((e) => ({ fehler: e.message })), chat.sbRequest('GetBroadcaster').catch((e) => ({ fehler: e.message }))]);
+      return sendJson(res, 200, { ok: true, result: { info, broadcaster: bc } });
+    }
+    if (b.op === 'actions') return sendJson(res, 200, { ok: true, result: { actions: await chat.getActions() } });
+    if (b.op === 'doAction') {
+      const v = String(b.action || '').trim();
+      if (!v) throw new HttpError(400, 'Name oder ID der Aktion fehlt');
+      const isId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v) || b.byId === true;
+      await chat.doAction(isId ? v : '', isId ? '' : v);
+      log(`Streamer.bot-Aktion „${v}“ aus der Verwaltung ausgelöst`);
+      return sendJson(res, 200, { ok: true, result: { ausgefuehrt: v } });
+    }
+    if (b.op === 'credits') return sendJson(res, 200, { ok: true, result: await chat.credits(['get', 'test', 'clear'].includes(b.mode) ? b.mode : 'get') });
+    throw new HttpError(400, 'Unbekannte Anfrage');
+  }
+  if (p === '/api/notices' && M === 'GET') return sendJson(res, 200, { ok: true, ...notices.list() });
+  if (p === '/api/notices' && M === 'POST') {
+    const b = await readBody(req);
+    if (b.act === 'confirm') notices.confirm(String(b.id || ''));
+    else if (b.act === 'confirmAll') notices.confirmAll(b.kind === 'info' ? 'info' : 'warnung');
+    else throw new HttpError(400, 'Unbekannte Aktion');
+    return sendJson(res, 200, { ok: true, ...notices.list(), counts: notices.counts() });
+  }
+  if (p === '/api/alerts/ws-test' && M === 'POST') {
+    const b = await readBody(req);
+    const def = alerts.normalize(b.alert || {}, null, { requireName: false });
+    if (!def.wsEvent) throw new HttpError(400, 'Kein Streamer.bot-Ereignis gewählt');
+    const ev = sbevents.latest(def.wsEvent);
+    const flat = ev ? sbevents.flatten(ev.data) : sbevents.example(def.wsEvent);
+    const check = alerts.evalFilter(def.filter, flat);
+    const built = alerts.buildPlayable(def, alerts.cleanVars(flat), '__wstest');
+    return sendJson(res, 200, {
+      ok: true, from: ev ? 'ereignis' : 'beispiel', at: ev ? ev.at : null, ...check,
+      alert: { id: 'wstest-' + Date.now(), ...built.play }, warnings: built.warnings,
+    });
+  }
+
+  // --- Freigaben
+  if (p === '/api/senders' && M === 'GET') return sendJson(res, 200, { ok: true, ...senders.state(), yourIp: clientIp(req) });
+  if (p === '/api/senders' && M === 'POST') {
+    const b = await readBody(req);
+    const r = {};
+    switch (b.act) {
+      case 'enforce': senders.setEnforce(!!b.on); break;
+      case 'approve': senders.approveIp(String(b.id || ''), b.name); break;
+      case 'addIp': senders.addIp(b.ip, b.name); break;
+      case 'createKey': r.created = senders.createKey(b.name); break;
+      case 'regenerate': r.created = senders.regenerate(String(b.id || '')); break;
+      case 'rename': senders.rename(String(b.id || ''), b.name); break;
+      case 'revoke': senders.revoke(String(b.id || '')); break;
+      case 'ignore': senders.ignore(String(b.id || '')); break;
+      case 'unignore': senders.unignore(String(b.ip || '')); break;
+      default: throw new HttpError(400, 'Unbekannte Aktion');
+    }
+    return sendJson(res, 200, { ok: true, ...r, ...senders.state() });
+  }
+
   // --- Webansichten
   if (p === '/api/views' && M === 'GET') {
     return sendJson(res, 200, {
@@ -681,7 +850,8 @@ async function handle(req, res) {
     return sendJson(res, 200, { ok: true, ...session.query(Object.fromEntries(url.searchParams)) }, { 'Access-Control-Allow-Origin': '*' });
   }
   if (p === '/session/reset') {
-    await readBody(req);
+    const b = await readBody(req);
+    guardSender(req, url, b, '/session/reset');
     const removed = session.reset();
     queue.broadcast('session-reset', { at: Date.now() });
     return sendJson(res, 200, { ok: true, removed });
@@ -690,12 +860,17 @@ async function handle(req, res) {
   if ((m = /^\/widget\/([^/]+)\/(start|stop|toggle|view)$/.exec(p))) {
     const id = decodeURIComponent(m[1]);
     if (m[2] === 'view') return redirect(res, `/overlay?widget=${encodeURIComponent(slugName(id))}`);
+    guardSender(req, url, null, `/widget/${id}/${m[2]}`);
     const data = await widgetStartData(req, url);
     const r = m[2] === 'start' ? widgets.start(id, data) : m[2] === 'stop' ? widgets.stop(id) : widgets.toggle(id, data);
     return sendJson(res, 200, { ok: true, ...r });
   }
   if ((m = /^\/widgets\/([^/]+)(?:\/(.*))?$/.exec(url.pathname))) {
     return media.serveFile(req, res, widgets.filePath(decodeURIComponent(m[1]), decodeURIComponent(m[2] || '')));
+  }
+  if (p === '/widget-api/credits' && M === 'GET') {
+    // Credits von Streamer.bot (z.B. für ein Abspann-Widget) – zum Anschauen, ohne Freigabe
+    return sendJson(res, 200, { ok: true, ...(await chat.creditsForWidgets()) }, { 'Access-Control-Allow-Origin': '*' });
   }
   if ((m = /^\/widget-api\/([^/]+)\/(context|done|storage)$/.exec(p))) {
     const id = decodeURIComponent(m[1]);
@@ -720,11 +895,11 @@ async function handle(req, res) {
     }
   }
   if (p === '/skip') {
-    await readBody(req);
+    guardSender(req, url, await readBody(req), '/skip');
     return sendJson(res, 200, { ok: true, skipped: queue.skip() });
   }
   if (p === '/clear') {
-    await readBody(req);
+    guardSender(req, url, await readBody(req), '/clear');
     return sendJson(res, 200, { ok: true, removed: queue.clear() });
   }
 
@@ -841,6 +1016,9 @@ const shutdown = () => {
   session.flush();
   mcp.flush();
   feed.flush();
+  senders.flush();
+  notices.flush();
+  sbevents.flush();
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 2000).unref();
 };

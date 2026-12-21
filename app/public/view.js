@@ -519,6 +519,11 @@
     es.addEventListener('stats', (e) => { store.stats = JSON.parse(e.data); each((a) => a.stats && a.stats()); });
     es.addEventListener('queue-state', (e) => { store.queue = JSON.parse(e.data); each((a) => a.queue && a.queue(store.queue)); });
     if (!PREVIEW) es.addEventListener('views', () => loadConfig(true));
+    // Warnungen des Servers (z.B. mehrere Alerts auf ein Ereignis) kurz einblenden
+    es.addEventListener('notice', (e) => {
+      const n = JSON.parse(e.data);
+      if (n.kind === 'warnung' && !PREVIEW) toast(`⚠ ${n.title}`, 2000);
+    });
     // Nach einer neuen Server-Version neu laden
     let ver = null;
     es.addEventListener('hello', (e) => {

@@ -121,6 +121,10 @@ Mindestanforderungen an `index.html`:
 Alle Felder können `label`, `description` und `default` haben. Einstellungen werden gespeichert und wirken
 **sofort**, auch in einem laufenden Widget (Ereignis `settings`).
 
+**Credits von Streamer.bot** (z. B. für einen Abspann): `await AlertServer.credits()` →
+`{ at, credits: { events: { follows, subs, resubs, giftsubs, cheers, raided … }, users: { users, moderators, vips … }, hypeTrain, top } }`
+(Listen von Namen). Siehe [streamerbot.md](streamerbot.md#credits-in-widgets).
+
 Viele Einstellungen? Mit `"group": "Schrift"` landen Felder in einem **ausklappbaren Abschnitt** der Verwaltung
 (Felder einer Gruppe direkt hintereinander anlegen; Felder ohne Gruppe stehen oben). Bis zu 120 Felder pro Widget.
 

@@ -189,5 +189,14 @@
         return json('GET', '/session/events?' + q.toString()).then(function (d) { return d.events; });
       },
     },
+
+    /**
+     * Credits von Streamer.bot (z.B. für einen Abspann):
+     * { at, credits: { events: { follows: [...], subs: [...], cheers: [...], raided: [...] … }, users: { users, moderators, vips … },
+     *   hypeTrain: { conductors, contributors }, top: { allBits, monthBits, weekBits, channelRewards } } }
+     */
+    credits: function () {
+      return json('GET', '/widget-api/credits');
+    },
   };
 })();

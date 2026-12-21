@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.6.0 – 2026-12-21 (dev)
+
+- **Freigaben** (Verwaltung → Freigaben): nur freigegebene Absender dürfen Aktionen auslösen (`/alert`, `/event`,
+  `/skip`, `/clear`, Widget starten/stoppen, Stream-Protokoll zurücksetzen); Anschauen bleibt offen
+  - Freigabe per **System (IP)** oder **Schlüssel** (`&key=…`, Header `X-Alert-Key`, `AlertKey` im C#-Skript)
+  - Liste unbekannter Absender mit „Dauerhaft freigeben“ / „Ignorieren“, Freigaben mit „zuletzt gesehen“ und Widerrufen
+  - Sperre nach dem Update **aus** (Absender werden gesammelt, Hinweis oben), bei Neuinstallation an
+  - „Link für Streamer.bot“ wahlweise mit Schlüssel
+- **Streamer.bot zentral** (Verwaltung → Streamer.bot): Verbindung (aus „Chat“ umgezogen), alle Ereignisse einzeln
+  auswählbar, benötigte (Chat, Webansichten, Alerts) automatisch abonniert, **Ereignisspeicher** (2000),
+  **Ereignisbibliothek** (je Art Aufbau + Variablen, „Doku“/„gesehen“, Beispielwerte), **Konsole** (Status, Aktionen
+  auflisten/auslösen, Credits abrufen/Testdaten/zurücksetzen)
+- **Alerts per WebSocket:** Auslöser Link / WebSocket / beides; Ereignis wählen, **Filter** über Variablen (=, ≠,
+  enthält, beginnt mit, >, ≥, <, ≤, leer, nicht leer; UND/ODER; „alles außer“), Variablen der Bibliothek im Editor,
+  **„Mit Beispiel testen“** (letztes Ereignis oder Beispielwerte, inkl. Filterprüfung)
+- **Warnungen** (Überschneidende Filter, mehrere Alerts auf ein Ereignis, doppelt per Link + WebSocket) – Knopf oben in
+  der Verwaltung bis zur Bestätigung, 2 s auf den Webansichten
+- **Ereignis-Infos** bei neuen/geänderten Ereignissen – „Alert anlegen“ bzw. betroffene Alerts mit übernommenen
+  Änderungen öffnen; Speichern bestätigt
+- Widgets: `AlertServer.credits()` (Credits von Streamer.bot, z. B. für einen Abspann)
+- KI-Zugriff: Alert-Felder `source`, `wsEvent`, `filter`; Werkzeuge `list_sb_events`, `get_credits`
+- Doku-Abgleich: `tools/update-sb-docs.js` (Streamer.bot-Doku Stand dc78228, `@streamerbot/client` 2.0.2:
+  464 Ereignisse, 102 mit Variablen)
+
 ## 0.5.1 – 2026-12-21 (dev)
 
 - Alerts: **„Link für Streamer.bot“** im Alert-Editor mit Knopf „Kopieren“ – fertige Fetch-URL mit allen Platzhaltern

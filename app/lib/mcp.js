@@ -128,6 +128,7 @@ function backup(tool, summary, targets) {
 function alertBrief(a) {
   return {
     name: a.name, enabled: a.enabled, media: a.media, text: a.text, htmlParams: a.htmlParams || '', duration: a.duration,
+    source: a.source || 'link', wsEvent: a.wsEvent || '', filter: a.filter || null,
     volume: a.volume, sounds: a.sounds || [], soundVolume: a.soundVolume ?? a.volume, mediaMuted: !!a.mediaMuted, endWith: a.endWith || '',
     style: a.style, layout: a.layout || null, count: a.count || 0, lastTriggered: a.lastTriggered || null,
     receivedVariables: a.lastVars ? Object.keys(a.lastVars) : [],
@@ -160,6 +161,13 @@ const POS = S.obj('Mittelpunkt auf der 1920x1080-Leinwand und Größe in Prozent
 });
 const ALERT_FIELDS = {
   name: S.str('Name = alertName aus Streamer.bot (a–z, 0–9, - und _), z.B. "follow"'),
+  source: { type: 'string', enum: ['link', 'ws', 'beide'], description: 'Auslöser: "link" (/alert bzw. C#-Skript, Standard), "ws" (Streamer.bot-WebSocket-Ereignis), "beide"' },
+  wsEvent: S.str('Bei ws/beide: Streamer.bot-Ereignis "Quelle.Ereignis", z.B. "Twitch.Cheer" (Variablen: list_sb_events)'),
+  filter: S.obj('Bei ws/beide: Filter über die Variablen des Ereignisses', {
+    mode: { type: 'string', enum: ['und', 'oder'] },
+    invert: S.bool('alles außer (Filter umkehren)'),
+    conds: { type: 'array', items: S.obj('Bedingung', { var: S.str('Variable, z.B. "bits" oder "user.name"'), op: { type: 'string', enum: ['gleich', 'ungleich', 'enthaelt', 'beginnt', 'groesser', 'groessergleich', 'kleiner', 'kleinergleich', 'leer', 'nichtleer'] }, value: S.str('Vergleichswert') }) },
+  }),
   enabled: S.bool('aktiv (Standard true)'),
   text: S.str('Text-Vorlage: {variable}, {variable|Ersatz}, **hervorheben**, \\n = neue Zeile'),
   media: { type: 'array', items: { type: 'string' }, description: 'Dateinamen aus den Medien; mehrere = Zufallsauswahl' },
@@ -325,6 +333,18 @@ const TOOLS = [
     description: 'Status der Streamer.bot-Verbindung und die letzten Chatnachrichten (aufbereitet: Abzeichen, Emotes, GIFs).',
     inputSchema: S.obj('', { limit: S.num('Anzahl Nachrichten (Standard 30)') }),
     run: (a) => ({ status: deps.chat.status, messages: deps.chat.getHistory(a.limit || 30) }),
+  },
+  {
+    name: 'list_sb_events', level: 'read', title: 'Streamer.bot-Ereignisse und Variablen', annotations: RO,
+    description: 'Ereignisbibliothek: ohne "type" alle bekannten Ereignisarten (empfangen/Doku, Anzahl, nutzende Alerts); mit "type" (z.B. "Twitch.Cheer") alle Variablen (Doku/gesehen, Beispielwert) für Text-Vorlagen {pfad} und Filter.',
+    inputSchema: S.obj('', { type: S.str('Ereignisart (optional)') }),
+    run: (a) => (a.type ? deps.sbevents.libraryEntry(String(a.type)) : { types: deps.sbevents.library().filter((l) => l.count || l.alerts.length) }),
+  },
+  {
+    name: 'get_credits', level: 'read', title: 'Credits von Streamer.bot', annotations: RO,
+    description: 'Aktuelle Credits aus Streamer.bot (Follows, Subs, Cheers, Raids, Chatter, Mods, VIPs, Top-Bits …).',
+    inputSchema: S.obj('', {}),
+    run: () => deps.chat.creditsForWidgets(),
   },
   {
     name: 'get_queue', level: 'read', title: 'Warteschlange und Verlauf', annotations: RO,
@@ -702,6 +722,7 @@ const DOCS = [
   { uri: 'alertserver://docs/overlay-typen', file: 'overlay-typen.md', name: 'overlay-typen', title: 'Overlay-Typen: Anforderungen an Video, Audio, Bild, Text, HTML-Alert, Widget' },
   { uri: 'alertserver://docs/widgets', file: 'widgets.md', name: 'widgets', title: 'Widgets bauen: widget.json, SDK, Ereignisse, Stream-Protokoll' },
   { uri: 'alertserver://docs/chat', file: 'chat.md', name: 'chat', title: 'Chat-Overlay aus Streamer.bot: Einrichtung, Einstellungen, GIFs, Overlays je Szene' },
+  { uri: 'alertserver://docs/streamerbot', file: 'streamerbot.md', name: 'streamerbot', title: 'Streamer.bot zentral: Ereignisse, Bibliothek, Alerts per WebSocket mit Filtern, Warnungen, Konsole, Credits' },
   { uri: 'alertserver://docs/webansichten', file: 'webansichten.md', name: 'webansichten', title: 'Webansichten (Monitoring): Seiten fürs Tablet mit Chat, Ereignissen, Knöpfen; Zugriff und Gerätefreigabe' },
   { uri: 'alertserver://docs/ki-prompt-widget', file: 'ki-prompt-widget.md', name: 'ki-prompt-widget', title: 'Vorgaben für KI-generierte Widgets und HTML-Alerts' },
   { uri: 'alertserver://sdk/widget-sdk.js', file: null, name: 'widget-sdk', title: 'Quelltext des Widget-SDK (/widget-sdk.js)', mime: 'text/javascript' },

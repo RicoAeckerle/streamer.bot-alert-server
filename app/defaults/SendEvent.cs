@@ -22,6 +22,8 @@ public class CPHInline
 {
     // >>> ANPASSEN: IP deines Unraid-Servers + Port des Containers
     private const string EventUrl = "http://192.168.178.10:8787/event";
+    // >>> Nur bei Freigabe per Schlüssel (Verwaltung → Freigaben): Schlüssel hier eintragen, sonst leer lassen
+    private const string AlertKey = "";
 
     public bool Execute()
     {
@@ -48,6 +50,7 @@ public class CPHInline
             req.Method = "POST";
             req.ContentType = "application/json; charset=utf-8";
             req.Timeout = 3000;
+            if (!string.IsNullOrEmpty(AlertKey)) req.Headers["X-Alert-Key"] = AlertKey;
             req.ReadWriteTimeout = 3000;
 
             byte[] data = Encoding.UTF8.GetBytes(sb.ToString());

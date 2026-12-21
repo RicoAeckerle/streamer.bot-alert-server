@@ -14,6 +14,7 @@
 | **Ein einziges Admin-Passwort** | Es gibt keine Benutzerverwaltung, keine Zwei-Faktor-Anmeldung und nur einen einfachen Schutz gegen Durchprobieren. |
 | **Datei-Uploads** | Wer in der Verwaltung angemeldet ist, kann Dateien bis zur eingestellten Größe auf deinen Server laden. |
 | **Chat-Verbindung** | Der Server verbindet sich zum WebSocket-Server von Streamer.bot. Dieser sollte nur im Heimnetz erreichbar sein (Firewall: nur privates Netzwerk); mit Passwort ist er zusätzlich geschützt. `/chat/history` (letzte Chatnachrichten) ist wie die anderen Overlay-Adressen ohne Passwort lesbar. |
+| **Freigaben** | Mit „Nur freigegebene Absender“ dürfen nur freigegebene Systeme (IP) oder Schlüssel Alerts, Ereignisse, Überspringen/Leeren, Widget-Start/-Stopp und das Zurücksetzen des Stream-Protokolls auslösen. Anschauen bleibt offen. IP-Adressen lassen sich im lokalen Netz fälschen und Schlüssel gehen unverschlüsselt (HTTP) durchs Netz – die Freigaben ersetzen die Netzwerk-Empfehlungen unten nicht. |
 | **Webansichten** | Standardmäßig aus. „Freie“ Ansichten kann jeder aus den erlaubten Netzen öffnen; „geschützte“ brauchen das Admin-Passwort, ein eigenes Passwort der Ansicht oder ein in der Verwaltung freigegebenes Gerät (Schlüssel im Cookie, widerrufbar). Knöpfe (Streamer.bot-Aktionen, Pause, Überspringen …) funktionieren nur in geschützten Ansichten. Die Anmeldung öffnet nie die Verwaltung. Chatdaten sind unabhängig davon über die Overlay-Adressen lesbar. |
 | **KI-Zugriff (MCP)** | Standardmäßig aus. Eingeschaltet kann jedes Programm mit dem Zugangsschlüssel – je nach Stufe – Alerts, Medien, Widgets und CSS lesen, ändern oder löschen und (wenn erlaubt) Live-Aktionen auslösen. Den Schlüssel wie ein Passwort behandeln; die Verbindung ist unverschlüsselt (HTTP). Nur die Stufe freischalten, die du brauchst. |
 | **Widgets und HTML-Medien führen JavaScript aus** | Ein Widget bzw. eine HTML-Datei unter *Medien* (HTML-Alert) ist eine Webseite mit beliebigem Code. Es läuft in OBS und in der Verwaltung (Vorschau) und kann alle Adressen dieses Servers aufrufen. Installiere nur Widgets aus Quellen, denen du vertraust, und sieh dir fremden oder KI-generierten Code vorher an. |
@@ -23,13 +24,14 @@
 1. **Keine Portfreigabe** (Port-Forwarding) im Router für den Port des Containers.
 2. **Nicht** über einen öffentlich erreichbaren Reverse-Proxy, Cloudflare Tunnel o. Ä. veröffentlichen.
 3. Ein **starkes, einzigartiges `ADMIN_PASSWORD`** verwenden, das du nirgendwo anders nutzt.
-4. Den eingebauten Netzwerkfilter **`ALLOWED_NETWORKS`** aktiv lassen. Standardmäßig sind nur private Netze erlaubt.
+4. Unter **Freigaben** die Sperre „Nur freigegebene Absender“ einschalten und nur deine Systeme/Schlüssel freigeben.
+5. Den eingebauten Netzwerkfilter **`ALLOWED_NETWORKS`** aktiv lassen. Standardmäßig sind nur private Netze erlaubt.
    Du kannst ihn weiter einschränken, z. B. auf `192.168.178.0/24`.
    `ALLOWED_NETWORKS=all` schaltet den Filter ab und ist **nicht empfohlen**.
-5. Nur **vertrauenswürdige Widgets und HTML-Dateien** installieren bzw. hochladen – das gilt auch für alles,
+6. Nur **vertrauenswürdige Widgets und HTML-Dateien** installieren bzw. hochladen – das gilt auch für alles,
    was eine KI über die MCP-Schnittstelle anlegt.
-6. **KI-Zugriff** nur bei Bedarf und nur in der nötigen Stufe einschalten; bei Verdacht den Zugangsschlüssel neu erzeugen.
-7. Den Ordner `/data` regelmäßig **sichern**.
+7. **KI-Zugriff** nur bei Bedarf und nur in der nötigen Stufe einschalten; bei Verdacht den Zugangsschlüssel neu erzeugen.
+8. Den Ordner `/data` regelmäßig **sichern**.
 
 ## Zugriff von unterwegs
 

@@ -51,6 +51,10 @@ Streamer.bot ── Alert + Variablen ──► Alert-Server :8787 ◄── SSE
 - **Webansichten (Monitoring):** frei zusammengestellte Seiten z. B. fürs Tablet am Tisch – Chat, Ereignisliste,
   Warteschlange, Twitch-Infos, Uhr, Overlays, Bilder und **Knöpfe** (Streamer.bot-Aktionen, Pause, Überspringen …),
   **Blinken und Ping bei Neuem**, Alerts wahlweise mit drauf; geschützt per Passwort oder freigegebenem Gerät
+- **Streamer.bot zentral:** eine WebSocket-Verbindung für alles; Ereignisse einzeln auswählen, Ereignisspeicher und
+  **Ereignisbibliothek** mit allen Variablen (Doku + bei dir gesehen), **Alerts direkt aus Streamer.bot-Ereignissen**
+  mit Filtern (UND/ODER, „alles außer“), Warnungen bei Überschneidungen, Konsole (Status, Aktionen, Credits)
+- **Freigaben:** nur freigegebene Absender (IP oder Schlüssel) dürfen Alerts auslösen
 - **Positionieren mit Einrasten** an Rändern, Mitte und anderen Elementen (Alt = frei)
 - **Ereignisse ohne Anzeige** (z. B. erste Chatnachricht) und ein **Stream-Protokoll** aller Alerts und Ereignisse,
   z. B. für einen Abspann mit allen Chattern
@@ -288,6 +292,19 @@ Widget **„Chat“** an – eine Verbindung für alle Szenen, der Verlauf kommt
 
 GIFs (z. B. von T2/T3-Subs) wahlweise im Chat oder frei positioniert über das Widget **„Chat-GIFs“**.
 Details: [docs/chat.md](docs/chat.md).
+
+---
+
+## Streamer.bot (WebSocket) und Freigaben
+
+Unter **⚙ Verwaltung → Streamer.bot** verbindest du den Server einmal mit dem WebSocket-Server von Streamer.bot,
+wählst Ereignisse aus und siehst Speicher, Bibliothek und Konsole. Alerts können dann statt per Link direkt auf ein
+Ereignis hören, z. B. `Twitch.Cheer` mit Filter `bits ≥ 500`. Details: [docs/streamerbot.md](docs/streamerbot.md).
+
+Unter **⚙ Verwaltung → Freigaben** legst du fest, wer Alerts auslösen darf: ein **System** (IP-Adresse, z. B. der
+Gaming-PC) oder ein **Schlüssel** (`&key=…` am Link bzw. `AlertKey` im C#-Skript). Unbekannte Absender erscheinen
+dort und lassen sich mit einem Klick freigeben. Nach dem Update auf 0.6.0 ist die Sperre zunächst **aus** – erst
+freigeben, dann einschalten.
 
 ---
 

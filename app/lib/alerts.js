@@ -6,9 +6,12 @@ const media = require('./media');
 const { HttpError, log, clampInt, slugName, readJson, debouncedSaver } = require('./util');
 
 const FILE = path.join(cfg.CONFIG_DIR, 'alerts.json');
-const FORMAT = 3; // Formatversion von alerts.json – bei Änderungen hochzählen und unten migrieren
+const FORMAT = 4; // Formatversion von alerts.json – bei Änderungen hochzählen und unten migrieren
 let data = { alerts: [] };
 let saver = null;
+let changeHook = () => {};
+const onChange = (fn) => { changeHook = fn || changeHook; };
+const changed = () => { try { changeHook(); } catch (e) { log(`Alerts: ${e.message}`); } };
 const unknown = new Map(); // empfangene, aber nicht angelegte Alert-Namen
 const lastPick = new Map(); // zuletzt gewähltes Medium pro Alert (für Zufall ohne Wiederholung)
 
@@ -25,6 +28,7 @@ function reload() {
   data = readJson(FILE, { version: FORMAT, alerts: [] });
   if (!Array.isArray(data.alerts)) data.alerts = [];
   migrate();
+  changed();
 }
 
 /** Hebt ältere Datenformate auf den aktuellen Stand (Updates dürfen keine Daten verlieren) */
@@ -40,6 +44,14 @@ function migrate() {
   if (from < 2) {
     for (const a of data.alerts) {
       if (Number.isFinite(Number(a.duration))) a.duration = Math.round(Number(a.duration) / 100) / 10;
+    }
+  }
+  // Format 3 -> 4: Quelle (Link / WebSocket / beides), Streamer.bot-Ereignis und Filter
+  if (from < 4) {
+    for (const a of data.alerts) {
+      if (!a.source) a.source = 'link';
+      if (a.wsEvent === undefined) a.wsEvent = '';
+      if (!a.filter) a.filter = { mode: 'und', invert: false, conds: [] };
     }
   }
   // Format 2 -> 3: zusätzlicher Sound (parallel zum Medium), Originalton stumm, Ende-Regel
@@ -130,6 +142,115 @@ function cleanVars(input) {
   return out;
 }
 
+// ------------------------------------------------------------ Filter (WebSocket-Auslöser)
+const SOURCES = ['link', 'ws', 'beide'];
+const OPS = ['gleich', 'ungleich', 'enthaelt', 'beginnt', 'groesser', 'groessergleich', 'kleiner', 'kleinergleich', 'leer', 'nichtleer'];
+const OP_TEXT = {
+  gleich: '=', ungleich: '≠', enthaelt: 'enthält', beginnt: 'beginnt mit', groesser: '>', groessergleich: '≥',
+  kleiner: '<', kleinergleich: '≤', leer: 'ist leer', nichtleer: 'ist nicht leer',
+};
+function normFilter(f) {
+  const o = f && typeof f === 'object' ? f : {};
+  return {
+    mode: o.mode === 'oder' ? 'oder' : 'und',
+    invert: o.invert === true,
+    conds: (Array.isArray(o.conds) ? o.conds : []).slice(0, 20).map((c) => ({
+      var: String((c && c.var) || '').replace(/[^A-Za-z0-9_.-]/g, '').slice(0, 120),
+      op: OPS.includes(c && c.op) ? c.op : 'gleich',
+      value: String((c && c.value) ?? '').slice(0, 200),
+    })).filter((c) => c.var),
+  };
+}
+const condText = (c) => `${c.var} ${OP_TEXT[c.op]}${['leer', 'nichtleer'].includes(c.op) ? '' : ` ${c.value}`}`;
+function testCond(c, flat) {
+  const raw = flat[c.var];
+  const v = raw === undefined || raw === null ? '' : String(raw);
+  const a = v.toLowerCase();
+  const b = String(c.value).toLowerCase();
+  const na = Number(v);
+  const nb = Number(c.value);
+  const num = v !== '' && Number.isFinite(na) && c.value !== '' && Number.isFinite(nb);
+  switch (c.op) {
+    case 'gleich': return num ? na === nb : a === b;
+    case 'ungleich': return num ? na !== nb : a !== b;
+    case 'enthaelt': return a.includes(b);
+    case 'beginnt': return a.startsWith(b);
+    case 'groesser': return num && na > nb;
+    case 'groessergleich': return num && na >= nb;
+    case 'kleiner': return num && na < nb;
+    case 'kleinergleich': return num && na <= nb;
+    case 'leer': return v === '';
+    case 'nichtleer': return v !== '';
+    default: return false;
+  }
+}
+/** Filter auswerten: { match, results: [{ text, value, ok }] } – ohne Bedingungen passt alles */
+function evalFilter(filter, flat = {}) {
+  const f = normFilter(filter);
+  const results = f.conds.map((c) => ({ text: condText(c), value: flat[c.var] === undefined ? '(fehlt)' : String(flat[c.var]), ok: testCond(c, flat) }));
+  let match = !results.length || (f.mode === 'oder' ? results.some((r) => r.ok) : results.every((r) => r.ok));
+  if (f.invert) match = !match;
+  return { match, results, invert: f.invert, mode: f.mode };
+}
+/** Schließen sich zwei Filter sicher aus? (sonst können beide Alerts beim selben Ereignis auslösen) */
+function exclusive(fa, fb) {
+  const A = normFilter(fa);
+  const B = normFilter(fb);
+  if (A.invert || B.invert || A.mode !== 'und' || B.mode !== 'und') return false;
+  const range = (conds) => {
+    const r = { lo: -Infinity, loIn: true, hi: Infinity, hiIn: true, eq: null, neq: [] };
+    for (const c of conds) {
+      const n = Number(c.value);
+      if (c.op === 'gleich') r.eq = c.value.toLowerCase();
+      else if (c.op === 'ungleich') r.neq.push(c.value.toLowerCase());
+      else if (Number.isFinite(n) && c.value !== '') {
+        if (c.op === 'groesser' && n >= r.lo) { r.lo = n; r.loIn = false; }
+        if (c.op === 'groessergleich' && n > r.lo) { r.lo = n; r.loIn = true; }
+        if (c.op === 'kleiner' && n <= r.hi) { r.hi = n; r.hiIn = false; }
+        if (c.op === 'kleinergleich' && n < r.hi) { r.hi = n; r.hiIn = true; }
+      }
+    }
+    return r;
+  };
+  const inRange = (x, r) => {
+    const n = Number(x);
+    if (!Number.isFinite(n)) return true;
+    return (n > r.lo || (r.loIn && n === r.lo)) && (n < r.hi || (r.hiIn && n === r.hi));
+  };
+  const vars = new Set([...A.conds.map((c) => c.var), ...B.conds.map((c) => c.var)]);
+  for (const v of vars) {
+    const ra = range(A.conds.filter((c) => c.var === v));
+    const rb = range(B.conds.filter((c) => c.var === v));
+    if (ra.eq !== null && rb.eq !== null && ra.eq !== rb.eq) return true;
+    if (ra.eq !== null && rb.neq.includes(ra.eq)) return true;
+    if (rb.eq !== null && ra.neq.includes(rb.eq)) return true;
+    if (ra.eq !== null && !inRange(ra.eq, rb)) return true;
+    if (rb.eq !== null && !inRange(rb.eq, ra)) return true;
+    const lo = Math.max(ra.lo, rb.lo);
+    const hi = Math.min(ra.hi, rb.hi);
+    if (lo > hi) return true;
+    if (lo === hi && !((ra.lo < lo || ra.loIn) && (rb.lo < lo || rb.loIn) && (ra.hi > hi || ra.hiIn) && (rb.hi > hi || rb.hiIn))) return true;
+  }
+  return false;
+}
+const filterText = (f) => {
+  const n = normFilter(f);
+  if (!n.conds.length) return n.invert ? 'nie (alles außer: alles)' : 'jedes Ereignis';
+  return `${n.invert ? 'alles außer: ' : ''}${n.conds.map(condText).join(n.mode === 'oder' ? ' ODER ' : ' UND ')}`;
+};
+/** Andere aktive Alerts, die beim selben Ereignis ebenfalls auslösen können */
+function overlapsFor(alert) {
+  if (!alert || !alert.enabled || alert.source === 'link' || !alert.wsEvent) return [];
+  return data.alerts.filter((o) => o.name !== alert.name && o.enabled && o.source !== 'link' && o.wsEvent === alert.wsEvent && !exclusive(alert.filter, o.filter))
+    .map((o) => ({ name: o.name, filter: filterText(o.filter) }));
+}
+/** Aktive Alerts mit WebSocket-Auslöser, gruppiert nach Ereignis */
+function wsTriggers() {
+  const out = {};
+  for (const a of data.alerts) if (a.enabled && a.source !== 'link' && a.wsEvent) (out[a.wsEvent] = out[a.wsEvent] || []).push(a.name);
+  return out;
+}
+
 // ------------------------------------------------------------ Definitionen
 /** Wann endet ein Alert mit zusätzlichem Sound? Liegen beide Längen höchstens END_TOLERANCE auseinander, zählt immer das Längere. */
 const END_WITH = ['media', 'sound'];
@@ -156,6 +277,10 @@ function normalize(input, existing, { requireName = true } = {}) {
     soundVolume: clampInt(input.soundVolume, 0, 100, clampInt(input.volume, 0, 100, cfg.DEFAULT_VOLUME)),
     mediaMuted: input.mediaMuted === true, // Originalton von Video/HTML stumm
     endWith: END_WITH.includes(input.endWith) ? input.endWith : '', // '' = das Längere zählt
+    // Auslöser: Link (/alert), WebSocket (Streamer.bot-Ereignis mit Filter) oder beides
+    source: SOURCES.includes(input.source) ? input.source : 'link',
+    wsEvent: /^[A-Za-z0-9]+\.[A-Za-z0-9]+$/.test(String(input.wsEvent || '')) ? String(input.wsEvent) : '',
+    filter: normFilter(input.filter),
     duration: durationSec(input.duration),
     style: String(input.style || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40),
     htmlParams: String(input.htmlParams || '').replace(/[\r\n]/g, '').slice(0, 500),
@@ -183,6 +308,7 @@ function save(originalName, input) {
   else data.alerts.push(alert);
   unknown.delete(alert.name);
   saver.now();
+  changed();
   return alert;
 }
 
@@ -191,6 +317,7 @@ function remove(name) {
   if (!a) throw new HttpError(404, `Alert „${name}“ nicht gefunden`);
   data.alerts.splice(data.alerts.indexOf(a), 1);
   saver.now();
+  changed();
 }
 
 function recordReceived(alert, vars) {
@@ -304,7 +431,7 @@ function buildPlayable(def, vars = {}, key = def.name || '') {
 const flush = () => saver && saver.flush();
 
 module.exports = {
-  init, reload, FILE, flush, END_TOLERANCE, placeholders, renderTemplate, renderParams, cleanVars, normalize, list, get, save, remove, DEFAULT_LAYOUT,
+  init, reload, FILE, flush, END_TOLERANCE, onChange, evalFilter, exclusive, overlapsFor, wsTriggers, filterText, normFilter, OPS, SOURCES, placeholders, renderTemplate, renderParams, cleanVars, normalize, list, get, save, remove, DEFAULT_LAYOUT,
   recordReceived, recordUnknown, listUnknown, dismissUnknown,
   mediaUsage, renameMediaRefs, removeMediaRefs, buildPlayable,
 };

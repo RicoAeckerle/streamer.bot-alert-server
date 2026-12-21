@@ -14,6 +14,9 @@
   <div class="pills">
     <span id="obsPill" class="pill">…</span>
     <a id="queuePill" class="pill pill-link" href="#queue" title="Warteschlange &amp; Verlauf öffnen">…</a>
+    <button id="warnPill" class="pill pill-warn" hidden>⚠ Warnungen</button>
+    <button id="infoPill" class="pill pill-info" hidden>ℹ Ereignis-Infos</button>
+    <a id="sendersPill" class="pill pill-link pill-hint" href="#senders" hidden>🔓 Freigaben: Sperre aus</a>
   </div>
   <div class="top-actions">
     <button id="pauseBtn" class="btn sec" title="Alerts sammeln statt abspielen">⏸ Pausieren</button>
@@ -39,13 +42,26 @@
   <div class="tab-menu" data-menu="verwaltung">
     <button type="button" class="tab-menu-btn" data-label="⚙ Verwaltung">⚙ Verwaltung ▾</button>
     <div class="tab-menu-list" hidden>
+      <a href="#streamerbot" data-tab="streamerbot">Streamer.bot</a>
       <a href="#chat" data-tab="chat">Chat</a>
       <a href="#style" data-tab="style">Aussehen</a>
       <a href="#mcp" data-tab="mcp">KI-Zugriff</a>
+      <a href="#senders" data-tab="senders">Freigaben</a>
       <a href="#setup" data-tab="setup">Einrichtung</a>
     </div>
   </div>
 </nav>
+</div>
+
+<!-- Meldungen: Warnungen und Ereignis-Infos -->
+<div id="noticeModal" class="modal" hidden>
+  <div class="modal-box">
+    <div class="panel-head">
+      <div class="btn-row"><button class="btn small" data-nt="warnungen">⚠ Warnungen</button><button class="btn small sec" data-nt="infos">ℹ Ereignis-Infos</button></div>
+      <div class="btn-row"><button class="btn small sec" id="noticeAll">Alle bestätigen</button><button class="btn small sec" id="noticeClose">Schließen</button></div>
+    </div>
+    <div id="noticeList"></div>
+  </div>
 </div>
 
 <main>
@@ -81,9 +97,28 @@
               <input id="fStyle" placeholder="z.B. sub">
             </label>
           </div>
+          <div class="sub-box ws-box">
+            <div class="grid3">
+              <label>Auslöser <small>wie kommt der Alert?</small>
+                <select id="fSource"><option value="link">Link / C#-Skript</option><option value="ws">Streamer.bot-WebSocket</option><option value="beide">beides</option></select></label>
+              <label id="fWsEventRow">Streamer.bot-Ereignis <small>z.B. Twitch.Cheer</small>
+                <input id="fWsEvent" list="fWsEventList" placeholder="Ereignis wählen …" spellcheck="false"><datalist id="fWsEventList"></datalist></label>
+              <div id="fWsTestRow" class="field" style="align-self:end"><button type="button" class="btn small sec" id="fWsTest">▶ Mit Beispiel testen</button></div>
+            </div>
+            <div id="fFilterBox">
+              <div class="label">Filter <small>leer = jedes Ereignis dieser Art</small>
+                <select id="fFilterMode" class="small-input inline"><option value="und">alle Bedingungen (UND)</option><option value="oder">mindestens eine (ODER)</option></select>
+                <label class="check inline"><input type="checkbox" id="fFilterInvert"> alles außer</label></div>
+              <div id="fConds"></div>
+              <button type="button" class="btn small sec" id="fCondAdd">+ Bedingung</button>
+              <datalist id="fVarList"></datalist>
+              <div id="fWsResult" class="hint"></div>
+            </div>
+          </div>
           <div class="field sb-link">
             <div class="label">Link für Streamer.bot <small>in Streamer.bot als <i>Fetch URL</i> einfügen – über den Link kommen nur diese Variablen an; das C#-Skript (Einrichtung) schickt alle</small></div>
-            <div class="copy-row"><code id="fSbLink">–</code><button type="button" class="btn small sec" data-copy="fSbLink">Kopieren</button></div>
+            <div class="copy-row"><code id="fSbLink">–</code><button type="button" class="btn small sec" data-copy="fSbLink">Kopieren</button>
+              <select id="fSbKey" class="small-input" title="Freigabe-Schlüssel anhängen (Verwaltung → Freigaben)"><option value="">ohne Schlüssel</option></select></div>
           </div>
           <label>Text-Vorlage
             <small><code>{user}</code> Variable · <code>{user|Jemand}</code> mit Ersatzwert · <code>**…**</code> hervorheben · Enter = neue Zeile</small>
@@ -547,21 +582,11 @@
     <div class="mcp-layout">
       <div class="panel">
         <div class="panel-head">
-          <h2>Verbindung zu Streamer.bot</h2>
+          <h2>Chat</h2>
           <span id="chatStatus" class="status"></span>
         </div>
         <p id="chatStatusText" class="hint"></p>
-        <label class="switch-row"><input type="checkbox" id="chatEnabled"> Chat aus Streamer.bot holen</label>
-        <div class="grid2">
-          <label>Adresse des Gaming-PCs <small>IP oder Name, auf dem Streamer.bot läuft</small>
-            <input id="chatHost" placeholder="z.B. 192.168.178.20"></label>
-          <label>Port <small>WebSocket-Server in Streamer.bot</small>
-            <input id="chatPort" type="number" min="1" max="65535" placeholder="8080"></label>
-          <label>Passwort <small>nur falls in Streamer.bot „Authentication“ aktiv ist</small>
-            <input id="chatPassword" type="password" autocomplete="new-password" placeholder=""></label>
-          <label>Twitch-Kanal-ID <small>optional – wird sonst von Streamer.bot geholt</small>
-            <input id="chatTwitchId" placeholder="automatisch"></label>
-        </div>
+        <label class="switch-row"><input type="checkbox" id="chatUse"> Chat verwenden <small>(abonniert die Chat-Ereignisse bei Streamer.bot – Verbindung unter <a href="#streamerbot">Verwaltung → Streamer.bot</a>)</small></label>
         <div class="field">
           <div class="label">Emotes von Drittanbietern <small>lädt der Server aus dem Internet (Kanal + global)</small></div>
           <label class="switch-row"><input type="checkbox" id="chat7tv"> 7TV</label>
@@ -582,7 +607,7 @@
             Address <code>0.0.0.0</code>, Port <code>8080</code>, Endpoint <code>/</code>, ✅ <i>Auto Start</i>, dann <i>Start Server</i>.
             <small class="hint">Bei <code>127.0.0.1</code> ist der Server nur auf dem Gaming-PC selbst erreichbar.</small></li>
           <li>Falls die Windows-Firewall fragt: Zugriff im <b>privaten</b> Netzwerk erlauben.</li>
-          <li>Hier links die Adresse des Gaming-PCs eintragen, „Chat aus Streamer.bot holen“ anhaken, <b>Speichern</b> (Speicherleiste).
+          <li>Unter <a href="#streamerbot">Verwaltung → Streamer.bot</a> die Adresse des Gaming-PCs eintragen, „Mit Streamer.bot verbinden“ anhaken, <b>Speichern</b> (Speicherleiste).
             Der Status muss auf <b>verbunden</b> springen.</li>
           <li><b>OBS:</b> Browserquelle (1920 × 1080) mit
             <div class="copy-row"><code id="chatViewUrl"></code><button class="btn small sec" data-copy="chatViewUrl">Kopieren</button></div>
@@ -627,6 +652,97 @@
         </div>
         <p class="hint">Zur Fehlersuche: So kommen die Ereignisse bei Twitch-Funktionen wie GIFs an. Bei falscher Darstellung diese Daten kopieren.</p>
         <div id="chatRaw" class="chat-raw"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ STREAMER.BOT (zentral) -->
+  <section id="tab-streamerbot" class="tab" hidden>
+    <div class="mcp-layout">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Verbindung</h2>
+          <span id="sbStatus" class="status"></span>
+        </div>
+        <p id="sbStatusText" class="hint"></p>
+        <label class="switch-row"><input type="checkbox" id="chatEnabled"> Mit Streamer.bot verbinden</label>
+        <div class="grid2">
+          <label>Adresse des Gaming-PCs <small>IP oder Name, auf dem Streamer.bot läuft</small>
+            <input id="chatHost" placeholder="z.B. 192.168.178.20"></label>
+          <label>Port <small>WebSocket-Server in Streamer.bot</small>
+            <input id="chatPort" type="number" min="1" max="65535" placeholder="8080"></label>
+          <label>Passwort <small>nur falls in Streamer.bot „Authentication“ aktiv ist</small>
+            <input id="chatPassword" type="password" autocomplete="new-password" placeholder=""></label>
+          <label>Twitch-Kanal-ID <small>optional – wird sonst von Streamer.bot geholt</small>
+            <input id="chatTwitchId" placeholder="automatisch"></label>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><h2>Konsole</h2><label class="switch-row" style="margin:0"><input type="checkbox" id="sbRawToggle"> Rohdaten</label></div>
+        <div class="btn-row">
+          <button class="btn small sec" id="sbStatusBtn">Status abfragen</button>
+          <button class="btn small sec" id="sbActionsBtn">Aktionen auflisten</button>
+          <button class="btn small sec" id="sbCreditsBtn">Credits abrufen</button>
+          <button class="btn small sec" id="sbCreditsTest" title="Füllt die Credits in Streamer.bot mit Testdaten – überschreibt die gesammelten Credits!">Credits: Testdaten</button>
+          <button class="btn small sec" id="sbCreditsClear">Credits zurücksetzen</button>
+        </div>
+        <div class="copy-row"><input id="sbActionName" class="small-input" placeholder="Aktion: Name oder ID"><button class="btn small warn" id="sbActionRun">Aktion auslösen</button></div>
+        <input id="sbActionFilter" class="small-input" placeholder="Aktionen durchsuchen …" hidden>
+        <div id="sbConsole" class="sb-console"><p class="hint">Antworten von Streamer.bot erscheinen hier.</p></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h2>Ereignisse <small class="hint">angehakte Ereignisse werden abonniert und gespeichert – sonst passiert damit nichts. Grau = von Chat, Webansichten oder Alerts benötigt.</small></h2>
+        <input id="sbEvFilter" class="small-input" placeholder="Suchen …">
+      </div>
+      <p id="sbDocsInfo" class="hint"></p>
+      <div id="sbEvents" class="sb-events"></div>
+    </div>
+
+    <div class="mcp-layout">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Ereignisspeicher <small class="hint">letzte 2000</small></h2>
+          <div class="btn-row"><select id="sbStoreType" class="small-input"><option value="">alle Arten</option></select>
+            <button class="btn small sec" id="sbStoreRefresh">Aktualisieren</button><button class="btn small sec" id="sbStoreClear">Leeren</button></div>
+        </div>
+        <div id="sbStore" class="chat-raw"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Ereignisbibliothek <small class="hint">je Art der Aufbau mit Variablen statt Werten</small></h2>
+          <input id="sbLibFilter" class="small-input" placeholder="Suchen …"></div>
+        <div id="sbLib" class="sb-lib"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ FREIGABEN -->
+  <section id="tab-senders" class="tab" hidden>
+    <div class="panel">
+      <div class="panel-head">
+        <h2>Freigaben <small class="hint">nur freigegebene Absender dürfen Alerts, Ereignisse und Steuerbefehle auslösen</small></h2>
+        <label class="switch"><input type="checkbox" id="sndEnforce"><span>Nur freigegebene Absender</span></label>
+      </div>
+      <p id="sndHint" class="hint"></p>
+      <p class="hint">Geschützt: <code>/alert</code>, <code>/event</code>, <code>/skip</code>, <code>/clear</code>, Widget starten/stoppen, Stream-Protokoll zurücksetzen.
+        Offen (zum Anschauen): Overlays, Medien, Chat-Verlauf, Webansichten, „Alert fertig“ aus OBS. Verwaltung, KI-Zugriff und
+        Alerts über den Streamer.bot-WebSocket sind nicht betroffen.</p>
+    </div>
+    <div class="mcp-layout">
+      <div class="panel">
+        <h2>Unbekannte Absender</h2>
+        <div id="sndUnknown"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Freigegeben</h2></div>
+        <div id="sndApproved"></div>
+        <h3>Hinzufügen</h3>
+        <div class="copy-row"><input id="sndKeyName" class="small-input" placeholder="Name, z.B. Stream Deck"><button class="btn small" id="sndKeyCreate">🔑 Schlüssel erzeugen</button></div>
+        <div class="copy-row"><input id="sndIp" class="small-input" placeholder="IP, z.B. 192.168.178.20"><input id="sndIpName" class="small-input" placeholder="Name"><button class="btn small sec" id="sndIpAdd">System freigeben</button></div>
+        <p class="hint">Schlüssel an Links anhängen: <code>&amp;key=…</code> – im C#-Skript bei <code>AlertKey</code> eintragen. System (IP) = alles von diesem Rechner; braucht eine feste IP (DHCP-Reservierung im Router).</p>
       </div>
     </div>
   </section>
@@ -739,6 +855,8 @@
         <li>Neue Aktion <b>„Alert senden“</b> (ohne Trigger) → Sub-Action <i>Core → C# → Execute C# Code</i>.</li>
         <li>Code einfügen: <a class="btn small" href="/api/streamerbot.cs">⬇ SendAlert.cs herunterladen</a> – die Adresse dieses Servers ist bereits eingetragen:
           <div class="copy-row"><code id="alertUrl"></code></div>
+          Nutzt du <a href="#senders">Freigaben</a> mit Schlüssel: im Skript bei <code>AlertKey</code> eintragen (bei Freigabe per IP leer lassen).
+          Alternative ohne Skript: Alerts direkt auf Streamer.bot-Ereignisse hören lassen (Alert → Auslöser „WebSocket“, siehe <a href="#streamerbot">Streamer.bot</a>).
         </li>
         <li>Unten im C#-Fenster den Reiter <i>References</i> öffnen → Rechtsklick in die Liste → <i>Add reference from file…</i> →
           <code>C:\Windows\Microsoft.NET\Framework64\v4.0.30319\System.dll</code> auswählen.

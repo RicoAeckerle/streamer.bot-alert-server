@@ -130,6 +130,8 @@ Diese Infos bekommt der KI-Client beim Verbinden auch direkt vom Server (MCP-`in
 | `create_widget` | Anlegen | neues Widget aus Dateien |
 | `list_overlays`, `get_overlay` | Lesen | Overlays (Zusammenstellungen je Browserquelle) mit ihren Widget-Instanzen |
 | `create_overlay` | Anlegen | neues Overlay (leer oder als Kopie), Adresse `/overlay/<name>` |
+| `list_sb_events` | Lesen | Ereignisbibliothek: Streamer.bot-Ereignisarten und ihre Variablen (für WebSocket-Alerts) |
+| `get_credits` | Lesen | Credits aus Streamer.bot |
 | `list_views`, `get_view` | Lesen | Webansichten (Monitoring, `/ansicht/<link>`) mit Elementen und den verfügbaren Elementtypen |
 | `create_view` | Anlegen | neue Webansicht (Name, Größe, Zugriff, Alerts, Elemente) |
 | `update_view`, `set_views_enabled` | Bearbeiten | Webansicht ändern (Elementliste ersetzen), Funktion ein-/ausschalten |

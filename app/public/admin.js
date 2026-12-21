@@ -479,7 +479,7 @@
   })();
 
   // ================================================================ Tabs
-  const TABS = ['alerts', 'media', 'overlays', 'widgets', 'chat', 'queue', 'views', 'style', 'mcp', 'setup'];
+  const TABS = ['alerts', 'media', 'overlays', 'widgets', 'streamerbot', 'chat', 'queue', 'views', 'style', 'mcp', 'senders', 'setup'];
   function showTab(name) {
     if (!TABS.includes(name)) name = 'alerts';
     if (name !== currentTab && typeof saveBar !== 'undefined' && !saveBar.confirmLeave('Seite wechseln und ungespeicherte Änderungen verwerfen?')) {
@@ -509,6 +509,8 @@
     if (name === 'queue') { renderQueue(true); loadSession(); }
     if (name === 'widgets') loadWidgets();
     if (name === 'views') loadViews(true);
+    if (name === 'streamerbot') { sbSelected = null; loadSb(); }
+    if (name === 'senders') loadSenders();
     requestAnimationFrame(scalePreviews);
     if (typeof saveBar !== 'undefined') saveBar.refresh();
   }
@@ -587,7 +589,8 @@
   }
   const ALERT_SPEC = [['name', 'Name'], ['enabled', 'aktiv'], ['text', 'Text-Vorlage'], ['volume', 'Lautstärke'], ['duration', 'Dauer (s)'],
     ['media', 'Medien'], ['mediaMuted', 'Originalton stumm'], ['sounds', 'Zusätzlicher Sound'], ['soundVolume', 'Lautstärke Sound'],
-    ['endWith', 'Ende (Medium/Sound)'], ['htmlParams', 'HTML-Parameter'], ['style', 'Style'], ['testVars', 'Testwerte']];
+    ['endWith', 'Ende (Medium/Sound)'], ['source', 'Auslöser'], ['wsEvent', 'Streamer.bot-Ereignis'], ['filter', 'Filter'],
+    ['htmlParams', 'HTML-Parameter'], ['style', 'Style'], ['testVars', 'Testwerte']];
   saveTargets.alerts = {
     empty: 'Kein Alert ausgewählt',
     active: () => !!draft,
@@ -637,6 +640,7 @@
     draft = {
       name: '', enabled: true, media: [], text: '', volume: 100, duration: info.defaultDuration || 6,
       sounds: [], soundVolume: 100, mediaMuted: false, endWith: '',
+      source: 'link', wsEvent: '', filter: { mode: 'und', invert: false, conds: [] },
       style: '', htmlParams: '', layout: { media: { ...LAYOUT_DEFAULT.media }, text: { ...LAYOUT_DEFAULT.text } },
       testVars: {}, lastVars: null, lastVarsAt: null, ...prefill,
     };
@@ -670,6 +674,15 @@
     $('#fSoundVolume').value = draft.soundVolume;
     $('#sndVolVal').textContent = draft.soundVolume + ' %';
     $$('#endAsk input[name=endWith]').forEach((r) => (r.checked = r.value === draft.endWith));
+    if (!draft.source) draft.source = 'link';
+    if (!draft.filter) draft.filter = { mode: 'und', invert: false, conds: [] };
+    $('#fSource').value = draft.source;
+    $('#fWsEvent').value = draft.wsEvent || '';
+    $('#fFilterMode').value = draft.filter.mode || 'und';
+    $('#fFilterInvert').checked = !!draft.filter.invert;
+    $('#fWsResult').textContent = '';
+    renderConds();
+    updateWsUi();
     if (!draft.layout) draft.layout = { media: { ...LAYOUT_DEFAULT.media }, text: { ...LAYOUT_DEFAULT.text } };
     if (selected !== '__new') alertBase = clone(draft);
     fillLayoutRow($('#alertLayout [data-target=media]'), draft.layout.media);
@@ -761,7 +774,8 @@
     const name = slugify($('#fName').value) || 'name';
     const keys = [...new Set([...placeholders($('#fText').value), ...placeholders($('#fHtmlParams').value)])];
     const q = keys.map((k) => `&${encodeURIComponent(k)}=%${k === 'user' ? 'userName' : k}%`).join('');
-    $('#fSbLink').textContent = `${pubBase()}/alert?alert=${encodeURIComponent(name)}${q}`;
+    const key = $('#fSbKey').value;
+    $('#fSbLink').textContent = `${pubBase()}/alert?alert=${encodeURIComponent(name)}${q}${key ? `&key=${encodeURIComponent(key)}` : ''}`;
   }
 
   function readEditor() {
@@ -777,6 +791,12 @@
     draft.sounds = $$('#fSounds input:checked').map((i) => i.value);
     draft.soundVolume = parseInt($('#fSoundVolume').value, 10);
     draft.endWith = ($('#endAsk input[name=endWith]:checked') || {}).value || '';
+    draft.source = $('#fSource').value;
+    draft.wsEvent = $('#fWsEvent').value.trim();
+    draft.filter = {
+      mode: $('#fFilterMode').value, invert: $('#fFilterInvert').checked,
+      conds: $$('#fConds .cond-row').map((r) => ({ var: $('[data-c=var]', r).value.trim(), op: $('[data-c=op]', r).value, value: $('[data-c=value]', r).value })).filter((c) => c.var),
+    };
     $$('#testFields input').forEach((i) => (draft.testVars[i.dataset.key] = i.value));
     return draft;
   }
@@ -787,7 +807,7 @@
     if (e.target.id === 'fVolume') $('#volVal').textContent = e.target.value + ' %';
     if (e.target.id === 'fSoundVolume') $('#sndVolVal').textContent = e.target.value + ' %';
     if (e.target.closest('#fMedia, #fSounds, #endAsk') || e.target.id === 'fDuration') updateSoundOpts();
-    if (['fText', 'fHtmlParams', 'fName'].includes(e.target.id)) updateSbLink();
+    if (['fText', 'fHtmlParams', 'fName', 'fSbKey'].includes(e.target.id)) updateSbLink();
     if (e.target.id === 'fText' || e.target.id === 'fHtmlParams') {
       readEditor();
       renderTestFields();
@@ -920,6 +940,85 @@
     $('#endWarn').hidden = !(ask && !chosen);
   }
 
+  // ---------------- Auslöser: Link / WebSocket (Ereignis + Filter)
+  const OP_LABEL = { gleich: '=', ungleich: '≠', enthaelt: 'enthält', beginnt: 'beginnt mit', groesser: '>', groessergleich: '≥', kleiner: '<', kleinergleich: '≤', leer: 'ist leer', nichtleer: 'ist nicht leer' };
+  let wsTypes = null;
+  async function loadWsTypes() {
+    if (wsTypes) return;
+    try {
+      const r = await api('GET', '/api/streamerbot');
+      wsTypes = Object.entries(r.docSources || {}).flatMap(([src, l]) => l.map((e) => `${src}.${e}`)).sort();
+      $('#fWsEventList').innerHTML = wsTypes.map((t) => `<option value="${esc(t)}">`).join('');
+    } catch (_) { wsTypes = []; }
+  }
+  let keysForLink = null;
+  async function loadLinkKeys() {
+    if (keysForLink) return;
+    try {
+      const r = await api('GET', '/api/senders');
+      keysForLink = r.approved.filter((a) => a.kind === 'key');
+      const cur = $('#fSbKey').value;
+      $('#fSbKey').innerHTML = '<option value="">ohne Schlüssel</option>' + keysForLink.map((k) => `<option value="${esc(k.key)}" ${k.key === cur ? 'selected' : ''}>🔑 ${esc(k.name)}</option>`).join('');
+    } catch (_) { keysForLink = []; }
+  }
+  function renderConds() {
+    const conds = (draft.filter && draft.filter.conds) || [];
+    $('#fConds').innerHTML = conds.map((c, i) => `<div class="cond-row" data-i="${i}">
+      <input class="small-input" data-c="var" list="fVarList" value="${esc(c.var)}" placeholder="Variable, z.B. bits">
+      <select class="small-input" data-c="op">${Object.entries(OP_LABEL).map(([k, l]) => `<option value="${k}" ${k === c.op ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+      <input class="small-input" data-c="value" value="${esc(c.value)}" placeholder="Wert" ${['leer', 'nichtleer'].includes(c.op) ? 'hidden' : ''}>
+      <button type="button" class="btn small sec" data-del>✕</button></div>`).join('');
+  }
+  async function updateWsUi() {
+    const src = $('#fSource').value;
+    const ws = src !== 'link';
+    $('#fWsEventRow').hidden = !ws;
+    $('#fWsTestRow').hidden = !ws;
+    $('#fFilterBox').hidden = !ws;
+    $('.sb-link').hidden = src === 'ws';
+    loadLinkKeys();
+    if (!ws) { renderLastVars(); return; }
+    await loadWsTypes();
+    const t = $('#fWsEvent').value.trim();
+    if (t && (!wsTypes.length || wsTypes.includes(t))) {
+      try {
+        const en = await libEntry(t);
+        $('#fVarList').innerHTML = en.vars.map((v) => `<option value="${esc(v.path)}">${esc(v.example || '')}</option>`).join('');
+      } catch (_) { /* egal */ }
+    }
+    renderLastVars();
+  }
+  $('#fSource').addEventListener('change', () => { readEditor(); updateWsUi(); setDirty(true); });
+  $('#fWsEvent').addEventListener('change', () => { readEditor(); updateWsUi(); setDirty(true); });
+  $('#fCondAdd').onclick = () => {
+    readEditor();
+    draft.filter.conds.push({ var: '', op: 'gleich', value: '' });
+    renderConds();
+    $('#fConds .cond-row:last-child [data-c=var]').focus();
+  };
+  $('#fConds').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-del]');
+    if (!b) return;
+    readEditor();
+    draft.filter.conds.splice(Number(b.closest('.cond-row').dataset.i), 1);
+    renderConds();
+    setDirty(true);
+  });
+  $('#fConds').addEventListener('change', (e) => {
+    if (e.target.dataset.c === 'op') $('[data-c=value]', e.target.closest('.cond-row')).hidden = ['leer', 'nichtleer'].includes(e.target.value);
+    setDirty(true);
+  });
+  $('#fWsTest').onclick = async () => {
+    try {
+      const r = await api('POST', '/api/alerts/ws-test', { alert: readEditor() });
+      const why = r.results.length ? ` – ${r.results.map((x) => `${x.text}: ${x.value} ${x.ok ? '✓' : '✗'}`).join(' · ')}${r.invert ? ' (alles außer)' : ''}` : '';
+      $('#fWsResult').innerHTML = `${r.from === 'ereignis' ? `Letztes echtes Ereignis (${fmtAgo(r.at)})` : 'Beispielwerte (noch kein echtes Ereignis gespeichert)'}: `
+        + `<b class="${r.match ? 'ok-text' : 'bad-text'}">${r.match ? '✓ würde auslösen' : '✗ würde nicht auslösen'}</b>${esc(why)}`;
+      (r.warnings || []).forEach((w) => toast(w, 'warn'));
+      previewPlay(r.alert);
+    } catch (e) { fail(e); }
+  };
+
   function renderTestFields() {
     const keys = templateKeys();
     const box = $('#testFields');
@@ -935,16 +1034,24 @@
   }
 
   function renderLastVars() {
-    const lv = draft.lastVars;
-    $('#lastVarsBox').hidden = !lv;
-    if (!lv) return;
-    $('#lastVarsAt').textContent = draft.lastVarsAt ? `(${fmtAgo(draft.lastVarsAt)})` : '';
+    const lv = draft.lastVars || {};
+    const ws = draft.source !== 'link' && draft.wsEvent && sbLibCache[draft.wsEvent];
+    const libVars = ws ? sbLibCache[draft.wsEvent].vars : [];
+    $('#lastVarsBox').hidden = !draft.lastVars && !libVars.length;
+    if ($('#lastVarsBox').hidden) return;
+    $('#lastVarsAt').textContent = draft.lastVarsAt ? `(${fmtAgo(draft.lastVarsAt)})` : ws ? `(${draft.wsEvent})` : '';
     const f = $('#varFilter').value.trim().toLowerCase();
-    $('#lastVarsTable').innerHTML = Object.keys(lv)
-      .sort((a, b) => a.localeCompare(b))
-      .filter((k) => !f || k.toLowerCase().includes(f) || String(lv[k]).toLowerCase().includes(f))
-      .map((k) => `<tr data-key="${esc(k)}"><td><button type="button" class="var-btn">{${esc(k)}}</button></td><td>${esc(lv[k])}</td></tr>`)
-      .join('');
+    const meta = Object.fromEntries(libVars.map((v) => [v.path, v]));
+    const removed = new Set(draft.__removed || []);
+    const added = new Set(draft.__added || []);
+    const keys = [...new Set([...Object.keys(lv), ...libVars.map((v) => v.path), ...removed])].sort((a, b) => a.localeCompare(b));
+    $('#lastVarsTable').innerHTML = keys
+      .filter((k) => !f || k.toLowerCase().includes(f) || String(lv[k] ?? '').toLowerCase().includes(f))
+      .map((k) => {
+        const m = meta[k];
+        const tags = `${m && m.doc ? '<span class="tag">Doku</span>' : ''}${m && m.seen ? '<span class="tag ok">gesehen</span>' : ''}${added.has(k) ? '<span class="tag new">neu</span>' : ''}${removed.has(k) ? '<span class="tag bad">weggefallen</span>' : ''}`;
+        return `<tr data-key="${esc(k)}" class="${removed.has(k) ? 'removed' : ''}"><td><button type="button" class="var-btn">{${esc(k)}}</button> ${tags}</td><td>${esc(lv[k] ?? (m ? m.example : ''))}</td></tr>`;
+      }).join('');
     markUsedVars();
   }
   function markUsedVars() {
@@ -1006,9 +1113,10 @@
     if (!isNew && draft.name !== selected &&
         !confirm(`Alert von „${selected}“ in „${draft.name}“ umbenennen?\nStreamer.bot muss dann den neuen Namen senden.`)) return;
     try {
-      const r = await api('POST', '/api/alerts/save', { originalName: isNew ? null : selected, alert: draft });
+      const r = await api('POST', '/api/alerts/save', { originalName: isNew ? null : selected, alert: draft, infoId: draft.__infoId || null });
       setDirty(false);
       toast(`„${r.alert.name}“ gespeichert`);
+      if (r.overlaps && r.overlaps.length) toast(`⚠ Kann gleichzeitig mit ${r.overlaps.map((o) => `„${o.name}“ (${o.filter})`).join(', ')} auslösen – siehe Warnungen`, 'warn', 9000);
       selected = r.alert.name;
       draft = clone(r.alert);
       await loadAlerts();
@@ -1246,6 +1354,9 @@
     pb.classList.toggle('active', srv.paused);
     $('#pausedBanner').hidden = !srv.paused;
     renderUnknown(srv.unknown || []);
+    renderTopPills(srv);
+    if (!$('#tab-streamerbot').hidden && Date.now() - (window.__sbLast || 0) > 4000) { window.__sbLast = Date.now(); loadSb(); }
+    if (!$('#tab-senders').hidden && Date.now() - (window.__sdLast || 0) > 4000) { window.__sdLast = Date.now(); loadSenders(); }
     if (!$('#tab-queue').hidden) { renderQueue(); loadSession(); }
     if (!$('#tab-widgets').hidden && Date.now() - (window.__wLast || 0) > 3000) { window.__wLast = Date.now(); loadWidgets(); }
     if (!$('#tab-chat').hidden && Date.now() - (window.__cLast || 0) > 3000) { window.__cLast = Date.now(); loadChat(); }
@@ -2172,17 +2283,21 @@
       $('#chat7tv').checked = s.emotes7tv !== false;
       $('#chatBttv').checked = s.emotesBttv !== false;
       $('#chatFfz').checked = s.emotesFfz !== false;
+      $('#chatUse').checked = s.chatEnabled !== false;
       chatBase = chatForm();
     }
-    $('#chatStatus').textContent = CHAT_STATE[st.state] || st.state;
-    $('#chatStatus').className = 'status ' + (st.state === 'verbunden' ? 'gespielt' : st.state === 'verbinde' ? 'wartet' : 'entfernt');
+    for (const id of ['#chatStatus', '#sbStatus']) {
+      $(id).textContent = CHAT_STATE[st.state] || st.state;
+      $(id).className = 'status ' + (st.state === 'verbunden' ? 'gespielt' : st.state === 'verbinde' ? 'wartet' : 'entfernt');
+    }
     const info = [];
     if (st.error) info.push(st.error);
     if (st.sb) info.push(`Streamer.bot ${st.sb.version || ''}${st.sb.name ? ` („${st.sb.name}“)` : ''}`);
     if (st.broadcaster) info.push(`Kanal: ${st.broadcaster.name || ''}${st.broadcaster.id ? ` (ID ${st.broadcaster.id})` : ''}`);
-    if (st.subscribed && st.subscribed.length) info.push(`abonniert: ${st.subscribed.map((x) => x.replace('Twitch.', '')).join(', ')}`);
-    if (st.lastMessageAt) info.push(`letzte Nachricht ${fmtAgo(st.lastMessageAt)} · ${st.messages} seit Start`);
-    $('#chatStatusText').textContent = info.join(' · ') || 'Nicht verbunden.';
+    if (st.subscribed && st.subscribed.length) info.push(`${st.subscribed.length} Ereignisse abonniert`);
+    $('#sbStatusText').textContent = info.join(' · ') || 'Nicht verbunden.';
+    $('#chatStatusText').textContent = st.state !== 'verbunden' ? 'Keine Verbindung zu Streamer.bot – unter Verwaltung → Streamer.bot einrichten.'
+      : s.chatEnabled === false ? 'Chat ist aus.' : st.lastMessageAt ? `letzte Nachricht ${fmtAgo(st.lastMessageAt)} · ${st.messages} seit Start` : 'Verbunden – noch keine Nachricht.';
     const e = c.emotes || {};
     const errs = Object.entries(e.errors || {}).map(([k, v]) => `${k}: ${v}`);
     $('#chatEmoteInfo').textContent = e.loadedAt
@@ -2213,33 +2328,53 @@
   const chatForm = () => ({
     enabled: $('#chatEnabled').checked, host: $('#chatHost').value.trim(), port: parseInt($('#chatPort').value, 10) || 8080,
     twitchUserId: $('#chatTwitchId').value.trim(), emotes7tv: $('#chat7tv').checked, emotesBttv: $('#chatBttv').checked, emotesFfz: $('#chatFfz').checked,
+    chatEnabled: $('#chatUse').checked,
   });
   let chatBase = null;
+  const CHAT_SPEC = [['chatEnabled', 'Chat verwenden'], ['emotes7tv', '7TV'], ['emotesBttv', 'BTTV'], ['emotesFfz', 'FFZ']];
+  const SB_SPEC = [['enabled', 'Mit Streamer.bot verbinden'], ['host', 'Adresse'], ['port', 'Port'], ['twitchUserId', 'Twitch-Kanal-ID']];
+  async function saveChatSettings(body, msg) {
+    chatState = await api('POST', '/api/chat/settings', body);
+    chatFormFilled = false;
+    toast(msg);
+    renderChat();
+    setTimeout(() => (currentTab === 'streamerbot' ? loadSb() : loadChat()), 1500);
+  }
   saveTargets.chat = {
     empty: 'Lädt …',
     active: () => !!chatBase,
-    scope: () => 'Verbindung zu Streamer.bot',
+    scope: () => 'Chat',
+    diff: () => diffBy(CHAT_SPEC, chatBase, chatForm()),
+    async save() {
+      const c = chatForm();
+      await saveChatSettings(Object.fromEntries(CHAT_SPEC.map(([k]) => [k, c[k]])), 'Gespeichert');
+    },
+    discard() { chatFormFilled = false; renderChat(); },
+  };
+  saveTargets.streamerbot = {
+    empty: 'Lädt …',
+    active: () => !!chatBase && !!sbSelected,
+    scope: () => 'Streamer.bot',
     diff() {
-      const cur = chatForm();
-      const out = diffBy([['enabled', 'Chat aus Streamer.bot holen'], ['host', 'Adresse'], ['port', 'Port'], ['twitchUserId', 'Twitch-Kanal-ID'],
-        ['emotes7tv', '7TV'], ['emotesBttv', 'BTTV'], ['emotesFfz', 'FFZ']], chatBase, cur);
+      const out = diffBy(SB_SPEC, chatBase, chatForm());
       if ($('#chatPassword').value) out.push({ label: 'Passwort', to: 'wird neu gesetzt' });
+      const add = [...sbSelected].filter((t) => !sbSelectedBase.has(t));
+      const del = [...sbSelectedBase].filter((t) => !sbSelected.has(t));
+      if (add.length) out.push({ label: 'Ereignisse dazu', from: '', to: add.join(', ') });
+      if (del.length) out.push({ label: 'Ereignisse weg', from: del.join(', '), to: '' });
       return out;
     },
     async save() {
-      const body = chatForm();
+      const c = chatForm();
+      const body = { ...Object.fromEntries(SB_SPEC.map(([k]) => [k, c[k]])), selected: [...sbSelected] };
       if ($('#chatPassword').value) body.password = $('#chatPassword').value;
-      chatState = await api('POST', '/api/chat/settings', body);
-      chatFormFilled = false;
-      toast(body.enabled ? 'Gespeichert – verbinde mit Streamer.bot …' : 'Gespeichert – Chat aus');
-      renderChat();
-      setTimeout(loadChat, 1500);
+      sbSelected = null;
+      await saveChatSettings(body, body.enabled ? 'Gespeichert' : 'Gespeichert – Verbindung aus');
+      loadSb();
     },
-    discard() {
-      chatFormFilled = false;
-      renderChat();
-    },
+    discard() { chatFormFilled = false; sbSelected = new Set(sbSelectedBase); renderChat(); renderSbEvents(); },
   };
+  $('#chatUse').addEventListener('change', () => saveBar.refresh());
   $('#chatEmoteReload').onclick = async () => {
     try {
       chatState = await api('POST', '/api/chat/emotes/reload');
@@ -2862,6 +2997,343 @@
     if (!tr || e.target.dataset.rename === undefined) return;
     try { await api('POST', '/api/views/devices', { act: 'update', id: tr.dataset.id, name: e.target.value }); toast('Name gespeichert'); } catch (err) { fail(err); }
   });
+
+  // ================================================================ Streamer.bot (zentral): Ereignisse, Speicher, Bibliothek, Konsole
+  let sbState = null;
+  let sbSelected = null; // Set der von Hand ausgewählten Ereignisse (Entwurf)
+  let sbSelectedBase = null;
+  let sbLibCache = {}; // Ereignisart -> Bibliothekseintrag (für den Alert-Editor)
+  async function loadSb() {
+    try { sbState = await api('GET', '/api/streamerbot'); } catch (e) { return fail(e); }
+    chatState = sbState;
+    if (!sbSelected) { sbSelected = new Set(sbState.settings.selected || []); sbSelectedBase = new Set(sbSelected); }
+    renderChat();
+    renderSbEvents();
+    const d = sbState.docs || {};
+    $('#sbDocsInfo').textContent = `Variablen laut Doku: Streamer.bot-Doku + Client-Bibliothek ${d.clientVersion || '?'} (Stand ${d.generatedAt || '?'}, ${d.events || 0} Ereignisse mit Variablen) – dazu alles, was bei dir ankommt.`
+      + (sbState.available ? '' : ' Liste aus der Doku – nach dem Verbinden zeigt sie genau, was dein Streamer.bot anbietet.');
+    loadSbStore();
+    try { noticeData = await api('GET', '/api/notices'); } catch (_) { /* egal */ }
+    loadSbLib();
+  }
+  function renderSbEvents() {
+    if (!sbState) return;
+    const src = sbState.docSources || {};
+    const req = sbState.requiredBy || {};
+    const f = $('#sbEvFilter').value.trim().toLowerCase();
+    const groups = Object.keys(src).sort((a, b) => (a === 'Twitch' ? -1 : b === 'Twitch' ? 1 : a.localeCompare(b)));
+    $('#sbEvents').innerHTML = groups.map((g) => {
+      const evs = (src[g] || []).filter((e) => !f || `${g}.${e}`.toLowerCase().includes(f)).sort();
+      if (!evs.length) return '';
+      const n = evs.filter((e) => sbSelected.has(`${g}.${e}`) || req[`${g}.${e}`]).length;
+      const open = f || n || g === 'Twitch';
+      return `<details class="set-group" ${open ? 'open' : ''}><summary>${esc(g)} <small>${evs.length} Ereignisse${n ? ` · ${n} aktiv` : ''}</small></summary><div class="set-body sb-ev-grid">${evs.map((e) => {
+        const t = `${g}.${e}`;
+        const by = req[t];
+        return `<label class="check${by ? ' req' : ''}" title="${by ? `benötigt von: ${esc(by.join(', '))}` : ''}"><input type="checkbox" value="${esc(t)}" ${sbSelected.has(t) || by ? 'checked' : ''} ${by ? 'disabled' : ''}> ${esc(e)}${by ? ` <small>(${esc(by.join(', '))})</small>` : ''}</label>`;
+      }).join('')}</div></details>`;
+    }).join('');
+  }
+  $('#sbEvFilter').addEventListener('input', renderSbEvents);
+  $('#sbEvents').addEventListener('change', (e) => {
+    const i = e.target.closest('input[type=checkbox]');
+    if (!i) return;
+    if (i.checked) sbSelected.add(i.value); else sbSelected.delete(i.value);
+    saveBar.refresh();
+  });
+  // Ereignisspeicher
+  let sbStoreSig = '';
+  async function loadSbStore() {
+    try {
+      const r = await api('GET', `/api/streamerbot/events?limit=100&type=${encodeURIComponent($('#sbStoreType').value)}`);
+      const sig = r.events.map((e) => e.id).join();
+      if (sig === sbStoreSig) return;
+      sbStoreSig = sig;
+      const box = $('#sbStore');
+      const open = new Set($$('details[open]', box).map((d) => d.dataset.id));
+      box.innerHTML = r.events.length ? r.events.map((e) => `<details data-id="${e.id}" ${open.has(e.id) ? 'open' : ''}><summary>${esc(fmtTime(e.at))} · <code>${esc(e.type)}</code></summary><pre class="mono code-block">${esc(JSON.stringify(e.data, null, 2))}</pre></details>`).join('')
+        : '<p class="hint">Noch keine Ereignisse gespeichert.</p>';
+    } catch (e) { fail(e); }
+  }
+  $('#sbStoreType').addEventListener('change', () => { sbStoreSig = ''; loadSbStore(); });
+  $('#sbStoreRefresh').onclick = () => { sbStoreSig = ''; loadSbStore(); };
+  $('#sbStoreClear').onclick = async () => {
+    if (!confirm('Ereignisspeicher leeren? Die Ereignisbibliothek bleibt erhalten.')) return;
+    await api('POST', '/api/streamerbot/events/clear').catch(fail);
+    sbStoreSig = '';
+    loadSbStore();
+  };
+  // Ereignisbibliothek
+  let sbLibList = [];
+  async function loadSbLib() {
+    try { sbLibList = (await api('GET', '/api/streamerbot/library')).library; } catch (e) { return fail(e); }
+    const sel = $('#sbStoreType');
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">alle Arten</option>' + sbLibList.filter((l) => l.count).map((l) => `<option ${l.type === cur ? 'selected' : ''}>${esc(l.type)}</option>`).join('');
+    renderSbLib();
+  }
+  function renderSbLib() {
+    const f = $('#sbLibFilter').value.trim().toLowerCase();
+    const open = new Set($$('#sbLib details[open]').map((d) => d.dataset.type));
+    const infos = (noticeData && noticeData.infos || []).filter((i) => !i.confirmed);
+    const rows = sbLibList.filter((l) => (!f || l.type.toLowerCase().includes(f)) && (l.count || f || l.alerts.length));
+    $('#sbLib').innerHTML = (rows.length ? rows : sbLibList.filter((l) => !f || l.type.toLowerCase().includes(f)).slice(0, 40)).map((l) => {
+      const inf = infos.filter((i) => i.type === l.type);
+      return `<details data-type="${esc(l.type)}" ${open.has(l.type) ? 'open' : ''}><summary><code>${esc(l.type)}</code>
+        <small class="hint">${l.count ? `${l.count}× empfangen` : 'noch nicht empfangen'} · ${l.vars} Variablen${l.alerts.length ? ` · Alerts: ${esc(l.alerts.join(', '))}` : ''}</small>
+        ${inf.length ? `<span class="pill pill-info">ℹ ${inf.length}</span>` : ''}</summary><div class="lib-body">lädt …</div></details>`;
+    }).join('') + (f ? '' : '<p class="hint">Gezeigt: empfangene oder von Alerts genutzte Arten – zum Suchen oben tippen.</p>');
+    $$('#sbLib details[open]').forEach(fillLibEntry);
+  }
+  $('#sbLibFilter').addEventListener('input', renderSbLib);
+  $('#sbLib').addEventListener('toggle', (e) => { if (e.target.open) fillLibEntry(e.target); }, true);
+  async function libEntry(type, fresh = false) {
+    if (!sbLibCache[type] || fresh) sbLibCache[type] = (await api('GET', `/api/streamerbot/library?type=${encodeURIComponent(type)}`)).entry;
+    return sbLibCache[type];
+  }
+  async function fillLibEntry(d) {
+    try {
+      const en = await libEntry(d.dataset.type, true);
+      const infos = (noticeData && noticeData.infos || []).filter((i) => i.type === en.type && !i.confirmed);
+      d.querySelector('.lib-body').innerHTML = `
+        ${infos.map((i) => `<div class="notice-row info"><b>${i.kind === 'neu' ? 'Neues Ereignis' : 'Geändert'}</b> ${esc(noticeDetailText(i))}
+          <button class="btn small sec" data-confirm="${i.id}">Bestätigen</button></div>`).join('')}
+        <table class="vars lib-vars">${en.vars.map((v) => `<tr><td><code>{${esc(v.path)}}</code></td><td>${v.doc ? '<span class="tag">Doku</span>' : ''}${v.seen ? '<span class="tag ok">gesehen</span>' : ''}</td><td class="hint">${esc(v.example)}</td></tr>`).join('') || '<tr><td class="hint">Keine Variablen bekannt</td></tr>'}</table>
+        <details><summary class="hint">Aufbau mit Variablen</summary><pre class="mono code-block">${esc(JSON.stringify(en.template, null, 2))}</pre></details>`;
+    } catch (e) { fail(e); }
+  }
+  $('#sbLib').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-confirm]');
+    if (!b) return;
+    await confirmNotice(b.dataset.confirm);
+    renderSbLib();
+  });
+  // Konsole
+  let sbLast = null;
+  function renderConsole(title, result, html) {
+    sbLast = { title, result, html };
+    $('#sbConsole').innerHTML = `<h3>${esc(title)}</h3>` + ($('#sbRawToggle').checked || !html ? `<pre class="mono code-block">${esc(JSON.stringify(result, null, 2))}</pre>` : html);
+  }
+  $('#sbRawToggle').addEventListener('change', () => { if (sbLast) renderConsole(sbLast.title, sbLast.result, sbLast.html); });
+  async function sbReq(body) {
+    $('#sbConsole').innerHTML = '<p class="hint">frage Streamer.bot …</p>';
+    return (await api('POST', '/api/streamerbot/request', body)).result;
+  }
+  const kv = (o) => `<table class="vars">${Object.entries(o || {}).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(typeof v === 'object' ? JSON.stringify(v) : v)}</td></tr>`).join('')}</table>`;
+  $('#sbStatusBtn').onclick = async () => {
+    try {
+      const r = await sbReq({ op: 'status' });
+      renderConsole('Status', r, `<h4>Instanz</h4>${kv(r.info.info || r.info)}<h4>Plattformen</h4>${kv(r.broadcaster.platforms || r.broadcaster)}`);
+    } catch (e) { renderConsole('Fehler', { fehler: e.message }); }
+  };
+  function renderActions() {
+    const f = $('#sbActionFilter').value.trim().toLowerCase();
+    const list = (sbLast && sbLast.result.actions) || [];
+    const html = `<table class="vars">${list.filter((a) => !f || `${a.group} ${a.name}`.toLowerCase().includes(f)).map((a) => `<tr><td>${esc(a.group || '–')}</td><td><b>${esc(a.name)}</b>${a.enabled ? '' : ' <small class="hint">(aus)</small>'}<br><small class="hint mono">${esc(a.id)}</small></td>
+      <td><button class="btn small warn" data-run="${esc(a.id)}" data-name="${esc(a.name)}">Auslösen</button></td></tr>`).join('')}</table>`;
+    renderConsole(`Aktionen (${list.length})`, sbLast.result, html);
+  }
+  $('#sbActionsBtn').onclick = async () => {
+    try {
+      const r = await sbReq({ op: 'actions' });
+      sbLast = { result: r };
+      $('#sbActionFilter').hidden = false;
+      renderActions();
+    } catch (e) { renderConsole('Fehler', { fehler: e.message }); }
+  };
+  $('#sbActionFilter').addEventListener('input', () => { if (sbLast && sbLast.result.actions) renderActions(); });
+  async function runAction(v, label, byId = false) {
+    if (!v || !confirm(`Streamer.bot-Aktion „${label || v}“ jetzt auslösen?`)) return;
+    try { await api('POST', '/api/streamerbot/request', { op: 'doAction', action: v, byId }); toast(`„${label || v}“ ausgelöst`); } catch (e) { fail(e); }
+  }
+  $('#sbConsole').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-run]');
+    if (b) runAction(b.dataset.run, b.dataset.name, true);
+  });
+  $('#sbActionRun').onclick = () => runAction($('#sbActionName').value.trim());
+  const creditsHtml = (c) => {
+    const sec = (title, o) => {
+      const parts = Object.entries(o || {}).filter(([, l]) => Array.isArray(l) && l.length);
+      return parts.length ? `<h4>${title}</h4>${parts.map(([k, l]) => `<div class="credit-row"><b>${esc(k)}</b> <span>${esc(l.join(', '))}</span></div>`).join('')}` : '';
+    };
+    const html = sec('Ereignisse', c.events) + sec('Nutzer', c.users) + sec('Hype-Train', c.hypeTrain) + sec('Bestenliste', c.top);
+    return html || '<p class="hint">Keine Credits gesammelt.</p>';
+  };
+  async function credits(mode) {
+    try {
+      const r = await sbReq({ op: 'credits', mode });
+      renderConsole(mode === 'test' ? 'Credits (Testdaten)' : mode === 'clear' ? 'Credits zurückgesetzt' : 'Credits', r, creditsHtml(r.credits || {}));
+    } catch (e) { renderConsole('Fehler', { fehler: e.message }); }
+  }
+  $('#sbCreditsBtn').onclick = () => credits('get');
+  $('#sbCreditsTest').onclick = () => { if (confirm('Credits in Streamer.bot mit Testdaten füllen? Die bisher gesammelten Credits werden dabei überschrieben – nicht während des Streams!')) credits('test'); };
+  $('#sbCreditsClear').onclick = () => { if (confirm('Credits in Streamer.bot zurücksetzen?')) credits('clear'); };
+
+  // ================================================================ Freigaben
+  let sndState = null;
+  async function loadSenders() {
+    try { sndState = await api('GET', '/api/senders'); } catch (e) { return fail(e); }
+    renderSenders();
+  }
+  function renderSenders() {
+    const s = sndState;
+    $('#sndEnforce').checked = s.enforce;
+    $('#sndHint').innerHTML = s.enforce
+      ? `✅ Sperre an – nur freigegebene Absender. Deine IP: <code>${esc(s.yourIp)}</code>`
+      : `⚠️ <b>Sperre aus</b> – jeder im Heimnetz darf Alerts auslösen. Absender werden schon gesammelt: freigeben, dann einschalten. Deine IP: <code>${esc(s.yourIp)}</code>`;
+    $('#sndUnknown').innerHTML = s.unknown.length ? s.unknown.map((u) => `<div class="dev-req" data-id="${esc(u.id)}">
+        <div class="info"><b>${esc(u.ip)}</b>${u.withKey ? ' <small>(mit unbekanntem Schlüssel)</small>' : ''}<br><small class="hint">${esc(u.what || '')} · ${u.count}× · zuletzt ${fmtAgo(u.last || u.first)}</small></div>
+        ${u.withKey ? '' : '<input class="small-input" placeholder="Name, z.B. Gaming-PC" data-name><button class="btn small" data-act="approve">Dauerhaft freigeben</button>'}
+        <button class="btn small sec" data-act="ignore">Ignorieren</button></div>`).join('')
+      : '<p class="hint">Keine unbekannten Absender.</p>';
+    $('#sndApproved').innerHTML = s.approved.length ? `<table class="dev-table"><tr><th>Name</th><th>Art</th><th>Zuletzt</th><th></th></tr>${s.approved.map((a) => `<tr data-id="${esc(a.id)}">
+        <td><input class="small-input" value="${esc(a.name)}" data-rename></td>
+        <td>${a.kind === 'ip' ? `System <code>${esc(a.ip)}</code>` : `Schlüssel <code class="key" data-key="${esc(a.key)}">••••••</code> <button class="btn small sec" data-act="show">zeigen</button> <button class="btn small sec" data-act="copy">kopieren</button> <button class="btn small sec" data-act="regenerate">neu</button>`}</td>
+        <td>${a.lastSeen ? fmtAgo(a.lastSeen) : 'noch nie'}${a.count ? ` · ${a.count}×` : ''}</td>
+        <td><button class="btn small sec" data-act="revoke">Widerrufen</button></td></tr>`).join('')}</table>`
+      : '<p class="hint">Noch nichts freigegeben.</p>';
+    if (s.ignored.length) $('#sndUnknown').innerHTML += `<p class="hint">Ignoriert: ${s.ignored.map((ip) => `<code>${esc(ip)}</code> <button class="btn small sec" data-unignore="${esc(ip)}">zurück</button>`).join(' ')}</p>`;
+  }
+  async function sndAct(body, msg) {
+    try { sndState = { ...sndState, ...(await api('POST', '/api/senders', body)) }; renderSenders(); if (msg) toast(msg); refreshState(); } catch (e) { fail(e); }
+    return sndState;
+  }
+  $('#sndEnforce').addEventListener('change', async (e) => {
+    const on = e.target.checked;
+    if (on && !sndState.approved.length && !confirm('Noch nichts freigegeben – danach kommen keine Alerts mehr an (auch nicht von Streamer.bot per Link). Trotzdem einschalten?')) { e.target.checked = false; return; }
+    await sndAct({ act: 'enforce', on }, on ? 'Sperre an' : 'Sperre aus');
+  });
+  $('#sndUnknown').addEventListener('click', (e) => {
+    const un = e.target.closest('[data-unignore]');
+    if (un) return sndAct({ act: 'unignore', ip: un.dataset.unignore });
+    const b = e.target.closest('button[data-act]');
+    const box = e.target.closest('.dev-req');
+    if (!b || !box) return;
+    if (b.dataset.act === 'approve') sndAct({ act: 'approve', id: box.dataset.id, name: $('[data-name]', box).value }, 'Freigegeben');
+    else sndAct({ act: 'ignore', id: box.dataset.id });
+  });
+  $('#sndApproved').addEventListener('click', async (e) => {
+    const b = e.target.closest('button[data-act]');
+    const tr = e.target.closest('tr[data-id]');
+    if (!b || !tr) return;
+    const code = $('code.key', tr);
+    if (b.dataset.act === 'show') { code.textContent = code.textContent.startsWith('•') ? code.dataset.key : '••••••'; return; }
+    if (b.dataset.act === 'copy') { try { await navigator.clipboard.writeText(code.dataset.key); toast('Schlüssel kopiert'); } catch { prompt('Schlüssel:', code.dataset.key); } return; }
+    if (b.dataset.act === 'regenerate' && !confirm('Neuen Schlüssel erzeugen? Der alte gilt dann nicht mehr – überall ersetzen.')) return;
+    if (b.dataset.act === 'revoke' && !confirm('Freigabe widerrufen?')) return;
+    sndAct({ act: b.dataset.act, id: tr.dataset.id }, b.dataset.act === 'revoke' ? 'Widerrufen' : 'Neuer Schlüssel erzeugt');
+  });
+  $('#sndApproved').addEventListener('change', (e) => {
+    const tr = e.target.closest('tr[data-id]');
+    if (tr && e.target.dataset.rename !== undefined) sndAct({ act: 'rename', id: tr.dataset.id, name: e.target.value }, 'Name gespeichert');
+  });
+  $('#sndKeyCreate').onclick = async () => {
+    const r = await sndAct({ act: 'createKey', name: $('#sndKeyName').value });
+    $('#sndKeyName').value = '';
+    if (r && r.created) prompt('Neuer Schlüssel – an Links als &key=… anhängen bzw. im C#-Skript bei AlertKey eintragen:', r.created.key);
+    keysForLink = null;
+  };
+  $('#sndIpAdd').onclick = () => sndAct({ act: 'addIp', ip: $('#sndIp').value, name: $('#sndIpName').value }, 'System freigegeben');
+
+  // ================================================================ Meldungen (Warnungen, Ereignis-Infos)
+  let noticeData = null;
+  let noticeTab = 'warnungen';
+  async function loadNotices() {
+    try { noticeData = await api('GET', '/api/notices'); } catch (e) { return fail(e); }
+    renderNotices();
+  }
+  function noticeDetailText(i) {
+    const d = i.details || {};
+    const parts = [];
+    if (d.source) parts.push(`Quelle: ${d.source}`);
+    if (d.added && d.added.length) parts.push(`neu: ${d.added.join(', ')}`);
+    if (d.removed && d.removed.length) parts.push(`weggefallen: ${d.removed.join(', ')}`);
+    if (d.renamed && Object.keys(d.renamed).length) parts.push(`umbenannt: ${Object.entries(d.renamed).map(([a, b]) => `${a} → ${b}`).join(', ')}`);
+    return parts.join(' · ');
+  }
+  function renderNotices() {
+    const n = noticeData;
+    $$('#noticeModal [data-nt]').forEach((b) => b.classList.toggle('sec', b.dataset.nt !== noticeTab));
+    const list = noticeTab === 'infos' ? n.infos : n.warnings;
+    $('#noticeList').innerHTML = list.length ? list.map((x) => {
+      const affected = noticeTab === 'infos' ? ((sbLibList.find((l) => l.type === x.type) || {}).alerts || []) : [];
+      const actions = noticeTab === 'infos' && !x.confirmed
+        ? (x.kind === 'neu' ? `<button class="btn small" data-new-alert="${esc(x.type)}" data-info="${x.id}">Alert dafür anlegen</button>`
+          : affected.filter((a) => !(x.doneAlerts || []).includes(a)).map((a) => `<button class="btn small" data-open-alert="${esc(a)}" data-info="${x.id}">Alert „${esc(a)}“ anpassen</button>`).join(' '))
+        : '';
+      return `<div class="notice-row ${x.confirmed ? 'done' : ''} ${noticeTab === 'infos' ? 'info' : 'warn'}">
+        <div class="nt-head"><b>${esc(noticeTab === 'infos' ? `${x.kind === 'neu' ? 'Neues Ereignis' : 'Ereignis geändert'}: ${x.type}` : x.title)}</b>
+          <small class="hint">${fmtTime(x.at)}${x.count > 1 ? ` · ${x.count}×` : ''}${x.confirmed ? ' · bestätigt' : ''}</small></div>
+        <div class="hint">${noticeTab === 'infos' ? esc(noticeDetailText(x)) : Object.entries(x.details || {}).map(([k, v]) => `${esc(k)}: ${esc(Array.isArray(v) ? v.join(' | ') : v)}`).join('<br>')}</div>
+        <div class="btn-row">${actions}${x.confirmed ? '' : `<button class="btn small sec" data-confirm="${x.id}">Bestätigen</button>`}</div></div>`;
+    }).join('') : `<p class="hint">Keine ${noticeTab === 'infos' ? 'Ereignis-Infos' : 'Warnungen'}.</p>`;
+  }
+  function openNotices(tab) {
+    noticeTab = tab;
+    $('#noticeModal').hidden = false;
+    if (!sbLibList.length) loadSbLib();
+    loadNotices();
+  }
+  async function confirmNotice(id) {
+    try { const r = await api('POST', '/api/notices', { act: 'confirm', id }); noticeData = r; renderNotices(); refreshState(); } catch (e) { fail(e); }
+  }
+  $('#warnPill').onclick = () => openNotices('warnungen');
+  $('#infoPill').onclick = () => openNotices('infos');
+  $('#noticeClose').onclick = () => { $('#noticeModal').hidden = true; };
+  $('#noticeModal').addEventListener('click', async (e) => {
+    if (e.target.id === 'noticeModal') { $('#noticeModal').hidden = true; return; }
+    const t = e.target.closest('[data-nt]');
+    if (t) { noticeTab = t.dataset.nt; renderNotices(); return; }
+    const c = e.target.closest('[data-confirm]');
+    if (c) return confirmNotice(c.dataset.confirm);
+    const na = e.target.closest('[data-new-alert]');
+    if (na) { $('#noticeModal').hidden = true; return openInfoNewAlert(na.dataset.newAlert, na.dataset.info); }
+    const oa = e.target.closest('[data-open-alert]');
+    if (oa) { $('#noticeModal').hidden = true; return openInfoAlert(oa.dataset.openAlert, oa.dataset.info); }
+  });
+  $('#noticeAll').onclick = async () => {
+    if (!confirm(`Alle ${noticeTab === 'infos' ? 'Ereignis-Infos' : 'Warnungen'} bestätigen?`)) return;
+    try { noticeData = await api('POST', '/api/notices', { act: 'confirmAll', kind: noticeTab === 'infos' ? 'info' : 'warnung' }); renderNotices(); refreshState(); } catch (e) { fail(e); }
+  };
+  function renderTopPills(s) {
+    const n = s.notices || { warnings: 0, infos: 0 };
+    $('#warnPill').hidden = !n.warnings;
+    $('#warnPill').textContent = `⚠ ${n.warnings} ${n.warnings === 1 ? 'Warnung' : 'Warnungen'}`;
+    $('#infoPill').hidden = !n.infos;
+    $('#infoPill').textContent = `ℹ ${n.infos} Ereignis-${n.infos === 1 ? 'Info' : 'Infos'}`;
+    const sd = s.senders || {};
+    $('#sendersPill').hidden = sd.enforce !== false;
+    $('#sendersPill').textContent = `🔓 Freigaben: Sperre aus${sd.unknown ? ` · ${sd.unknown} Absender erkannt` : ''}`;
+  }
+
+  // ---------------- Info → Alert anlegen / anpassen
+  function openInfoNewAlert(type, infoId) {
+    location.hash = 'alerts';
+    const base = type.split('.').map((x) => x.replace(/([a-z])([A-Z])/g, '$1-$2')).join('-').toLowerCase();
+    newAlert({ name: slugify(base), text: '', source: 'ws', wsEvent: type, filter: { mode: 'und', invert: false, conds: [] }, __infoId: infoId }, true);
+    toast('Neuer Alert für dieses Ereignis – Variablen stehen unten in der Liste. Speichern bestätigt die Info.');
+  }
+  function openInfoAlert(name, infoId) {
+    const info = noticeData && noticeData.infos.find((i) => i.id === infoId);
+    location.hash = 'alerts';
+    setTimeout(() => {
+      selectAlert(name);
+      if (!draft || !info) return;
+      const ren = info.details.renamed || {};
+      const swap = (t) => Object.entries(ren).reduce((acc, [a, b]) => acc.split(`{${a}}`).join(`{${b}}`).split(`{${a}|`).join(`{${b}|`), t || '');
+      draft.text = swap(draft.text);
+      draft.htmlParams = swap(draft.htmlParams);
+      draft.filter.conds = (draft.filter.conds || []).map((c) => ({ ...c, var: ren[c.var] || c.var }));
+      draft.__infoId = infoId;
+      draft.__removed = info.details.removed || [];
+      draft.__added = info.details.added || [];
+      const keep = alertBase;
+      fillEditor();
+      alertBase = keep; // Anpassungen erscheinen als Änderung in der Speicherleiste
+      setDirty(true);
+      toast(Object.keys(ren).length ? `Umbenannte Variablen ersetzt: ${Object.entries(ren).map(([a, b]) => `${a} → ${b}`).join(', ')}` : 'Neue/weggefallene Variablen sind in der Liste markiert – Speichern bestätigt die Info.', 'warn', 8000);
+    }, 50);
+  }
 
   // ================================================================ Start
   (async () => {
