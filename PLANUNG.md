@@ -68,8 +68,9 @@ Tags: `dev` = neuester Build · `beta` = von Rico bestätigt · `latest` = nur a
     ausschließen (z. B. „bits ≥ 100“ und „bits ≥ 500“)
   - im Betrieb: Trifft ein Ereignis mehrere Alerts, spielen **alle**; derselbe Alert innerhalb weniger Sekunden per
     Link und WebSocket = doppelt verknüpft
-  - Warnungen erscheinen in der Verwaltung **und** auf den Webansichten als kurze Meldung (**2 s**, verschwindet von
-    selbst, kein Klick nötig); Details in einer Warnliste in der Verwaltung
+  - **Webansichten:** kurze Meldung (**2 s**, verschwindet von selbst, kein Klick nötig)
+  - **Verwaltung:** dauerhafter Knopf oben (z. B. „⚠ 2 Warnungen“), bis die Warnliste geöffnet und die Warnung
+    **bestätigt** wurde; die Liste zeigt die Details (Ereignis, Zeitpunkt, betroffene Alerts, Bedingungen)
 - KI-Zugriff und Doku entsprechend ergänzen
 
 ## Nach dem nächsten Stream prüfen
