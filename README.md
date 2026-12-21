@@ -61,6 +61,8 @@ Streamer.bot ── Alert + Variablen ──► Alert-Server :8787 ◄── SSE
 - **KI-Zugriff (MCP):** Claude Code, Claude Desktop & Co. im Heimnetz können Alerts, Medien, Widgets und das
   Aussehen lesen und – je nach freigeschalteter Stufe – anlegen, ändern und löschen; mit Zugangsschlüssel,
   automatischen Sicherungen und Protokoll
+- **Sicherung:** alle Einstellungen und Inhalte als ZIP herunterladen und wieder zurückspielen (ersetzen oder
+  ergänzen, mit „Rückgängig“), dazu **automatische Sicherungen** nach Zeitplan in `/data/sicherungen`
 - **Netzwerkfilter:** standardmäßig nur Zugriff aus privaten Netzen
 - Alle Benutzerdaten liegen in **einem** persistenten Ordner (`/data`) und **bleiben bei Updates erhalten**
 - Keine npm-Abhängigkeiten, schlankes Image auf Basis von `node:22-alpine`
@@ -115,7 +117,22 @@ Du kannst sie löschen, sie kommen nicht wieder.
 Gespeicherte Daten aus älteren Versionen werden beim Start automatisch in das neue Format übernommen.
 
 ### Datensicherung
-Alles Wichtige liegt in **einem** Ordner, z. B. `/mnt/user/appdata/streamerbot-alert-server`:
+**Am einfachsten:** *Verwaltung → Einrichtung → Sicherung*.
+- **Herunterladen:** eine ZIP-Datei mit allem, was du auswählst – Einstellungen (Alerts, Overlays, Widgets-Konfiguration,
+  Chat/Streamer.bot, Aussehen, Webansichten, Freigaben, Ereignisbibliothek, Einrichtung), Medien, eigene Widgets und
+  optional der Ereignisspeicher. Mit „Ohne Zugangsdaten“ fehlen Streamer.bot-Passwort, KI-Schlüssel, Absender-Schlüssel,
+  Webansicht-Passwörter und freigegebene Geräte (beim Zurückspielen bleiben dann die aktuellen erhalten).
+  **Mit Zugangsdaten gehört die Datei an einen sicheren Ort.** Das Admin-Passwort ist nie enthalten (Docker-Variable).
+- **Zurückspielen:** ZIP hochladen → der Server zeigt Version, Datum und Inhalt → Teile wählen → **Ersetzen**
+  (danach genau wie in der Sicherung) oder **Ergänzen** (Fehlendes kommt dazu, Gleichnamiges wird überschrieben, der
+  Rest bleibt). Vorher wird der komplette aktuelle Stand gesichert, **„Rückgängig machen“** holt ihn zurück. Danach
+  startet der Server kurz neu; OBS-Overlays verbinden sich von selbst wieder. Sicherungen älterer Versionen werden
+  automatisch übernommen, Sicherungen einer **neueren** Version abgelehnt (erst den Server aktualisieren).
+- **Automatisch:** standardmäßig täglich um 04:00 (Einstellungen + Widgets, ohne Medien), die letzten 7 bleiben
+  liegen – einstellbar (täglich/wöchentlich, Uhrzeit, Anzahl, mit Medien). Ablage: `/data/sicherungen`.
+
+Alles liegt in **einem** Ordner, z. B. `/mnt/user/appdata/streamerbot-alert-server` – das Plugin **Appdata Backup**
+sichert ihn (inkl. `sicherungen/`) automatisch mit:
 ```
 media/                 Videos, Sounds, Bilder
 config/alerts.json     deine Alerts
@@ -128,10 +145,11 @@ config/widget-data/    Speicher der Widgets
 config/session.json    Stream-Protokoll
 config/mcp.json        KI-Zugriff: Stufe und Zugangsschlüssel
 config/chat.json       Chat: Verbindung zu Streamer.bot
+config/sicherung.json  Zeitplan der automatischen Sicherung
 config/backups/        Sicherungen vor KI-Änderungen (die letzten 20)
+sicherungen/           automatische und eigene Sicherungen (ZIP)
 widgets/               installierte Widgets (je ein Ordner)
 ```
-Das Plugin **Appdata Backup** sichert ihn automatisch mit.
 
 ## Installation mit Docker (andere Systeme)
 
@@ -358,6 +376,7 @@ Die KI holt sich Anleitung und Doku beim Verbinden direkt vom Server. Details: [
 | `MCP_MAX_UPLOAD_MB` | `20` | Maximale Dateigröße für Uploads über die KI-Schnittstelle |
 | `BACKUPS_MAX` | `20` | Anzahl Sicherungen vor KI-Änderungen |
 | `BACKUP_FILE_MAX_MB` | `50` | Größere Dateien werden vor dem Löschen durch die KI nicht mitgesichert |
+| `BACKUP_UPLOAD_MAX_MB` | `20480` | Maximale Größe einer hochgeladenen Sicherung (Verwaltung → Einrichtung → Sicherung) |
 | `SESSION_DAYS` | `30` | So lange bleibst du angemeldet |
 | `PORT` | `8787` | Port im Container |
 | `DEFAULT_DURATION_S` | `6` | Standard-Anzeigedauer in Sekunden (Text, Bild, HTML ohne Video) |

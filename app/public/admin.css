@@ -414,3 +414,17 @@ tr.removed td { color: #ff9b95; text-decoration: line-through; }
 #fConds .cond-row select { flex: 0 0 150px; }
 #fConds .cond-row .btn { flex: none; }
 #fFilterBox .label select.inline { display: inline-block; width: auto; margin: 0 0 0 8px; }
+
+/* Sicherung */
+.bk-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; }
+@media (max-width: 900px) { .bk-grid { grid-template-columns: 1fr; } }
+.bk-grid h3, #backupPanel > h3 { margin: 4px 0 8px; }
+#backupPanel > h3 { margin-top: 18px; }
+.bk-restore { margin-top: 14px; padding: 12px 14px; border: 1px solid var(--accent); border-radius: var(--radius); background: var(--panel2); }
+.bk-restore table { margin: 8px 0; }
+.bk-auto { margin-bottom: 4px; }
+.bk-auto select, .bk-auto input { width: auto; }
+.restart-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, .75); z-index: 1000; display: flex; align-items: center; justify-content: center; }
+.restart-overlay[hidden] { display: none; }
+.restart-overlay .panel { max-width: 460px; text-align: center; }
+.btn.disabled { opacity: .5; cursor: default; }

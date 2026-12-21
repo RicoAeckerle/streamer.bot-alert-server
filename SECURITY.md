@@ -31,7 +31,10 @@
 6. Nur **vertrauenswürdige Widgets und HTML-Dateien** installieren bzw. hochladen – das gilt auch für alles,
    was eine KI über die MCP-Schnittstelle anlegt.
 7. **KI-Zugriff** nur bei Bedarf und nur in der nötigen Stufe einschalten; bei Verdacht den Zugangsschlüssel neu erzeugen.
-8. Den Ordner `/data` regelmäßig **sichern**.
+8. Den Ordner `/data` regelmäßig **sichern** (Verwaltung → Einrichtung → Sicherung, automatisch nach `/data/sicherungen`).
+   Sicherungs-Dateien enthalten standardmäßig **Zugangsdaten** (Streamer.bot-Passwort, KI-Schlüssel,
+   Absender-Schlüssel, Webansicht-Passwörter) – sicher aufbewahren, nicht weitergeben, oder „Ohne Zugangsdaten“ wählen.
+   Nur Sicherungen aus vertrauenswürdiger Quelle zurückspielen: sie können Widgets und HTML-Dateien enthalten.
 
 ## Zugriff von unterwegs
 

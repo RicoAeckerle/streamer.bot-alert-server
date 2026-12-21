@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.6.2 – 2026-12-21 (dev)
+
+- **Sicherung** (Verwaltung → Einrichtung → Sicherung):
+  - **Herunterladen** als ZIP mit Auswahl: Einstellungen, Medien, eigene Widgets, Ereignisspeicher; optional
+    „Ohne Zugangsdaten“ (Hinweis, wenn Zugangsdaten enthalten sind); oder „Auf dem Server ablegen“
+  - **Zurückspielen:** ZIP hochladen (mit Fortschritt, auch große Dateien), Übersicht mit Version, Datum und
+    Anzahlen (Sicherung ↔ aktuell), Teile wählen, **Ersetzen** oder **Ergänzen**; vorher wird der komplette aktuelle
+    Stand gesichert, **„Rückgängig machen“** holt ihn zurück; danach startet der Server kurz neu
+  - Ältere Sicherungen werden automatisch übernommen, Sicherungen einer neueren Version abgelehnt
+  - Ohne Zugangsdaten gesichert → beim Zurückspielen bleiben die aktuellen Zugangsdaten erhalten
+  - **Automatische Sicherung** nach Zeitplan in `/data/sicherungen` (Standard: täglich 04:00, Einstellungen +
+    Widgets, die letzten 7 behalten; einstellbar: täglich/wöchentlich, Uhrzeit, Anzahl, mit Medien), Liste mit
+    Herunterladen / Zurückspielen / Löschen
+  - Nur für den Admin – nicht über die KI-Schnittstelle und nicht in Webansichten
+- Der Server läuft jetzt unter einem kleinen Wächter-Prozess, der ihn nach dem Zurückspielen neu startet
+  (Docker-Stopp und Rechte wie bisher)
+- Neue Umgebungsvariable `BACKUP_UPLOAD_MAX_MB` (Standard 20480)
+- Doku-Abgleich vor dem Build: keine Änderungen (Streamer.bot-Doku dc78228, `@streamerbot/client` 2.0.2)
+
 ## 0.6.1 – 2026-12-21 (dev)
 
 - Streamer.bot: **Quellen** auswählen (Twitch, YouTube, Kick, OBS, Integrationen …) – nicht angehakte werden vollständig

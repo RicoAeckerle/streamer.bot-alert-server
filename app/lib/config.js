@@ -55,4 +55,5 @@ module.exports = {
   MCP_MAX_UPLOAD_MB: envInt('MCP_MAX_UPLOAD_MB', 20), // Datei-Upload über die KI-Schnittstelle (Base64)
   BACKUPS_MAX: envInt('BACKUPS_MAX', 20), // Sicherungen vor KI-Änderungen
   BACKUP_FILE_MAX_MB: envInt('BACKUP_FILE_MAX_MB', 50), // größere Dateien werden nicht mitgesichert
+  BACKUP_UPLOAD_MAX_MB: envInt('BACKUP_UPLOAD_MAX_MB', 20480), // max. Größe einer hochgeladenen Sicherung (ZIP)
 };

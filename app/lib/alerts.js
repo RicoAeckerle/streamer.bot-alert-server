@@ -38,17 +38,26 @@ function migrate() {
     log(`WARNUNG: alerts.json stammt von einer neueren Version (Format ${from}) – Downgrade nicht empfohlen`);
     return;
   }
-  if (from === FORMAT) return;
+  if (!migrateData(data)) return;
+  saver.now();
+  log(`alerts.json auf Format ${FORMAT} aktualisiert`);
+}
+
+/** Hebt ein alerts.json-Objekt auf das aktuelle Format (auch für Sicherungen beim Ergänzen). true = geändert */
+function migrateData(d) {
+  const from = d.version || 0;
+  if (from >= FORMAT) return false;
+  if (!Array.isArray(d.alerts)) d.alerts = [];
   // Format 0 -> 1: nur Versionsfeld ergänzt
   // Format 1 -> 2: Dauer in Sekunden statt Millisekunden
   if (from < 2) {
-    for (const a of data.alerts) {
+    for (const a of d.alerts) {
       if (Number.isFinite(Number(a.duration))) a.duration = Math.round(Number(a.duration) / 100) / 10;
     }
   }
   // Format 3 -> 4: Quelle (Link / WebSocket / beides), Streamer.bot-Ereignis und Filter
   if (from < 4) {
-    for (const a of data.alerts) {
+    for (const a of d.alerts) {
       if (!a.source) a.source = 'link';
       if (a.wsEvent === undefined) a.wsEvent = '';
       if (!a.filter) a.filter = { mode: 'und', invert: false, conds: [] };
@@ -56,16 +65,15 @@ function migrate() {
   }
   // Format 2 -> 3: zusätzlicher Sound (parallel zum Medium), Originalton stumm, Ende-Regel
   if (from < 3) {
-    for (const a of data.alerts) {
+    for (const a of d.alerts) {
       if (!Array.isArray(a.sounds)) a.sounds = [];
       if (a.soundVolume === undefined) a.soundVolume = a.volume ?? cfg.DEFAULT_VOLUME;
       if (a.mediaMuted === undefined) a.mediaMuted = false;
       if (a.endWith === undefined) a.endWith = '';
     }
   }
-  data.version = FORMAT;
-  saver.now();
-  log(`alerts.json auf Format ${FORMAT} aktualisiert`);
+  d.version = FORMAT;
+  return true;
 }
 
 // ------------------------------------------------------------ Vorlagen
@@ -431,7 +439,7 @@ function buildPlayable(def, vars = {}, key = def.name || '') {
 const flush = () => saver && saver.flush();
 
 module.exports = {
-  init, reload, FILE, flush, END_TOLERANCE, onChange, evalFilter, exclusive, overlapsFor, wsTriggers, filterText, normFilter, OPS, SOURCES, placeholders, renderTemplate, renderParams, cleanVars, normalize, list, get, save, remove, DEFAULT_LAYOUT,
+  init, reload, FILE, flush, migrateData, END_TOLERANCE, onChange, evalFilter, exclusive, overlapsFor, wsTriggers, filterText, normFilter, OPS, SOURCES, placeholders, renderTemplate, renderParams, cleanVars, normalize, list, get, save, remove, DEFAULT_LAYOUT,
   recordReceived, recordUnknown, listUnknown, dismissUnknown,
   mediaUsage, renameMediaRefs, removeMediaRefs, buildPlayable,
 };

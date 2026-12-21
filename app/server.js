@@ -9,7 +9,12 @@
  *
  * Keine npm-Abhängigkeiten – läuft direkt mit dem offiziellen node-Image.
  */
-const runAs = require('./lib/privileges').dropPrivileges(); // muss zuerst passieren
+// Der Server läuft als Kindprozess eines kleinen Wächters, der ihn nach dem Zurückspielen einer Sicherung neu startet
+if (!process.env.ALERT_SERVER_CHILD) {
+  require('./lib/supervisor').run(__filename);
+  return;
+}
+const runAs = require('./lib/privileges').dropPrivileges() || process.env.ALERT_SERVER_RUNAS || null; // muss zuerst passieren
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -34,6 +39,8 @@ const senders = require('./lib/senders');
 const notices = require('./lib/notices');
 const sbevents = require('./lib/sbevents');
 const { zip } = require('./lib/zip');
+const sicherung = require('./lib/sicherung');
+const STARTED = Date.now();
 
 // ------------------------------------------------------------ Start
 for (const dir of [cfg.CONFIG_DIR, cfg.MEDIA_DIR]) {
@@ -201,6 +208,8 @@ applyViews();
 // Erlaubte Streamer.bot-Quellen festlegen (nach dem Update: was benutzt wird), danach Doku abgleichen
 chat.initSources(freshInstall);
 sbevents.syncDocs();
+// Sicherung: Herunterladen/Hochladen, automatische Sicherungen; nach dem Zurückspielen Neustart
+sicherung.init({ flush: flushAll, restart: restartSoon, migrateAlerts: (d) => alerts.migrateData(d) });
 // KI-Schnittstelle (MCP) – in der Verwaltung schaltbar
 mcp.init({ alerts, media, widgets, overlays, views, viewtypes, sbevents, queue, session, backups, chat, cssFile: CSS_FILE, logEvent, version: cfg.VERSION });
 
@@ -540,6 +549,29 @@ async function handleApi(req, res, url, p) {
     return sendJson(res, 200, { ok: true });
   }
 
+  // --- Sicherung (nur Verwaltung – nicht über MCP oder Webansichten)
+  if (p === '/api/backup' && M === 'GET') return sendJson(res, 200, { ok: true, ...sicherung.state() });
+  if (p === '/api/backup/download' && M === 'GET') {
+    const parts = url.searchParams.get('parts') || '';
+    return sicherung.download(res, { parts, credentials: url.searchParams.get('credentials') !== '0' });
+  }
+  if (p === '/api/backup/file' && M === 'GET') return sicherung.serveFile(res, url.searchParams.get('name'));
+  if (p === '/api/backup/upload' && (M === 'PUT' || M === 'POST')) return sendJson(res, 200, { ok: true, ...(await sicherung.receiveUpload(req)) });
+  if (p.startsWith('/api/backup/') && M === 'POST') {
+    const action = p.slice('/api/backup/'.length);
+    const b = await readBody(req);
+    if (action === 'settings') return sendJson(res, 200, { ok: true, auto: sicherung.setAuto(b.auto || {}) });
+    if (action === 'save') return sendJson(res, 200, { ok: true, ...(await sicherung.saveNow({ parts: b.parts, credentials: b.credentials !== false })) });
+    if (action === 'inspect') return sendJson(res, 200, { ok: true, ...sicherung.inspect(b.file) });
+    if (action === 'delete') { sicherung.remove(b.file); return sendJson(res, 200, { ok: true }); }
+    if (action === 'restore' || action === 'undo') {
+      const r = action === 'undo' ? await sicherung.undo() : await sicherung.restore({ upload: b.upload, file: b.file }, b.parts, b.mode);
+      sendJson(res, 200, { ok: true, ...r });
+      restartSoon();
+      return;
+    }
+  }
+
   // --- Medien
   if (p === '/api/media' && M === 'GET') {
     const usage = alerts.mediaUsage();
@@ -817,7 +849,7 @@ async function handle(req, res) {
 
   // ---- öffentlich
   if (p === '/') return redirect(res, '/admin');
-  if (p === '/health') return sendJson(res, 200, { ok: true, version: cfg.VERSION });
+  if (p === '/health') return sendJson(res, 200, { ok: true, version: cfg.VERSION, started: STARTED });
   // /overlay = Overlay "standard", /overlay/<name> = weitere Zusammenstellungen
   if (p === '/overlay' || /^\/overlay\/[^/]+\/?$/.test(p)) return media.serveFile(req, res, page('overlay.html'));
   if (p === '/widget-sdk.js') return media.serveFile(req, res, page('widget-sdk.js'));
@@ -1030,9 +1062,8 @@ server.listen(cfg.PORT, () => {
   log(`Verwaltung: ${auth.enabled() ? 'aktiv (Passwort gesetzt)' : 'GESPERRT – ADMIN_PASSWORD setzen'}`);
 });
 
-const shutdown = () => {
-  log('Beende…');
-  queue.shutdown();
+/** alle verzögerten Speichervorgänge sofort ausführen */
+function flushAll() {
   alerts.flush();
   widgets.flush();
   session.flush();
@@ -1041,8 +1072,23 @@ const shutdown = () => {
   senders.flush();
   notices.flush();
   sbevents.flush();
+}
+const shutdown = () => {
+  log('Beende…');
+  queue.shutdown();
+  flushAll();
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 2000).unref();
 };
+/** Neustart nach dem Zurückspielen: nichts mehr speichern (eingespielter Stand gilt), Prozess endet mit Code 75 */
+function restartSoon() {
+  setTimeout(() => {
+    log('Neustart, damit der zurückgespielte Stand eingelesen wird …');
+    try { queue.shutdown(); } catch { /* egal */ }
+    require('./lib/util').freezeWrites();
+    server.close();
+    setTimeout(() => process.exit(require('./lib/supervisor').RESTART_CODE), 300);
+  }, 800);
+}
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);

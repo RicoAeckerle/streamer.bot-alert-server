@@ -837,6 +837,50 @@
 
   <!-- ============================================================ EINRICHTUNG -->
   <section id="tab-setup" class="tab" hidden>
+    <!-- Sicherung: Herunterladen / Zurückspielen / automatisch -->
+    <div class="panel" id="backupPanel">
+      <div class="panel-head"><h2>Sicherung <small class="hint">alle Einstellungen und Inhalte als ZIP-Datei</small></h2></div>
+      <div class="bk-grid">
+        <div>
+          <h3>Herunterladen</h3>
+          <label class="check"><input type="checkbox" class="bk-part" value="settings" checked> Einstellungen <small id="bkSize-settings"></small></label>
+          <label class="check"><input type="checkbox" class="bk-part" value="media" checked> Medien <small id="bkSize-media"></small></label>
+          <label class="check"><input type="checkbox" class="bk-part" value="widgets" checked> Eigene Widgets <small id="bkSize-widgets"></small></label>
+          <label class="check"><input type="checkbox" class="bk-part" value="events"> Ereignisspeicher <small id="bkSize-events"></small></label>
+          <label class="check"><input type="checkbox" id="bkNoCreds"> <span>Ohne Zugangsdaten <small>(Streamer.bot-Passwort, KI-Schlüssel, Absender-Schlüssel, Webansicht-Passwörter und -Geräte – beim Zurückspielen bleiben dann die aktuellen erhalten)</small></span></label>
+          <p class="hint warn" id="bkCredHint">⚠️ Die Datei enthält Zugangsdaten – sicher aufbewahren und nicht weitergeben.</p>
+          <div class="btn-row">
+            <a class="btn" id="bkDownload" href="#">⬇ Sicherung herunterladen</a>
+            <button type="button" class="btn sec" id="bkSaveNow">Auf dem Server ablegen</button>
+          </div>
+          <p class="hint">Nie enthalten: das Admin-Passwort (Docker-Variable), Warteschlange, Sitzungsstand, KI-Protokoll.</p>
+        </div>
+        <div>
+          <h3>Zurückspielen</h3>
+          <p class="hint">Sicherung (.zip) hochladen – du siehst zuerst, was drin ist, und wählst dann aus. Vorher wird der aktuelle Stand automatisch gesichert.</p>
+          <div class="btn-row">
+            <label class="btn sec" for="bkFile">⬆ Sicherung hochladen …</label>
+            <input type="file" id="bkFile" accept=".zip,application/zip" hidden>
+          </div>
+          <div id="bkProgress" class="hint" hidden></div>
+          <div id="bkUndo" hidden></div>
+        </div>
+      </div>
+      <div id="bkRestoreBox" class="bk-restore" hidden></div>
+
+      <h3>Automatische Sicherung</h3>
+      <div class="btn-row bk-auto">
+        <label class="switch"><input type="checkbox" id="bkAutoOn"><span>an</span></label>
+        <select id="bkAutoInterval" class="small-input"><option value="taeglich">täglich</option><option value="woechentlich">wöchentlich</option></select>
+        <select id="bkAutoWeekday" class="small-input"><option value="1">Montag</option><option value="2">Dienstag</option><option value="3">Mittwoch</option><option value="4">Donnerstag</option><option value="5">Freitag</option><option value="6">Samstag</option><option value="0">Sonntag</option></select>
+        <span>um</span><input type="time" id="bkAutoTime" class="small-input" style="width:110px">
+        <span>behalten:</span><input type="number" id="bkAutoKeep" class="small-input" min="1" max="100" style="width:70px">
+        <label class="check inline"><input type="checkbox" id="bkAutoMedia"> mit Medien</label>
+      </div>
+      <p class="hint" id="bkAutoInfo"></p>
+      <div id="bkList"></div>
+    </div>
+
     <div class="panel prose">
       <p class="banner-inline">⚠️ <b>Nur im lokalen Netz betreiben.</b> Port nicht im Router freigeben und den Container nicht öffentlich bereitstellen – <code>/alert</code> und <code>/overlay</code> sind absichtlich ohne Passwort erreichbar, die Verbindung ist unverschlüsselt.</p>
       <h2>Adresse dieses Servers</h2>
@@ -924,6 +968,7 @@
   </div>
 </div>
 <div id="toasts"></div>
+<div id="restartOverlay" class="restart-overlay" hidden><div class="panel"><h2>Server startet neu …</h2><p id="restartText" class="hint">Der zurückgespielte Stand wird eingelesen. Die Seite lädt gleich von selbst neu.</p></div></div>
 <script src="/static/admin.js"></script>
 </body>
 </html>

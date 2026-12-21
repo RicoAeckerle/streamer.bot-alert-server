@@ -511,6 +511,7 @@
     if (name === 'views') loadViews(true);
     if (name === 'streamerbot') { sbSelected = null; sbSources = null; sbEvSig = ''; renderSbSources.sig = ''; loadSb(); }
     if (name === 'senders') loadSenders();
+    if (name === 'setup') loadBackup();
     requestAnimationFrame(scalePreviews);
     if (typeof saveBar !== 'undefined') saveBar.refresh();
   }
@@ -2244,17 +2245,259 @@
     active: () => true,
     scope: () => 'Einrichtung',
     diff() {
+      const out = [];
       const now = $('#setupPublicUrl').value.trim().replace(/\/+$/, '');
-      return now !== (info.publicUrl || '') ? [{ label: 'Adresse dieses Servers', from: info.publicUrl || '–', to: now || '(aus dem Browser)' }] : [];
+      if (now !== (info.publicUrl || '')) out.push({ label: 'Adresse dieses Servers', from: info.publicUrl || '–', to: now || '(aus dem Browser)' });
+      if (bk && bkAutoFilled && JSON.stringify(bkAutoForm()) !== JSON.stringify(bk.auto)) out.push({ label: 'Automatische Sicherung', from: bkAutoText(bk.auto), to: bkAutoText(bkAutoForm()) });
+      return out;
     },
     async save() {
-      const r = await api('POST', '/api/settings/public-url', { url: $('#setupPublicUrl').value.trim() });
-      info.publicUrl = r.publicUrl;
-      fillSetup();
-      toast('Adresse gespeichert – Links nutzen jetzt ' + pubBase());
+      const now = $('#setupPublicUrl').value.trim().replace(/\/+$/, '');
+      if (now !== (info.publicUrl || '')) {
+        const r = await api('POST', '/api/settings/public-url', { url: $('#setupPublicUrl').value.trim() });
+        info.publicUrl = r.publicUrl;
+        fillSetup();
+        toast('Adresse gespeichert – Links nutzen jetzt ' + pubBase());
+      }
+      if (bk && bkAutoFilled && JSON.stringify(bkAutoForm()) !== JSON.stringify(bk.auto)) {
+        const r = await api('POST', '/api/backup/settings', { auto: bkAutoForm() });
+        bk.auto = r.auto;
+        bkFillAuto();
+        toast('Automatische Sicherung: ' + bkAutoText(r.auto));
+        loadBackup();
+      }
     },
-    discard() { $('#setupPublicUrl').value = info.publicUrl || ''; },
+    discard() {
+      $('#setupPublicUrl').value = info.publicUrl || '';
+      if (bk) bkFillAuto();
+    },
   };
+
+  // ================================================================ Sicherung
+  let bk = null;
+  let bkAutoFilled = false;
+  let bkPending = null; // { upload } oder { file } + Beschreibung
+  const BK_WD = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+  const fmtBytes = (b) => (b >= 1073741824 ? `${(b / 1073741824).toFixed(1)} GB` : b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round((b || 0) / 1024))} KB`);
+  const fmtWhen = (t) => new Date(t).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
+  function bkAutoText(a) {
+    if (!a.enabled) return 'aus';
+    return `${a.interval === 'woechentlich' ? `wöchentlich (${BK_WD[a.weekday]})` : 'täglich'} um ${a.time}, ${a.keep} behalten${a.media ? ', mit Medien' : ''}`;
+  }
+  function bkAutoForm() {
+    return {
+      enabled: $('#bkAutoOn').checked,
+      interval: $('#bkAutoInterval').value,
+      weekday: parseInt($('#bkAutoWeekday').value, 10),
+      time: $('#bkAutoTime').value || '04:00',
+      keep: Math.min(Math.max(parseInt($('#bkAutoKeep').value, 10) || 1, 1), 100),
+      media: $('#bkAutoMedia').checked,
+    };
+  }
+  function bkFillAuto() {
+    const a = bk.auto;
+    $('#bkAutoOn').checked = a.enabled;
+    $('#bkAutoInterval').value = a.interval;
+    $('#bkAutoWeekday').value = String(a.weekday);
+    $('#bkAutoTime').value = a.time;
+    $('#bkAutoKeep').value = a.keep;
+    $('#bkAutoMedia').checked = a.media;
+    bkAutoFilled = true;
+    bkAutoVis();
+  }
+  function bkAutoVis() {
+    const on = $('#bkAutoOn').checked;
+    $$('#bkAutoInterval, #bkAutoTime, #bkAutoKeep, #bkAutoMedia').forEach((el) => { el.disabled = !on; });
+    $('#bkAutoWeekday').hidden = $('#bkAutoInterval').value !== 'woechentlich';
+    $('#bkAutoWeekday').disabled = !on;
+  }
+  $$('#bkAutoOn, #bkAutoInterval, #bkAutoWeekday, #bkAutoTime, #bkAutoKeep, #bkAutoMedia').forEach((el) => {
+    el.addEventListener('input', () => { bkAutoVis(); saveBar.refresh(); });
+    el.addEventListener('change', () => { bkAutoVis(); saveBar.refresh(); });
+  });
+  /** Anzahlen eines Teils als Text */
+  function bkPartText(part, c) {
+    if (!c) return '';
+    const t = [];
+    if (part === 'settings') {
+      if (c.alerts != null) t.push(`${c.alerts} Alerts`);
+      if (c.overlays != null) t.push(`${c.overlays} Overlays`);
+      if (c.views != null) t.push(`${c.views} Webansichten`);
+    }
+    if (part === 'media' && c.media != null) t.push(`${c.media} Dateien (${fmtBytes(c.mediaBytes || 0)})`);
+    if (part === 'widgets' && c.widgets != null) t.push(`${c.widgets} Widgets`);
+    if (part === 'events' && c.events != null) t.push(`${c.events} Ereignisse`);
+    return t.join(', ');
+  }
+  const bkParts = () => $$('.bk-part').filter((c) => c.checked).map((c) => c.value);
+  function bkUpdateLink() {
+    const parts = bkParts();
+    const noCreds = $('#bkNoCreds').checked;
+    $('#bkDownload').href = parts.length ? `/api/backup/download?parts=${parts.join(',')}&credentials=${noCreds ? 0 : 1}` : '#';
+    $('#bkDownload').classList.toggle('disabled', !parts.length);
+    $('#bkSaveNow').disabled = !parts.length;
+    $('#bkCredHint').hidden = noCreds || !parts.includes('settings');
+  }
+  $$('.bk-part, #bkNoCreds').forEach((el) => el.addEventListener('change', bkUpdateLink));
+  $('#bkDownload').addEventListener('click', (e) => {
+    if (!bkParts().length) { e.preventDefault(); toast('Bitte mindestens einen Teil auswählen', 'warn'); return; }
+    toast('Sicherung wird erstellt – der Download startet gleich …');
+  });
+  $('#bkSaveNow').onclick = async () => {
+    $('#bkSaveNow').disabled = true;
+    try {
+      const r = await api('POST', '/api/backup/save', { parts: bkParts(), credentials: !$('#bkNoCreds').checked });
+      toast(`Auf dem Server abgelegt: ${r.file}`);
+      loadBackup();
+    } catch (e) { fail(e); }
+    $('#bkSaveNow').disabled = false;
+  };
+
+  async function loadBackup() {
+    try { bk = await api('GET', '/api/backup'); } catch (e) { return fail(e); }
+    renderBackup();
+  }
+  function renderBackup() {
+    if (!bk) return;
+    for (const p of bk.parts) {
+      const t = p === 'media' ? `${bk.sizes.media.files} Dateien` : bkPartText(p, bk.counts);
+      $(`#bkSize-${p}`).textContent = `(${fmtBytes(bk.sizes[p].bytes)}${t ? ` – ${t}` : ''})`;
+    }
+    bkUpdateLink();
+    if (!bkAutoFilled) bkFillAuto();
+    const inf = [];
+    inf.push(bk.lastAuto ? `Letzte automatische Sicherung: ${fmtWhen(bk.lastAuto)}` : 'Noch keine automatische Sicherung');
+    if (bk.nextAuto) inf.push(`nächste: ${fmtWhen(bk.nextAuto)}`);
+    $('#bkAutoInfo').innerHTML = `${esc(inf.join(' · '))}<br>Ablage auf dem Server: <code>${esc(bk.dir)}</code> – diesen Ordner kannst du in Unraid (z.B. Appdata-Backup) mitsichern.`;
+    const r = bk.lastRestore;
+    $('#bkUndo').hidden = !r;
+    if (r) {
+      $('#bkUndo').innerHTML = `<p class="hint">Zuletzt zurückgespielt am ${esc(fmtWhen(r.at))}: ${esc(r.summary)}</p>
+        <button type="button" class="btn small sec" id="bkUndoBtn">↶ Zurückspielen rückgängig machen</button>`;
+      $('#bkUndoBtn').onclick = async () => {
+        if (!confirm(`Den Stand von vor dem Zurückspielen (${fmtWhen(r.at)}) wiederherstellen?\n\nDer jetzige Stand wird vorher gesichert. Der Server startet danach neu.`)) return;
+        await bkRun(() => api('POST', '/api/backup/undo'));
+      };
+    }
+    const list = bk.list || [];
+    $('#bkList').innerHTML = list.length ? `<table class="dev-table"><tr><th>Datum</th><th>Art</th><th>Inhalt</th><th>Größe</th><th></th></tr>${list.map((b) => `<tr data-file="${esc(b.file)}">
+        <td>${esc(fmtWhen(b.at))}</td>
+        <td>${esc(b.kindLabel)}</td>
+        <td>${b.manifest ? esc(b.manifest.parts.map((p) => bk.labels[p]).join(', ')) + (b.manifest.credentials ? '' : ' <small class="hint">(ohne Zugangsdaten)</small>') + ` <small class="hint">v${esc(b.manifest.version)}</small>` : '<span class="hint warn">beschädigt</span>'}</td>
+        <td>${esc(fmtBytes(b.size))}</td>
+        <td class="btn-row"><a class="btn small sec" href="/api/backup/file?name=${encodeURIComponent(b.file)}">⬇</a>
+          ${b.manifest ? '<button class="btn small sec" data-act="restore">Zurückspielen …</button>' : ''}
+          <button class="btn small sec" data-act="delete" title="Löschen">🗑</button></td></tr>`).join('')}</table>`
+      : '<p class="hint">Auf dem Server liegen noch keine Sicherungen.</p>';
+  }
+  $('#bkList').addEventListener('click', async (e) => {
+    const btn = e.target.closest('button[data-act]');
+    if (!btn) return;
+    const file = btn.closest('tr').dataset.file;
+    if (btn.dataset.act === 'delete') {
+      if (!confirm(`Sicherung „${file}“ löschen?`)) return;
+      try { await api('POST', '/api/backup/delete', { file }); toast('Sicherung gelöscht'); loadBackup(); } catch (err) { fail(err); }
+    }
+    if (btn.dataset.act === 'restore') {
+      try { bkShowRestore({ file }, await api('POST', '/api/backup/inspect', { file })); } catch (err) { fail(err); }
+    }
+  });
+
+  function bkUpload(file) {
+    return new Promise((resolve, reject) => {
+      const x = new XMLHttpRequest();
+      x.open('PUT', '/api/backup/upload');
+      x.setRequestHeader('X-Admin', '1');
+      x.upload.onprogress = (e) => {
+        if (!e.lengthComputable) return;
+        const pc = Math.round((e.loaded / e.total) * 100);
+        $('#bkProgress').textContent = pc < 100 ? `Hochladen … ${pc} % (${fmtBytes(e.loaded)} von ${fmtBytes(e.total)})` : 'Prüfe die Sicherung …';
+      };
+      x.onload = () => {
+        if (x.status === 401) { location.href = '/login'; return; }
+        let d;
+        try { d = JSON.parse(x.responseText); } catch (_) { d = { ok: false, error: x.statusText || 'Fehler' }; }
+        if (x.status >= 400 || d.ok === false) reject(new Error(d.error || x.statusText)); else resolve(d);
+      };
+      x.onerror = () => reject(new Error('Hochladen fehlgeschlagen'));
+      x.send(file);
+    });
+  }
+  $('#bkFile').addEventListener('change', async () => {
+    const f = $('#bkFile').files[0];
+    $('#bkFile').value = '';
+    if (!f) return;
+    $('#bkProgress').hidden = false;
+    $('#bkProgress').textContent = 'Hochladen …';
+    try {
+      const d = await bkUpload(f);
+      bkShowRestore({ upload: d.upload, name: f.name }, d);
+    } catch (e) { fail(e); }
+    $('#bkProgress').hidden = true;
+  });
+
+  function bkShowRestore(src, d) {
+    bkPending = src;
+    const m = d.manifest;
+    const box = $('#bkRestoreBox');
+    box.hidden = false;
+    box.innerHTML = `<div class="panel-head"><h3>Sicherung zurückspielen</h3><button type="button" class="btn small sec" id="bkCancel">✕</button></div>
+      <p>${esc(src.name || src.file)} – erstellt am <b>${esc(fmtWhen(m.createdAt))}</b> mit Version ${esc(m.version)} · ${esc(fmtBytes(d.size))}
+        · Zugangsdaten: ${m.credentials ? 'enthalten' : 'nicht enthalten <small class="hint">(deine aktuellen bleiben erhalten)</small>'}</p>
+      <table class="dev-table"><tr><th></th><th>Teil</th><th>In der Sicherung</th><th>Aktuell</th></tr>
+      ${bk.parts.map((p) => {
+        const has = m.parts.includes(p);
+        return `<tr><td><input type="checkbox" class="bk-rpart" value="${p}" ${has ? 'checked' : 'disabled'}></td><td>${esc(bk.labels[p])}</td>
+          <td>${has ? esc(bkPartText(p, m.counts) || 'enthalten') : '<span class="hint">nicht enthalten</span>'}</td><td class="hint">${esc(bkPartText(p, d.current))}</td></tr>`;
+      }).join('')}</table>
+      <label class="check"><input type="radio" name="bkMode" value="ersetzen" checked> <b>Ersetzen</b> <small>– die gewählten Teile sind danach genau wie in der Sicherung (was es nur jetzt gibt, wird entfernt)</small></label>
+      <label class="check"><input type="radio" name="bkMode" value="ergaenzen"> <b>Ergänzen</b> <small>– Fehlendes kommt dazu, Gleichnamiges wird überschrieben, alles andere bleibt</small></label>
+      <p class="hint">Vorher wird der komplette aktuelle Stand unter <code>${esc(bk.dir)}</code> gesichert – „Rückgängig machen“ holt ihn zurück. Danach startet der Server neu (wenige Sekunden; OBS-Overlays verbinden sich von selbst wieder).</p>
+      <div class="btn-row"><button type="button" class="btn warn" id="bkDoRestore">Zurückspielen</button><button type="button" class="btn sec" id="bkCancel2">Abbrechen</button></div>`;
+    const close = () => { box.hidden = true; box.innerHTML = ''; bkPending = null; };
+    $('#bkCancel').onclick = close;
+    $('#bkCancel2').onclick = close;
+    $('#bkDoRestore').onclick = async () => {
+      const parts = $$('.bk-rpart', box).filter((c) => c.checked).map((c) => c.value);
+      const mode = $('input[name=bkMode]:checked', box).value;
+      if (!parts.length) return toast('Bitte mindestens einen Teil auswählen', 'warn');
+      if (!confirm(`${parts.map((p) => bk.labels[p]).join(', ')} ${mode === 'ersetzen' ? 'durch die Sicherung ERSETZEN' : 'mit der Sicherung ergänzen'}?\n\nDer aktuelle Stand wird vorher gesichert. Der Server startet danach neu.`)) return;
+      await bkRun(() => api('POST', '/api/backup/restore', { ...(bkPending.upload ? { upload: bkPending.upload } : { file: bkPending.file }), parts, mode }));
+    };
+    box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  /** Zurückspielen ausführen und auf den Neustart warten */
+  async function bkRun(fn) {
+    let before = null;
+    try { before = (await (await fetch('/health')).json()).started; } catch (_) { /* egal */ }
+    $('#restartOverlay').hidden = false;
+    $('#restartText').textContent = 'Aktuellen Stand sichern und Sicherung einspielen …';
+    let restart = false;
+    try {
+      await fn();
+      restart = true;
+    } catch (e) {
+      restart = !!(e.data && e.data.restart);
+      fail(e);
+      if (!restart) { $('#restartOverlay').hidden = true; return; }
+    }
+    $('#restartText').textContent = 'Der Server startet neu und liest den zurückgespielten Stand ein. Die Seite lädt gleich von selbst neu.';
+    const t0 = Date.now();
+    const poll = async () => {
+      try {
+        const h = await (await fetch('/health', { cache: 'no-store' })).json();
+        if (h.started && h.started !== before) { location.reload(); return; }
+      } catch (_) { /* startet noch */ }
+      if (Date.now() - t0 > 90000) {
+        $('#restartText').textContent = 'Der Server antwortet nicht. Bitte das Container-Log prüfen und die Seite neu laden.';
+        return;
+      }
+      setTimeout(poll, 1000);
+    };
+    setTimeout(poll, 1200);
+  }
+
   $('#setupPublicUrl').addEventListener('input', () => saveBar.refresh());
   $('#setupUseBrowser').onclick = () => { $('#setupPublicUrl').value = location.origin; saveBar.refresh(); };
 
