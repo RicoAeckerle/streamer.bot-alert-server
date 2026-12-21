@@ -19,7 +19,26 @@ Tags: `dev` = neuester Build · `beta` = von Rico bestätigt · `latest` = nur a
 
 ## Geplant (noch nicht umgesetzt)
 
-_– noch nichts –_
+### Vorschau: Pause und Ton aus auch für Widgets mit JavaScript-Animation und eigener Musik
+
+Problem (gemeldet mit dem Credits-Widget): „Pause“ und „Ton aus“ der Vorschau erfassen heute nur Video- und
+Audio-Elemente im Dokument und CSS-Animationen (`overlay.js`). Ein Widget, das per `requestAnimationFrame` bzw.
+Zeitrechnung scrollt oder Musik mit `new Audio()` / Web Audio abspielt, läuft weiter und bleibt hörbar.
+
+Lösung, nur in den Vorschauen der Verwaltung, nie in OBS:
+1. **Automatisch im SDK** (`widget-sdk.js`), ohne Änderung am Widget:
+   - Alle Medien werden gemerkt, auch aus `new Audio()`, und alle `AudioContext`. Pause und Ton aus greifen auch dort; `AudioContext` über `suspend`/`resume`.
+   - Bei Pause wird die Zeit des Widgets angehalten: `requestAnimationFrame` wartet, `performance.now()` und `Date.now()` stehen still. Danach geht es an derselben Stelle weiter.
+   - `setTimeout`/`setInterval`, die während der Pause fällig werden, laufen erst nach „Weiter“.
+   - CSS-Animationen und Medien im Dokument funktionieren wie bisher.
+   - Aktiv erst, wenn die Vorschau „Pause“ oder „Ton aus“ schickt. In OBS ändert sich nichts.
+2. **Ereignis für Widgets:** `AlertServer.on('preview', ({ paused, muted }) => …)`, dazu `AlertServer.paused` und `AlertServer.muted`. Optional.
+- Grenze: Kopiert ein Widget `performance.now` vorher in eine eigene Variable, greift das Anhalten der Zeit dort nicht. In der Doku erwähnen.
+- Test:
+  - mit der Credits-ZIP, falls Rico sie hochlädt
+  - sonst mit einem Nachbau: Scrollen per rAF und Zeitrechnung, Musik per `new Audio()`, ein `AudioContext`, ein Timer
+  - jeweils im Widget-Editor und im Overlay-Editor
+- Doku: `docs/widgets.md` (SDK, Ereignis `preview`) und KI-Prompt.
 
 ## Nach dem nächsten Stream prüfen
 
