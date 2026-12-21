@@ -83,6 +83,16 @@ Tags: `dev` = neuester Build · `beta` = von Rico bestätigt · `latest` = nur a
     - kein Alert nutzt sie → nur Info mit Details
   - Änderungen erscheinen wie gewohnt in der Speicherleiste; **Speichern bestätigt** die Info, **Verwerfen** lässt sie
     offen; in der Ereignisliste jederzeit auch von Hand bestätigbar
+- **Konsole** auf der Seite Streamer.bot (ohne freies JSON-Feld):
+  - Status (`GetInfo` + `GetBroadcaster`)
+  - Aktionen: Liste mit Suche, je Aktion „Auslösen“ mit Sicherheitsabfrage, Feld „Name oder ID“
+  - Credits: Abrufen (`GetCredits`), Testdaten (`TestCredits`, Warnung: überschreibt gesammelte Credits),
+    Zurücksetzen (`ClearCredits`, mit Sicherheitsabfrage)
+  - Antworten lesbar aufbereitet, auf Wunsch Rohdaten
+- **Credits für Widgets:** Server holt die Credits von Streamer.bot, SDK-Funktion `AlertServer.credits()`
+  (z. B. für ein Abspann-Widget)
+- **Alerts mit Beispiel testen** (Quelle WebSocket): nutzt das zuletzt angekommene Ereignis dieser Art, sonst
+  Beispielwerte der Doku; prüft die Filter mit („würde auslösen“ / „würde nicht auslösen, weil …“)
 - KI-Zugriff und Doku entsprechend ergänzen
 
 ## Nach dem nächsten Stream prüfen
