@@ -205,7 +205,10 @@ Der Code schickt den Alert-Namen und **alle Variablen des Triggers** mit.
 Sternchen in Variablen (z. B. aus Chat-Nachrichten) werden nicht als Formatierung ausgewertet.
 
 ### Ohne C# / Direktmodus
-- `http://UNRAID-IP:8787/alert?alert=follow&user=%user%` (Fetch URL). Alle weiteren Parameter werden zu Variablen.
+- `http://UNRAID-IP:8787/alert?alert=follow&user=%userName%` (Fetch URL). Alle weiteren Parameter werden zu Variablen.
+  Fertig zum Kopieren steht der Link jedes Alerts im Alert-Editor unter **„Link für Streamer.bot“** – mit allen
+  Platzhaltern der Text-Vorlage (`{bits}` → `&bits=%bits%`, `{user}` → `&user=%userName%`). Die Adresse darin stellst du
+  unter **Verwaltung → Einrichtung → Adresse dieses Servers** ein (bei der ersten Anmeldung aus dem Browser übernommen).
 - Ist kein Alert angelegt, gehen auch `video` + `text` direkt: `/alert?video=datei.webm&text=Hallo`
   (optional `duration` in Sekunden, `volume`, `style`)
 

@@ -81,6 +81,10 @@
               <input id="fStyle" placeholder="z.B. sub">
             </label>
           </div>
+          <div class="field sb-link">
+            <div class="label">Link für Streamer.bot <small>in Streamer.bot als <i>Fetch URL</i> einfügen – über den Link kommen nur diese Variablen an; das C#-Skript (Einrichtung) schickt alle</small></div>
+            <div class="copy-row"><code id="fSbLink">–</code><button type="button" class="btn small sec" data-copy="fSbLink">Kopieren</button></div>
+          </div>
           <label>Text-Vorlage
             <small><code>{user}</code> Variable · <code>{user|Jemand}</code> mit Ersatzwert · <code>**…**</code> hervorheben · Enter = neue Zeile</small>
             <textarea id="fText" rows="3" placeholder="Danke für den Follow, **{user}**!"></textarea>
@@ -715,6 +719,12 @@
   <section id="tab-setup" class="tab" hidden>
     <div class="panel prose">
       <p class="banner-inline">⚠️ <b>Nur im lokalen Netz betreiben.</b> Port nicht im Router freigeben und den Container nicht öffentlich bereitstellen – <code>/alert</code> und <code>/overlay</code> sind absichtlich ohne Passwort erreichbar, die Verbindung ist unverschlüsselt.</p>
+      <h2>Adresse dieses Servers</h2>
+      <p>Wird für alle Links genutzt, die du in Streamer.bot oder OBS einfügst (Alerts, Overlays, Widgets, Webansichten, C#-Skripte).
+        Bei der ersten Anmeldung aus der Adresszeile des Browsers übernommen.</p>
+      <div class="copy-row"><input id="setupPublicUrl" class="small-input" style="max-width:360px" placeholder="http://192.168.178.10:8787" spellcheck="false">
+        <button type="button" class="btn small sec" id="setupUseBrowser">Adresse aus dem Browser</button></div>
+
       <h2>1. OBS (Stream-PC)</h2>
       <ol>
         <li>Szene <b>„Alerts“</b> anlegen, darin eine <b>Browser</b>-Quelle mit der URL:

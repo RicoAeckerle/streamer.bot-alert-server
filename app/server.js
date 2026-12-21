@@ -15,7 +15,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const cfg = require('./lib/config');
-const { HttpError, log, sendJson, readBody, readRaw, slugName } = require('./lib/util');
+const { HttpError, log, sendJson, readBody, readRaw, slugName, writeJsonAtomic } = require('./lib/util');
 const media = require('./lib/media');
 const alerts = require('./lib/alerts');
 const queue = require('./lib/queue');
@@ -41,6 +41,18 @@ for (const dir of [cfg.CONFIG_DIR, cfg.MEDIA_DIR]) {
   }
 }
 const CSS_FILE = path.join(cfg.CONFIG_DIR, 'custom.css');
+// Adresse dieses Servers für Links (Streamer.bot, OBS …); bei der ersten Anmeldung aus dem Browser übernommen
+const SERVER_FILE = path.join(cfg.CONFIG_DIR, 'server.json');
+let serverSettings = { publicUrl: '' };
+try { serverSettings = { ...serverSettings, ...JSON.parse(fs.readFileSync(SERVER_FILE, 'utf8')) }; } catch { /* noch nicht gesetzt */ }
+function cleanBaseUrl(u) {
+  const s = String(u || '').trim().replace(/\/+$/, '');
+  if (!s) return '';
+  let url;
+  try { url = new URL(s); } catch { throw new HttpError(400, 'Ungültige Adresse – Beispiel: http://192.168.178.10:8787'); }
+  if (!/^https?:$/.test(url.protocol)) throw new HttpError(400, 'Adresse muss mit http:// oder https:// beginnen');
+  return `${url.protocol}//${url.host}`;
+}
 // Unveränderte Standard-Vorlagen älterer Versionen durch die aktuelle ersetzen (eigene Anpassungen bleiben unberührt)
 const OLD_CSS_DEFAULTS = new Set(['f918a3ac892a7aa6caaab01fdca05b9675a2d77a63c889e014590d516dfd81f0']);
 try {
@@ -346,7 +358,18 @@ async function handleApi(req, res, url, p) {
     return sendJson(res, 200, {
       ok: true, version: cfg.VERSION, maxUploadMb: cfg.MAX_UPLOAD_MB,
       defaultDuration: cfg.DEFAULT_DURATION / 1000, maxDuration: cfg.MAX_ALERT_MS / 1000, defaultLayout: alerts.DEFAULT_LAYOUT, endTolerance: alerts.END_TOLERANCE,
+      publicUrl: serverSettings.publicUrl,
     });
+  }
+  if (p === '/api/settings/public-url' && M === 'POST') {
+    const b = await readBody(req);
+    // auto = erste Anmeldung: nur setzen, wenn noch keine Adresse gespeichert ist
+    if (!(b.auto && serverSettings.publicUrl)) {
+      serverSettings.publicUrl = cleanBaseUrl(b.url);
+      writeJsonAtomic(SERVER_FILE, serverSettings);
+      log(`Server-Adresse für Links: ${serverSettings.publicUrl || '(aus dem Browser)'}`);
+    }
+    return sendJson(res, 200, { ok: true, publicUrl: serverSettings.publicUrl });
   }
   if (p === '/api/state' && M === 'GET') {
     return sendJson(res, 200, { ok: true, version: cfg.VERSION, ...queue.snapshot(), unknown: alerts.listUnknown() });
@@ -586,9 +609,10 @@ async function handleApi(req, res, url, p) {
   // --- Einrichtung
   if ((p === '/api/streamerbot.cs' || p === '/api/streamerbot-event.cs') && M === 'GET') {
     const host = String(req.headers.host || `localhost:${cfg.PORT}`).replace(/[^A-Za-z0-9.:\-[\]]/g, '');
+    const base = serverSettings.publicUrl || `http://${host}`; // eingestellte Adresse (Einrichtung), sonst aus dem Browser
     const file = p === '/api/streamerbot.cs' ? 'SendAlert.cs' : 'SendEvent.cs';
     const code = fs.readFileSync(path.join(cfg.DEFAULTS_DIR, file), 'utf8')
-      .replace(/http:\/\/192\.168\.178\.10:8787\//g, `http://${host}/`);
+      .replace(/http:\/\/192\.168\.178\.10:8787\//g, `${base}/`);
     res.writeHead(200, {
       'Content-Type': 'text/plain; charset=utf-8',
       'Content-Disposition': `attachment; filename="${file}"`,

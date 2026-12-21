@@ -545,6 +545,8 @@
   let draft = null;
   let srv = null;
   let info = { maxUploadMb: 500 };
+  /** Adresse für Links (Einrichtung → Adresse dieses Servers), sonst die Adresse im Browser */
+  const pubBase = () => (info && info.publicUrl) || location.origin;
 
   async function loadAlerts() {
     alerts = (await api('GET', '/api/alerts')).alerts;
@@ -677,6 +679,7 @@
     renderMediaPick();
     renderSoundPick();
     renderTestFields();
+    updateSbLink();
     renderLastVars();
     attachAlertLayout();
   }
@@ -752,6 +755,15 @@
   ['fText', 'fHtmlParams'].forEach((id) => $('#' + id).addEventListener('focus', () => (insertTarget = id)));
   const templateKeys = () => [...new Set([...placeholders(draft.text), ...placeholders(draft.htmlParams)])];
 
+  /** Link für Streamer.bot (Fetch URL): Alert-Name + jeder Platzhalter als Variable; {user} -> %userName% */
+  function updateSbLink() {
+    if (!draft) return;
+    const name = slugify($('#fName').value) || 'name';
+    const keys = [...new Set([...placeholders($('#fText').value), ...placeholders($('#fHtmlParams').value)])];
+    const q = keys.map((k) => `&${encodeURIComponent(k)}=%${k === 'user' ? 'userName' : k}%`).join('');
+    $('#fSbLink').textContent = `${pubBase()}/alert?alert=${encodeURIComponent(name)}${q}`;
+  }
+
   function readEditor() {
     draft.name = $('#fName').value.trim();
     draft.enabled = $('#fEnabled').checked;
@@ -775,6 +787,7 @@
     if (e.target.id === 'fVolume') $('#volVal').textContent = e.target.value + ' %';
     if (e.target.id === 'fSoundVolume') $('#sndVolVal').textContent = e.target.value + ' %';
     if (e.target.closest('#fMedia, #fSounds, #endAsk') || e.target.id === 'fDuration') updateSoundOpts();
+    if (['fText', 'fHtmlParams', 'fName'].includes(e.target.id)) updateSbLink();
     if (e.target.id === 'fText' || e.target.id === 'fHtmlParams') {
       readEditor();
       renderTestFields();
@@ -1468,7 +1481,7 @@
     $('#wDesc').textContent = [w.description, w.version && `Version ${w.version}`, w.author && `von ${w.author}`, `Ordner: widgets/${w.id}`].filter(Boolean).join(' · ');
     $('#wStartData').value = JSON.stringify(w.lastStartData || w.startData || {}, null, 1);
     const sd = Object.entries(w.startData || {}).slice(0, 3).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
-    $('#wStartExample').textContent = `${location.origin}/widget/${w.id}/start${sd ? '?' + sd : ''}`;
+    $('#wStartExample').textContent = `${pubBase()}/widget/${w.id}/start${sd ? '?' + sd : ''}`;
     const keys = Object.keys(w.fields || {});
     $('#wFields').innerHTML = groupedFields(w.id, keys, w.fields, (k) => fieldInput(k, w.fields[k], w.settings[k]));
     $('#wNoFields').hidden = keys.length > 0;
@@ -1489,7 +1502,7 @@
         }],
       });
     }
-    const o = location.origin;
+    const o = pubBase();
     const urls = [
       ...(w.alwaysOn ? [] : [['start', 'starten'], ['stop', 'stoppen'], ['toggle', 'umschalten']].map(([a, t]) => [`${o}/widget/${w.id}/${a}`, t])),
       [`${o}/widget/${w.id}/view`, 'nur dieses Widget als eigene Browserquelle (Standard-Einstellungen)'],
@@ -1668,7 +1681,7 @@
   let ovDraft = null;  // bearbeiteter Stand
   let ovItem = null;   // gewählte Instanz (iid)
   const ovFrame = () => $('#tab-overlays .preview-frame');
-  const ovUrlOf = (n) => `${location.origin}/overlay${n === 'standard' ? '' : `/${encodeURIComponent(n)}`}`;
+  const ovUrlOf = (n) => `${pubBase()}/overlay${n === 'standard' ? '' : `/${encodeURIComponent(n)}`}`;
   const ovW = (id) => ovWidgets.find((w) => w.id === id);
   /** Wirksame Einstellungen: vom Widget geerbt + überschriebene Felder */
   const ovEff = (it) => ({ ...((ovW(it.widget) || {}).settings || {}), ...(it.overrides || {}) });
@@ -2103,15 +2116,35 @@
 
   // ================================================================ Einrichtung
   function fillSetup() {
-    const o = location.origin;
+    const o = pubBase();
+    if (document.activeElement !== $('#setupPublicUrl')) $('#setupPublicUrl').value = info.publicUrl || '';
     $('#overlayUrl').textContent = `${o}/overlay`;
     $('#alertUrl').textContent = `${o}/alert`;
-    $('#getExample').textContent = `${o}/alert?alert=follow&user=%user%`;
+    $('#getExample').textContent = `${o}/alert?alert=follow&user=%userName%`;
     $('#skipUrl').textContent = `${o}/skip`;
     $('#clearUrl').textContent = `${o}/clear`;
     $('#sessionResetUrl').textContent = `${o}/session/reset`;
   }
 
+
+  saveTargets.setup = {
+    empty: '',
+    active: () => true,
+    scope: () => 'Einrichtung',
+    diff() {
+      const now = $('#setupPublicUrl').value.trim().replace(/\/+$/, '');
+      return now !== (info.publicUrl || '') ? [{ label: 'Adresse dieses Servers', from: info.publicUrl || '–', to: now || '(aus dem Browser)' }] : [];
+    },
+    async save() {
+      const r = await api('POST', '/api/settings/public-url', { url: $('#setupPublicUrl').value.trim() });
+      info.publicUrl = r.publicUrl;
+      fillSetup();
+      toast('Adresse gespeichert – Links nutzen jetzt ' + pubBase());
+    },
+    discard() { $('#setupPublicUrl').value = info.publicUrl || ''; },
+  };
+  $('#setupPublicUrl').addEventListener('input', () => saveBar.refresh());
+  $('#setupUseBrowser').onclick = () => { $('#setupPublicUrl').value = location.origin; saveBar.refresh(); };
 
   // ================================================================ Chat (Streamer.bot)
   let chatState = null;
@@ -2155,7 +2188,7 @@
     $('#chatEmoteInfo').textContent = e.loadedAt
       ? `Geladen ${fmtAgo(e.loadedAt)}: 7TV ${e.counts['7tv'] || 0}, BTTV ${e.counts.bttv || 0}, FFZ ${e.counts.ffz || 0}${e.channelId ? '' : ' (nur globale – Kanal-ID noch unbekannt)'}${errs.length ? ' · Fehler: ' + errs.join(', ') : ''}`
       : 'Noch nicht geladen (passiert nach dem Verbinden).';
-    const o = location.origin;
+    const o = pubBase();
     $('#chatViewUrl').textContent = `${o}/widget/chat/view?profil=standard`;
     $('#chatGifUrl').textContent = `${o}/widget/chat-gifs/view`;
     renderChatRaw(c.raw || []);
@@ -2456,7 +2489,7 @@
     renderVList();
     fillVEditor();
   }
-  const vLinkOf = (name) => `${location.origin}/ansicht/${slugify(name) || '…'}`;
+  const vLinkOf = (name) => `${pubBase()}/ansicht/${slugify(name) || '…'}`;
   function slugify(s) {
     return String(s || '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
       .normalize('NFKD').replace(/[\u0300-\u036f]/g, '').trim().replace(/[^a-z0-9_-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
@@ -2835,6 +2868,9 @@
     try {
       info = await api('GET', '/api/info');
       $('#version').textContent = 'v' + info.version;
+      if (!info.publicUrl) {
+        try { info.publicUrl = (await api('POST', '/api/settings/public-url', { url: location.origin, auto: true })).publicUrl; } catch (_) { /* egal */ }
+      }
     } catch (e) { fail(e); }
     fillSetup();
     await Promise.all([loadAlerts().catch(fail), loadMedia().catch(fail)]);

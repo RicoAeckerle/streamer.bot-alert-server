@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.1 – 2026-12-21 (dev)
+
+- Alerts: **„Link für Streamer.bot“** im Alert-Editor mit Knopf „Kopieren“ – fertige Fetch-URL mit allen Platzhaltern
+  aus Text-Vorlage und HTML-Parametern (`{bits}` → `&bits=%bits%`, `{user}` → `&user=%userName%`), aktualisiert sich
+  beim Tippen; Hinweis, dass das C#-Skript dagegen alle Variablen schickt
+- Einrichtung: **Adresse dieses Servers** einstellbar (bei der ersten Anmeldung aus dem Browser übernommen); gilt für
+  alle angezeigten Links (Alerts, Overlays, Widgets, Webansichten, Chat) und die C#-Downloads
+
 ## 0.5.0 – 2026-12-20 (dev)
 
 - **Webansichten** (Monitoring → Webansichten): frei zusammengestellte Seiten z. B. fürs Tablet am Tisch, Link
