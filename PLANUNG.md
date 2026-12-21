@@ -26,6 +26,21 @@ Tags: `dev` = neuester Build · `beta` = von Rico bestätigt · `latest` = nur a
 - Lösung: Liste nur neu aufbauen, wenn sich wirklich etwas geändert hat; auf-/zugeklappte Gruppen merken
   (wie bei den Einstellungs-Gruppen, bleibt auch nach Neuladen); gleiches für Ereignisspeicher und Bibliothek prüfen
 
+### Quellen vorab auswählen (Verwaltung → Streamer.bot)
+
+- Neuer Bereich **„Quellen“** über der Ereignisliste: alle Hauptkategorien, die Streamer.bot anbietet (Twitch,
+  YouTube, Kick, OBS, Allgemein, Custom, Integrationen wie VTube Studio, Elgato …), je mit Haken und Anzahl Ereignisse
+- **Nicht angehakte Quellen werden vollständig ignoriert:** nicht abonniert, nicht gespeichert, nicht in die
+  Bibliothek, keine Ereignis-Infos (auch nicht aus der Doku), nicht in der Ereignisliste und nicht im Alert-Editor
+- **Start:** nach dem Update nur, was gerade benutzt wird (ausgewählt oder benötigt – bei Rico Twitch, ggf.
+  Allgemein); bei Neuinstallation nur Twitch
+- **Benötigte Quellen** (Chat → Twitch, ein Alert auf ein Ereignis dieser Quelle, Webansichten → Twitch) lassen sich
+  nicht abwählen: Haken grau mit Angabe, wer sie braucht
+- **Neue Quelle** (z. B. nach einem Streamer.bot-Update): **eine** Ereignis-Info „Neue Quelle verfügbar: X
+  (n Ereignisse)“, die Quelle bleibt aus, bis sie angehakt wird
+- **Abgewählte Quelle:** gespeicherte Ereignisse und Bibliothekseinträge bleiben erhalten, werden aber ausgeblendet;
+  beim erneuten Anhaken wieder sichtbar
+
 ## Nach dem nächsten Stream prüfen
 
 - Chat-Ereignisse (0.4.5), Ereignisliste/Twitch-Infos (0.5.0) und WebSocket-Alerts/Bibliothek (0.6.0) mit echten
