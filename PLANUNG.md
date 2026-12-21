@@ -71,6 +71,18 @@ Tags: `dev` = neuester Build · `beta` = von Rico bestätigt · `latest` = nur a
   - **Webansichten:** kurze Meldung (**2 s**, verschwindet von selbst, kein Klick nötig)
   - **Verwaltung:** dauerhafter Knopf oben (z. B. „⚠ 2 Warnungen“), bis die Warnliste geöffnet und die Warnung
     **bestätigt** wurde; die Liste zeigt die Details (Ereignis, Zeitpunkt, betroffene Alerts, Bedingungen)
+- **Ereignis-Infos** (wie Warnungen, aber **nicht** auf den Webansichten): Knopf oben in der Verwaltung
+  (z. B. „ℹ 3 Ereignis-Infos“) bis zur Bestätigung. Eine Info entsteht bei
+  - **neuer Ereignisart** (Streamer.bot bietet sie neu an, sie kommt erstmals an oder steht neu in der Doku) →
+    Klick öffnet einen **neuen Alert als Entwurf** (Quelle WebSocket, Ereignis vorausgewählt, Name vorgeschlagen,
+    z. B. `twitch-watchstreak`, alle Variablen in der Liste)
+  - **geänderter Ereignisart** (Variablen neu / weggefallen / laut Doku umbenannt):
+    - Alerts nutzen sie → je betroffenem Alert ein Eintrag; Klick öffnet den Alert mit den Anpassungen als Entwurf:
+      umbenannte Variablen in Text-Vorlage und Filtern ersetzt, weggefallene rot markiert, neue in der
+      Variablenliste hervorgehoben
+    - kein Alert nutzt sie → nur Info mit Details
+  - Änderungen erscheinen wie gewohnt in der Speicherleiste; **Speichern bestätigt** die Info, **Verwerfen** lässt sie
+    offen; in der Ereignisliste jederzeit auch von Hand bestätigbar
 - KI-Zugriff und Doku entsprechend ergänzen
 
 ## Nach dem nächsten Stream prüfen
