@@ -111,7 +111,7 @@ const alertPath = () => deps.alerts.FILE;
 const widgetState = () => deps.widgets.STATE_FILE;
 const overlayFile = () => deps.overlays.FILE;
 const ITEM_FIELDS = {
-  settings: S_OBJ('Felder, die für diese Instanz vom Widget abweichen sollen (Feldname -> Wert); alle anderen werden vom Widget geerbt'),
+  settings: S_OBJ('Felder, die für diese Instanz vom Widget abweichen sollen (Feldname -> Wert); alle anderen werden vom Widget geerbt. Eine Liste (Feldtyp "list") wird immer als Ganzes überschrieben.'),
   layout: null, layer: { type: 'string', description: '"background" oder "persistent"' },
   order: { type: 'number', description: 'Reihenfolge -1000…1000 (höher = weiter oben)' },
 };
@@ -252,16 +252,17 @@ const TOOLS = [
   },
   {
     name: 'list_media', level: 'read', title: 'Medien auflisten', annotations: RO,
-    description: 'Dateien in den Medien (Video, Sound, Bild, HTML) mit Größe, Verwendung in Alerts und Warnungen (z.B. HEVC).',
+    description: 'Dateien in den Medien (Video, Sound, Bild, HTML, CSS) mit Größe, Verwendung in Alerts (usedBy) und Widget-Einstellungen (usedByWidgets) und Warnungen (z.B. HEVC). CSS-Dateien sind nur für Widgets (Medien-Feld mit accept "css"), nicht für Alerts.',
     inputSchema: S.obj('', {}),
     run: () => {
       const usage = deps.alerts.mediaUsage();
-      return { files: deps.media.list().map((f) => ({ name: f.name, kind: f.kind, size: f.size, usedBy: usage[f.name] || [], warning: f.warning || null, url: f.src })) };
+      const wUsage = deps.widgetMediaUsage ? deps.widgetMediaUsage() : {};
+      return { files: deps.media.list().map((f) => ({ name: f.name, kind: f.kind, size: f.size, usedBy: usage[f.name] || [], usedByWidgets: wUsage[f.name] || [], warning: f.warning || null, url: f.src })) };
     },
   },
   {
-    name: 'read_media_text', level: 'read', title: 'HTML-/SVG-Datei lesen', annotations: RO,
-    description: 'Inhalt einer HTML- oder SVG-Datei aus den Medien (max. 1 MB), z.B. um einen HTML-Alert zu ändern.',
+    name: 'read_media_text', level: 'read', title: 'HTML-/SVG-/CSS-Datei lesen', annotations: RO,
+    description: 'Inhalt einer HTML-, SVG- oder CSS-Datei aus den Medien (max. 1 MB), z.B. um einen HTML-Alert oder ein Widget-Stylesheet zu ändern.',
     inputSchema: S.obj('', { name: S.str('Dateiname') }, { required: ['name'] }),
     run: (a) => ({ name: a.name, content: deps.media.readText(needArg(a, 'name')) }),
   },
@@ -278,7 +279,7 @@ const TOOLS = [
   },
   {
     name: 'get_widget', level: 'read', title: 'Widget lesen', annotations: RO,
-    description: 'Ein Widget vollständig: Manifest (widget.json), Einstellungsfelder, Standard-Einstellungen und -Position, Startdaten, Dateiliste, Verwendung in Overlays.',
+    description: 'Ein Widget vollständig: Manifest (widget.json), Einstellungsfelder (fields, inkl. list/itemTypes/items, showIf, accept), Standard-Einstellungen (settings) und -Position, Startdaten, Dateiliste, Verwendung in Overlays, help (Anleitung), minServer/needsUpdate.',
     inputSchema: S.obj('', { id: S.str('Widget-ID (Ordnername)') }, { required: ['id'] }),
     run: (a) => ({ ...deps.widgets.describe(slugName(needArg(a, 'id'))), files: deps.widgets.listFiles(a.id), usedIn: deps.overlays.usage(slugName(a.id)) }),
   },
@@ -372,7 +373,7 @@ const TOOLS = [
     inputSchema: S.obj('', { name: S.str('Dateiname, z.B. "checkin.html"'), content: S.str('Dateiinhalt') }, { required: ['name', 'content'] }),
     run: (a) => {
       const { name, exists } = deps.media.checkName(needArg(a, 'name'));
-      if (!deps.media.TEXT_EXT.has(path.extname(name).toLowerCase())) throw new HttpError(400, 'Nur .html, .htm oder .svg');
+      if (!deps.media.TEXT_EXT.has(path.extname(name).toLowerCase())) throw new HttpError(400, 'Nur .html, .htm, .svg oder .css');
       if (exists) throw new HttpError(409, `Datei „${name}“ existiert – zum Ändern write_media_text verwenden`);
       const backupId = backup('create_media_text', `Datei „${name}“ angelegt`, [{ path: path.join(cfg.MEDIA_DIR, name) }]);
       return { ...deps.media.writeBuffer(name, Buffer.from(str(needArg(a, 'content'), 5e6), 'utf8')), backupId };
@@ -419,8 +420,8 @@ const TOOLS = [
     },
   },
   {
-    name: 'write_media_text', level: 'edit', title: 'HTML-/SVG-Datei schreiben', annotations: WR,
-    description: 'HTML- oder SVG-Datei in den Medien anlegen oder überschreiben.',
+    name: 'write_media_text', level: 'edit', title: 'HTML-/SVG-/CSS-Datei schreiben', annotations: WR,
+    description: 'HTML-, SVG- oder CSS-Datei in den Medien anlegen oder überschreiben (CSS z.B. für ein Widget-Feld vom Typ media mit accept "css").',
     inputSchema: S.obj('', { name: S.str('Dateiname'), content: S.str('neuer Inhalt') }, { required: ['name', 'content'] }),
     run: (a) => {
       const { name } = deps.media.checkName(needArg(a, 'name'));
@@ -431,16 +432,16 @@ const TOOLS = [
   },
   {
     name: 'rename_media', level: 'edit', title: 'Datei umbenennen', annotations: WR,
-    description: 'Datei in den Medien umbenennen; Verweise in Alerts werden angepasst.',
+    description: 'Datei in den Medien umbenennen; Verweise in Alerts, Widget-Einstellungen und Overlay-Überschreibungen werden angepasst.',
     inputSchema: S.obj('', { from: S.str('bisheriger Name'), to: S.str('neuer Name') }, { required: ['from', 'to'] }),
     run: (a) => {
       const from = needArg(a, 'from');
       const { name: to } = deps.media.checkName(needArg(a, 'to').includes('.') ? a.to : `${a.to}${path.extname(from)}`);
       const backupId = backup('rename_media', `Datei „${from}“ → „${to}“`, [
-        { path: alertPath() }, { rename: { from: deps.media.fullPath(from), to: path.join(cfg.MEDIA_DIR, to) } },
+        { path: alertPath() }, { path: widgetState() }, { path: overlayFile() }, { rename: { from: deps.media.fullPath(from), to: path.join(cfg.MEDIA_DIR, to) } },
       ]);
       const name = deps.media.rename(from, to);
-      deps.alerts.renameMediaRefs(from, name);
+      if (deps.renameMediaEverywhere) deps.renameMediaEverywhere(from, name); else deps.alerts.renameMediaRefs(from, name);
       return { name, backupId };
     },
   },
@@ -459,7 +460,7 @@ const TOOLS = [
   },
   {
     name: 'update_widget_settings', level: 'edit', title: 'Widget-Einstellungen ändern', annotations: WR,
-    description: 'Einstellungen eines Widgets setzen. Gelten für die Einzelansicht /widget/<id>/view und für alle Instanzen in Overlays, soweit dort nicht einzelne Felder überschrieben sind (update_overlay_widget).',
+    description: 'Einstellungen eines Widgets setzen (nur die angegebenen Felder). Gelten für die Einzelansicht /widget/<id>/view und für alle Instanzen in Overlays, soweit dort nicht einzelne Felder überschrieben sind (update_overlay_widget). Feldtyp "list": der Wert ist immer die ganze Liste als Array in der gewünschten Reihenfolge – [{ "id", "type", "enabled", "values": { Feld: Wert } }]; feste Einträge (items der widget.json) werden ergänzt, wenn sie fehlen, hinzufügen nur Typen mit add: true (neue id: 1–40 Zeichen A-Z a-z 0-9 _ -). Feldtyp "event": String, mit Punkt ein Streamer.bot-Ereignis (z.B. "Twitch.Cheer"), sonst ein Typ aus dem Stream-Protokoll.',
     inputSchema: S.obj('', { id: S.str('Widget-ID'), settings: S.obj('Feldname -> Wert') }, { required: ['id', 'settings'] }),
     run: (a) => {
       const id = slugName(needArg(a, 'id'));

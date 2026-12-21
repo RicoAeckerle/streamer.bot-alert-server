@@ -42,7 +42,8 @@ Streamer.bot ── Alert + Variablen ──► Alert-Server :8787 ◄── SSE
 - CSS-Editor im Browser; OBS übernimmt Änderungen sofort
 - Warnung bei Formaten, die OBS nicht abspielt (H.265/HEVC, ProRes)
 - **Widgets:** eigene HTML/JS-Overlays in zwei Ebenen (*Hintergrund* und *Dauerhaft*), die neben den Alerts laufen
-  und sie nie blockieren. Start/Stopp per URL, Einstellungen als Formular, ZIP-Upload, Vorschau
+  und sie nie blockieren. Start/Stopp per URL, Einstellungen als Formular (auch sortierbare Listen, Kästen,
+  Felder nur bei Bedarf, Ereignis-Auswahl), ZIP-Upload, Vorschau
 - **Chat-Overlay** aus Streamer.bot (WebSocket): Abzeichen, Twitch-/7TV-/BTTV-/FFZ-Emotes, GIFs (auch separat),
   Filter für Bots, `!`-Befehle und Nutzer; **Chat-Ereignisse** wie Zuschauer-Serie, Resub oder Ankündigung mit
   eigener deutscher Kopfzeile über der Nachricht des Zuschauers

@@ -104,6 +104,9 @@ Mindestanforderungen an `index.html`:
 | `showInMain` | beim Update von 0.3 ins Overlay „standard“ übernehmen | `true` |
 | `layout` | Standard-Position `{ "x": 960, "y": 540, "scale": 100 }` (Mittelpunkt auf 1920 × 1080) für Einzelansicht und neue Instanzen | Mitte |
 | `fields` | Einstellungen, die in der Verwaltung als Formular erscheinen | `{}` |
+| `streamerbot` | Streamer.bot-Ereignisse, die das Widget live bekommt, z. B. `["Twitch.Follow"]` | `[]` |
+| `help` | Anleitung im Widget-Ordner (z. B. `"info.html"`): Knopf „ℹ️ Anleitung“ in der Verwaltung | – |
+| `minServer` | Mindestversion des Servers, z. B. `"0.6.3"`: ist der Server älter, erscheint ein Hinweis | – |
 
 **Feldtypen** (`fields.<schlüssel>.type`):
 
@@ -116,7 +119,9 @@ Mindestanforderungen an `index.html`:
 | `color` | `"#rrggbb"` | |
 | `checkbox` | `true` / `false` | |
 | `select` | String | `options`: `["a","b"]` oder `[{ "value": "a", "label": "A" }]` |
-| `media` | Dateiname aus *Medien* | URL mit `AlertServer.media(name)` |
+| `media` | Dateiname aus *Medien* | URL mit `AlertServer.media(name)`; `accept` filtert die Auswahl |
+| `event` | String: Ereignis, z. B. `"Twitch.Cheer"` oder `"follow"` | Auswahl mit Suche + freie Eingabe |
+| `list` | Array von Einträgen (siehe unten) | `layout`, `itemTypes`, `items`, `sortable`, `max` |
 
 Alle Felder können `label`, `description` und `default` haben. Einstellungen werden gespeichert und wirken
 **sofort**, auch in einem laufenden Widget (Ereignis `settings`).
@@ -131,6 +136,116 @@ Alle Felder können `label`, `description` und `default` haben. Einstellungen we
 
 Viele Einstellungen? Mit `"group": "Schrift"` landen Felder in einem **ausklappbaren Abschnitt** der Verwaltung
 (Felder einer Gruppe direkt hintereinander anlegen; Felder ohne Gruppe stehen oben). Bis zu 120 Felder pro Widget.
+
+> **Wann was?** Einfache Felder sind der Normalfall. `list` nur, wenn der Nutzer **sortieren**, **Einträge
+> hinzufügen** oder **mehrere gleich aufgebaute Dinge** (z. B. Rollen) einstellen soll. Durchnummerierte Felder
+> wie `pos_1`, `pos_2`, `pos_3` vermeiden – dafür ist `list` da. Die erweiterten Angaben unten brauchen
+> Server **0.6.3** (`"minServer": "0.6.3"` angeben).
+
+### Listen (`list`)
+
+Eine verschiebbare Liste (`"layout": "rows"`) oder gleich aufgebaute Kästen (`"layout": "cards"`):
+
+```json
+"ablauf": {
+  "type": "list", "label": "Reihenfolge", "group": "Inhalt", "layout": "rows", "sortable": true, "max": 60,
+  "itemTypes": {
+    "kategorie": { "label": "Kategorie", "toggle": true,
+      "fields": { "titel": { "type": "text", "label": "Überschrift", "default": "" } } },
+    "bild": { "label": "Bild / Video", "add": true, "toggle": true, "titleField": "datei",
+      "fields": {
+        "datei":  { "type": "media", "label": "Datei", "accept": ["image", "video"] },
+        "breite": { "type": "range", "label": "Breite (px)", "min": 50, "max": 1920, "default": 600 } } }
+  },
+  "items": [
+    { "id": "raids", "type": "kategorie", "label": "Raids", "enabled": true, "values": { "titel": "Raids" } },
+    { "id": "bits",  "type": "kategorie", "label": "Bits",  "enabled": true, "values": { "titel": "Bits" } }
+  ]
+}
+```
+
+```json
+"rollen": {
+  "type": "list", "label": "Rollen", "layout": "cards",
+  "itemTypes": { "rolle": { "label": "Rolle", "fields": {
+    "farbe":  { "type": "color",    "label": "Farbe", "default": "#ffffff" },
+    "effekt": { "type": "select",   "label": "Effekt", "options": ["keiner", "leuchten"], "default": "keiner" },
+    "badge":  { "type": "checkbox", "label": "Badge anzeigen", "default": true } } } },
+  "items": [
+    { "id": "mod", "type": "rolle", "label": "Moderatoren", "values": { "farbe": "#00ad03" } },
+    { "id": "vip", "type": "rolle", "label": "VIPs", "values": { "farbe": "#e005b9" } }
+  ]
+}
+```
+
+| Angabe | Wirkung | Standard |
+|---|---|---|
+| `items` | feste Einträge des Widgets (nicht löschbar), je `id`, `type`, `label`, `enabled`, `values` | `[]` |
+| `itemTypes.<typ>.fields` | Felder eines Eintrags (alle einfachen Typen inkl. `event`, `showIf`, `accept`; keine Liste in einer Liste) | – |
+| `itemTypes.<typ>.add` | Nutzer darf Einträge dieses Typs hinzufügen, verdoppeln und löschen | `false` |
+| `itemTypes.<typ>.toggle` | Ein/Aus-Schalter in der Kopfzeile des Eintrags | `false` |
+| `itemTypes.<typ>.titleField` | Wert dieses Feldes steht in der Kopfzeile, sonst `label` | – |
+| `sortable` | Einträge lassen sich verschieben (Griff mit Maus/Touch, ▲/▼) | `true` |
+| `max` | Höchstzahl aller Einträge (höchstens 200) | `60` |
+| `layout` | `rows` (zuklappbare Zeilen) oder `cards` (Kästen, immer offen) | `rows` |
+
+**Wert in `AlertServer.settings`:** ein Array in der eingestellten Reihenfolge, immer vollständig und geprüft:
+
+```json
+[ { "id": "bits", "type": "kategorie", "enabled": true, "values": { "titel": "Bits" } },
+  { "id": "x7k2m9", "type": "bild", "enabled": true, "values": { "datei": "logo.png", "breite": 600 } } ]
+```
+
+- Fehlende Werte bekommen ihren Standard (erst aus dem festen Eintrag, dann aus dem Feld).
+- Kommt nach einem Widget-Update ein fester Eintrag dazu, wird er hinter seinem Vorgänger aus `items` eingefügt;
+  die Reihenfolge des Nutzers bleibt sonst erhalten. Nicht mehr vorhandene feste Einträge, unbekannte Typen und
+  doppelte IDs fallen weg.
+- `sortable: false`: Reihenfolge aus `items`, hinzugefügte Einträge folgen danach. Ohne `toggle` ist `enabled` immer `true`.
+- Grenzen: 20 Eintragstypen, 30 Felder pro Typ, 256 KB pro Liste.
+- In Overlays wird eine Liste als Ganzes geerbt oder überschrieben.
+
+### Felder nur bei Bedarf (`showIf`)
+
+```json
+"trenner":      { "type": "select", "label": "Trenner", "options": ["keiner", "linie", "datei"], "default": "keiner" },
+"trennerDatei": { "type": "media",  "label": "Trenner-Datei", "showIf": { "field": "trenner", "is": ["datei"] } }
+```
+
+`is` ist ein Wert oder eine Liste (Checkbox: `true`/`false`). Oben bezieht sich `field` auf ein oberstes Feld, in
+einem Listeneintrag auf ein Feld desselben Eintrags. Ausgeblendete Felder **behalten ihren Wert**, das Widget
+bekommt ihn weiterhin. Eine Gruppe ohne sichtbares Feld verschwindet. Im Overlay zählt der wirksame Wert.
+
+### Medien-Feld: `accept`
+
+`"accept": ["image", "video", "audio", "html", "css"]` filtert die Auswahl nach Art. Ohne `accept` bleibt alles
+wie bisher (ohne CSS). **CSS-Dateien** lassen sich in die Medien hochladen, z. B. für ein eigenes Stylesheet:
+
+```js
+const css = AlertServer.settings.stil;               // Feld { "type": "media", "accept": ["css"] }
+if (css) document.head.insertAdjacentHTML('beforeend', `<link rel="stylesheet" href="${AlertServer.media(css)}">`);
+```
+
+Ein gewählter Wert, der nicht (mehr) passt oder fehlt, bleibt stehen und wird markiert. Medien in
+Widget-Einstellungen gelten als benutzt und ziehen beim Umbenennen mit.
+
+### Ereignis-Feld (`event`)
+
+```json
+"ereignis": { "type": "event", "label": "Ereignis", "default": "Twitch.Cheer" }
+```
+
+Auswahl mit Suche plus freie Eingabe: Ereignisse der Ereignisbibliothek (erlaubte Quellen), Typen aus dem
+Stream-Protokoll und Alert-Namen. Der Wert ist ein String – **mit Punkt** ein Streamer.bot-Ereignis, sonst ein Typ
+aus dem Stream-Protokoll (`AlertServer.on('event')`). Ein gewähltes Streamer.bot-Ereignis wird behandelt, als stünde
+es unter `"streamerbot"` (abonniert, live per `on('streamerbot')`, Rückblick per `streamerbot.events()`), auch in
+Listeneinträgen und Overlay-Überschreibungen – nach dem Speichern, ohne Neustart. Unbekannte Namen werden nicht
+abonniert (das Feld zeigt „Ereignis unbekannt“).
+
+### Anleitung (`help`) und Mindestversion (`minServer`)
+
+`"help": "info.html"` zeigt beim Widget den Knopf **„ℹ️ Anleitung“**; er öffnet `/widgets/<id>/info.html` in einem
+neuen Tab (nur Dateien im eigenen Ordner). `"minServer": "0.6.3"`: ist der Server älter, wird das Widget trotzdem
+installiert, beim Hochladen und beim Widget erscheint aber ein Hinweis.
 
 ## Installieren
 

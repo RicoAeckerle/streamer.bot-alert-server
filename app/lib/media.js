@@ -38,6 +38,7 @@ const VIDEO_EXT = new Set(['.webm', '.mp4', '.m4v', '.mov', '.ogv']);
 const AUDIO_EXT = new Set(['.mp3', '.ogg', '.oga', '.wav', '.m4a']);
 const IMAGE_EXT = new Set(['.png', '.gif', '.jpg', '.jpeg', '.webp', '.svg']);
 const HTML_EXT = new Set(['.html', '.htm']); // HTML-Alerts (eigene Animationen mit Video, Canvas …)
+const CSS_EXT = new Set(['.css']); // CSS für Widgets (Medien-Feld mit accept "css") – in Alerts nicht abspielbar
 const HTML_BIG = 3 * 1024 * 1024;
 
 function kindOf(name) {
@@ -46,6 +47,7 @@ function kindOf(name) {
   if (AUDIO_EXT.has(ext)) return 'audio';
   if (IMAGE_EXT.has(ext)) return 'image';
   if (HTML_EXT.has(ext)) return 'html';
+  if (CSS_EXT.has(ext)) return 'css';
   return null;
 }
 
@@ -66,7 +68,7 @@ function playable(rel) {
     return null;
   }
   const kind = kindOf(r.full);
-  if (!kind) return null;
+  if (!kind || kind === 'css') return null; // CSS ist kein Alert-Medium
   let st;
   try {
     st = fs.statSync(r.full);
@@ -262,11 +264,11 @@ function writeBuffer(name, buf, overwrite = false) {
   return { name: safe, size: buf.length, replaced: exists };
 }
 
-/** Textinhalt einer HTML-/SVG-Datei aus den Medien (max. 1 MB) */
-const TEXT_EXT = new Set(['.html', '.htm', '.svg']);
+/** Textinhalt einer HTML-/SVG-/CSS-Datei aus den Medien (max. 1 MB) */
+const TEXT_EXT = new Set(['.html', '.htm', '.svg', '.css']);
 function readText(name) {
   const full = flatPath(name);
-  if (!TEXT_EXT.has(path.extname(full).toLowerCase())) throw new HttpError(400, 'Nur HTML- und SVG-Dateien lassen sich als Text lesen');
+  if (!TEXT_EXT.has(path.extname(full).toLowerCase())) throw new HttpError(400, 'Nur HTML-, SVG- und CSS-Dateien lassen sich als Text lesen');
   let st;
   try { st = fs.statSync(full); } catch { throw new HttpError(404, `Datei nicht gefunden: ${name}`); }
   if (st.size > 1024 * 1024) throw new HttpError(413, 'Datei zu groß zum Lesen (max. 1 MB)');

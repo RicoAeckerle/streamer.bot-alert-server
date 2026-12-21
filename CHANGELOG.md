@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.6.3 – 2026-12-21 (dev)
+
+Erweiterte Widget-Einstellungen (alles über die `widget.json`, Widgets ohne diese Angaben bleiben unverändert;
+Doku: `docs/widgets.md`, KI-Prompt: `docs/ki-prompt-widget.md`):
+- **Feldtyp `list`:** verschiebbare Liste (`"layout": "rows"`) oder gleich aufgebaute Kästen (`"cards"`) mit
+  Eintragstypen, festen Einträgen (`items`), Hinzufügen/Verdoppeln/Löschen (`add`), Ein/Aus (`toggle`), Kopfzeile aus
+  einem Feld (`titleField`), `sortable`, `max`. Verschieben per Griff (Maus und Touch) oder ▲/▼. Wert in `settings`:
+  Array `[{ id, type, enabled, values }]`, immer vollständig und geprüft; neue feste Einträge nach einem
+  Widget-Update landen hinter ihrem Vorgänger, die Reihenfolge des Nutzers bleibt. In Overlays als Ganzes geerbt
+  oder überschrieben; in der Speicherleiste als Kurzform („12 Einträge, 9 an“)
+- **`showIf`:** Felder nur bei Bedarf zeigen (auch in Listeneinträgen); Werte bleiben erhalten, leere Gruppen
+  verschwinden, im Overlay zählt der wirksame Wert
+- **Medien-Feld `accept`** (image, video, audio, html, css); ein unpassender oder fehlender Wert bleibt sichtbar
+  („passt nicht“ / „Datei fehlt“) statt still gelöscht zu werden
+- **CSS-Dateien** in den Medien (für Widgets; in Alerts nicht wählbar/abspielbar), über die KI-Schnittstelle als
+  Text lesbar und schreibbar
+- **Feldtyp `event`:** Ereignis-Auswahl mit Suche und freier Eingabe (Ereignisbibliothek, Stream-Protokoll,
+  Alert-Namen). Gewählte Streamer.bot-Ereignisse werden wie `"streamerbot"` behandelt – abonniert, live und im
+  Rückblick, auch in Listen und Overlay-Überschreibungen, nach dem Speichern ohne Neustart; ihre Quelle gilt als
+  benötigt. Unbekannte Namen werden nicht abonniert („Ereignis unbekannt“)
+- **`help`:** Knopf „ℹ️ Anleitung“ öffnet eine Datei aus dem Widget-Ordner; **`minServer`:** Hinweis beim Hochladen
+  und beim Widget, wenn der Server zu alt ist
+- **Medien in Widget-Einstellungen** (auch in Listen und Overlay-Überschreibungen) gelten als benutzt (Medien-Tab,
+  `list_media`), ziehen beim Umbenennen mit; beim Löschen nennt der Dialog die Fundstellen, der Wert bleibt stehen
+- KI-Schnittstelle: `get_widget`, `update_widget_settings` und Overlay-Werkzeuge nennen das Listenformat
+- Fix: „Verwerfen“ im Widget-Editor meldete einen Fehler in der Konsole und setzte die Vorschau nicht zurück
+- Doku-Abgleich vor dem Build: keine Änderungen (Streamer.bot-Doku dc78228, `@streamerbot/client` 2.0.2)
+
 ## 0.6.2 – 2026-12-21 (dev)
 
 - **Sicherung** (Verwaltung → Einrichtung → Sicherung):

@@ -118,7 +118,11 @@ session.init();
 // Widgets: Änderungen sofort an alle Overlays, neue Overlays bekommen den aktuellen Stand
 widgets.init((list) => { queue.broadcast('widgets', { list }); applyWidgetConsumers(); });
 // Overlays = Zusammenstellungen von Widget-Instanzen (/overlay/<name>); beim Update von 0.3 entsteht "standard"
-overlays.init(widgets, (all) => queue.broadcast('overlays', { overlays: all }));
+overlays.init(widgets, (all) => {
+  queue.broadcast('overlays', { overlays: all });
+  // Ereignis-Felder in Overlay-Instanzen: Abos und Weiterleitung an die Widgets anpassen
+  if (typeof applyWidgetConsumers === 'function') { applyWidgetConsumers(); queue.broadcast('widgets', { list: widgets.runningList() }); }
+});
 queue.onConnect((send) => {
   send('widgets', { list: widgets.runningList() });
   send('overlays', { overlays: overlays.publicList() });
@@ -141,7 +145,7 @@ sbevents.init({
 });
 chat.init((ev, data) => queue.broadcast(ev, data), {
   record: (type, d) => sbevents.record(type, d),
-  available: (av) => sbevents.syncAvailable(av),
+  available: (av) => { sbevents.syncAvailable(av); setTimeout(() => applyWidgetConsumers(), 0); },
 });
 // Alerts mit Quelle WebSocket: Ereignisse abonnieren und bei passendem Filter auslösen
 const recentTrigger = new Map(); // Alert -> { link, ws } Zeitpunkt (doppelt verknüpft?)
@@ -183,15 +187,54 @@ function applyAlertConsumers() {
 }
 alerts.onChange(applyAlertConsumers);
 applyAlertConsumers();
-// Widgets, die in widget.json "streamerbot": [...] anmelden, bekommen diese Ereignisse live (SDK: on('streamerbot'))
-function widgetSbTypes() {
-  const out = {};
-  for (const w of widgets.list()) for (const t of w.streamerbot || []) (out[t] = out[t] || []).push(`Widget „${w.name}“`);
-  return out;
+// Widgets bekommen Streamer.bot-Ereignisse live (SDK: on('streamerbot')): aus widget.json "streamerbot": [...] und aus
+// Feldern vom Typ "event" (Standard-Einstellungen und wirksame Werte aller Overlay-Instanzen, auch in Listen).
+// Freie Eingaben werden nur abonniert, wenn die Art bekannt ist (Bibliothek, Doku, von Streamer.bot gemeldet).
+/** Bekannte Streamer.bot-Ereignisarten: Bibliothek, Doku und was Streamer.bot meldet */
+function knownSbSet() {
+  const known = sbevents.knownTypes();
+  const av = chat.adminState ? chat.adminState().available : null;
+  for (const [src, list] of Object.entries(av || {})) for (const e of list || []) known.add(`${src}.${e}`);
+  return known;
 }
+function widgetSbWants() {
+  const byType = {};
+  const byWidget = {};
+  let known = null;
+  const isKnown = (t) => (known = known || knownSbSet()).has(t);
+  const add = (wid, t, who) => {
+    if (!(byType[t] = byType[t] || []).includes(who)) byType[t].push(who);
+    if (!(byWidget[wid] = byWidget[wid] || []).includes(t)) byWidget[wid].push(t);
+  };
+  const names = {};
+  for (const w of widgets.list()) {
+    names[w.id] = w.name;
+    for (const t of w.streamerbot || []) add(w.id, t, `Widget „${w.name}“`);
+    for (const r of widgets.refsOf(w.fields, w.settings, 'event', true)) {
+      if (r.value.includes('.') && isKnown(r.value)) add(w.id, r.value, `Widget „${w.name}“ (${r.label})`);
+    }
+  }
+  for (const o of overlays.list()) {
+    for (const it of o.items) {
+      if (!Object.keys(it.overrides || {}).length) continue; // erbt alles: schon beim Widget erfasst
+      const w = widgets.describe(it.widget);
+      // nur überschriebene Felder – geerbte Werte sind schon beim Widget erfasst
+      for (const r of widgets.refsOf(w.fields, it.overrides, 'event', true)) {
+        if (r.value.includes('.') && isKnown(r.value)) add(it.widget, r.value, `Overlay „${o.name}“ → Widget „${names[it.widget] || it.widget}“ (${r.label})`);
+      }
+    }
+  }
+  return { byType, byWidget };
+}
+const widgetSbTypes = () => widgetSbWants().byType;
+widgets.setSbExtra(() => widgetSbWants().byWidget);
+var lastWidgetSb = ''; // var: wird ggf. schon vor dieser Zeile gebraucht
 function applyWidgetConsumers() {
   if (!chat || !chat.setConsumer) return;
   const t = widgetSbTypes();
+  const sig = JSON.stringify(t);
+  if (sig === lastWidgetSb) return;
+  lastWidgetSb = sig;
   chat.setConsumer('widgets', Object.keys(t), (type, d, flat) => queue.broadcast('sbevent', { type, at: Date.now(), data: d, vars: flat }), 'Widgets', t);
 }
 applyWidgetConsumers();
@@ -211,7 +254,32 @@ sbevents.syncDocs();
 // Sicherung: Herunterladen/Hochladen, automatische Sicherungen; nach dem Zurückspielen Neustart
 sicherung.init({ flush: flushAll, restart: restartSoon, migrateAlerts: (d) => alerts.migrateData(d) });
 // KI-Schnittstelle (MCP) – in der Verwaltung schaltbar
-mcp.init({ alerts, media, widgets, overlays, views, viewtypes, sbevents, queue, session, backups, chat, cssFile: CSS_FILE, logEvent, version: cfg.VERSION });
+mcp.init({ alerts, media, widgets, overlays, views, viewtypes, sbevents, queue, session, backups, chat, cssFile: CSS_FILE, logEvent, version: cfg.VERSION, widgetMediaUsage, renameMediaEverywhere });
+
+/** Medien in Widget-Einstellungen (Standard + Overlay-Überschreibungen, auch in Listen): Name -> [Fundstellen] */
+function widgetMediaUsage() {
+  const map = {};
+  const add = (n, label) => { if (!(map[n] = map[n] || []).includes(label)) map[n].push(label); };
+  const names = {};
+  for (const w of widgets.list()) {
+    names[w.id] = w.name;
+    for (const r of widgets.refsOf(w.fields, w.settings, 'media')) add(r.value, `${w.name} → ${r.label}`);
+  }
+  for (const o of overlays.list()) {
+    for (const it of o.items) {
+      if (!Object.keys(it.overrides || {}).length) continue;
+      const w = widgets.describe(it.widget);
+      for (const r of widgets.refsOf(w.fields, it.overrides, 'media')) add(r.value, `Overlay ${o.name} → ${names[it.widget] || it.widget} → ${r.label}`);
+    }
+  }
+  return map;
+}
+/** Datei umbenannt: Alerts, Widget-Einstellungen und Overlay-Überschreibungen anpassen */
+function renameMediaEverywhere(from, to) {
+  alerts.renameMediaRefs(from, to);
+  widgets.renameMediaRefs(from, to);
+  overlays.renameMediaRefs(from, to);
+}
 
 /** Ereignisliste von Streamer.bot (live) oder aus der Doku */
 function sbeventsSources() {
@@ -575,7 +643,8 @@ async function handleApi(req, res, url, p) {
   // --- Medien
   if (p === '/api/media' && M === 'GET') {
     const usage = alerts.mediaUsage();
-    const files = media.list().map((f) => ({ ...f, usedBy: usage[f.name] || [] }));
+    const wUsage = widgetMediaUsage();
+    const files = media.list().map((f) => ({ ...f, usedBy: usage[f.name] || [], usedByWidgets: wUsage[f.name] || [] }));
     return sendJson(res, 200, { ok: true, files, maxUploadMb: cfg.MAX_UPLOAD_MB });
   }
   if (p === '/api/media/check' && M === 'GET') {
@@ -589,7 +658,7 @@ async function handleApi(req, res, url, p) {
   if (p === '/api/media/rename' && M === 'POST') {
     const b = await readBody(req);
     const to = media.rename(String(b.from || ''), String(b.to || ''));
-    alerts.renameMediaRefs(String(b.from), to);
+    renameMediaEverywhere(String(b.from), to);
     log(`Datei umbenannt: ${b.from} -> ${to}`);
     return sendJson(res, 200, { ok: true, name: to });
   }
@@ -607,6 +676,13 @@ async function handleApi(req, res, url, p) {
     const buf = await readRaw(req, cfg.MAX_WIDGET_MB * 1048576 + 1048576);
     const w = widgets.installZip(buf, url.searchParams.get('id') || '', url.searchParams.get('overwrite') === '1');
     return sendJson(res, 200, { ok: true, widget: w });
+  }
+  if (p === '/api/widgets/event-options' && M === 'GET') {
+    // Auswahl für Felder vom Typ "event": Streamer.bot-Arten (erlaubte Quellen), Stream-Protokoll-Typen, Alert-Namen
+    const protocol = [...new Set(Object.keys(session.summary().types || {}).map((k) => k.split(':').slice(1).join(':')).filter(Boolean))].sort();
+    return sendJson(res, 200, {
+      ok: true, sb: sbevents.library().map((t) => t.type), known: [...knownSbSet()].sort(), protocol, alerts: alerts.list().map((a) => a.name).sort(),
+    });
   }
   if (p.startsWith('/api/widgets/') && M === 'POST') {
     const action = p.slice('/api/widgets/'.length);

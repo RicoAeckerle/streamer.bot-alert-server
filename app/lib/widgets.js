@@ -24,7 +24,14 @@ const STATE_FILE = path.join(cfg.CONFIG_DIR, 'widgets.json');
 const STORE_DIR = path.join(cfg.CONFIG_DIR, 'widget-data');
 const FORMAT = 1;
 const LAYERS = ['background', 'persistent'];
-const FIELD_TYPES = ['text', 'textarea', 'number', 'color', 'checkbox', 'select', 'media', 'range'];
+const FIELD_TYPES = ['text', 'textarea', 'number', 'color', 'checkbox', 'select', 'media', 'range', 'event', 'list'];
+const MEDIA_KINDS = ['image', 'video', 'audio', 'html', 'css'];
+const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
+// Grenzen für Listen (Feldtyp "list")
+const LIST_MAX = 200;
+const LIST_TYPES_MAX = 20;
+const LIST_FIELDS_MAX = 30;
+const LIST_BYTES_MAX = 256 * 1024;
 const STORE_MAX = 1024 * 1024;
 const BUILTIN_DIR = path.join(__dirname, '..', 'widgets');
 
@@ -70,15 +77,26 @@ function need(id) {
 }
 
 // ------------------------------------------------------------ Manifest
-function normalizeFields(raw) {
+/** showIf: { field, is: Wert oder [Werte] } */
+function normShowIf(v) {
+  if (!v || typeof v !== 'object' || !ID_RE.test(String(v.field || ''))) return null;
+  const is = (Array.isArray(v.is) ? v.is : [v.is]).filter((x) => ['string', 'number', 'boolean'].includes(typeof x)).slice(0, 50);
+  return is.length ? { field: String(v.field), is } : null;
+}
+
+/** Feldliste aus widget.json; nested = Felder eines Listeneintrags (dort keine Listen) */
+function normalizeFields(raw, nested = false) {
   const out = {};
-  if (!raw || typeof raw !== 'object') return out;
-  for (const [key, f] of Object.entries(raw).slice(0, 120)) {
-    if (!/^[A-Za-z0-9_-]{1,40}$/.test(key) || !f || typeof f !== 'object') continue;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [key, f] of Object.entries(raw).slice(0, nested ? LIST_FIELDS_MAX : 120)) {
+    if (!ID_RE.test(key) || !f || typeof f !== 'object') continue;
+    if (nested && f.type === 'list') continue; // keine Liste in einer Liste
     const type = FIELD_TYPES.includes(f.type) ? f.type : 'text';
     const field = { type, label: String(f.label || key).slice(0, 80) };
     if (f.description) field.description = String(f.description).slice(0, 300);
-    if (f.group) field.group = String(f.group).slice(0, 40); // Gruppe = ausklappbarer Abschnitt in der Verwaltung
+    if (f.group && !nested) field.group = String(f.group).slice(0, 40); // Gruppe = ausklappbarer Abschnitt in der Verwaltung
+    const showIf = normShowIf(f.showIf);
+    if (showIf) field.showIf = showIf;
     if (type === 'number' || type === 'range') {
       for (const k of ['min', 'max', 'step']) if (Number.isFinite(Number(f[k]))) field[k] = Number(f[k]);
     }
@@ -87,14 +105,106 @@ function normalizeFields(raw) {
         .slice(0, 100)
         .map((o) => (typeof o === 'object' && o ? { value: String(o.value), label: String(o.label ?? o.value) } : { value: String(o), label: String(o) }));
     }
-    field.default = coerce(field, f.default);
+    if (type === 'media' && Array.isArray(f.accept)) {
+      const acc = f.accept.map(String).filter((k) => MEDIA_KINDS.includes(k));
+      if (acc.length) field.accept = [...new Set(acc)];
+    }
+    if (type === 'list') Object.assign(field, normalizeList(f));
+    field.default = coerce(field, type === 'list' ? undefined : f.default);
     out[key] = field;
   }
   return out;
 }
 
+/** Feldtyp "list": Eintragstypen, feste Einträge, Darstellung */
+function normalizeList(f) {
+  const itemTypes = {};
+  const rawTypes = f.itemTypes && typeof f.itemTypes === 'object' && !Array.isArray(f.itemTypes) ? f.itemTypes : {};
+  for (const [tk, t] of Object.entries(rawTypes).slice(0, LIST_TYPES_MAX)) {
+    if (!ID_RE.test(tk) || !t || typeof t !== 'object') continue;
+    const fields = normalizeFields(t.fields, true);
+    const it = { label: String(t.label || tk).slice(0, 80), add: t.add === true, toggle: t.toggle === true, fields };
+    if (t.titleField && fields[t.titleField]) it.titleField = String(t.titleField);
+    itemTypes[tk] = it;
+  }
+  const max = Number.isFinite(Number(f.max)) ? Math.min(LIST_MAX, Math.max(1, Math.round(Number(f.max)))) : 60;
+  const items = [];
+  const seen = new Set();
+  for (const r of Array.isArray(f.items) ? f.items : []) {
+    if (items.length >= max) break;
+    if (!r || typeof r !== 'object') continue;
+    const id = String(r.id || '');
+    if (!ID_RE.test(id) || seen.has(id) || !itemTypes[r.type]) continue;
+    seen.add(id);
+    const t = itemTypes[r.type];
+    const rv = r.values && typeof r.values === 'object' ? r.values : {};
+    const values = {};
+    for (const [k, fld] of Object.entries(t.fields)) values[k] = k in rv ? coerce(fld, rv[k]) : fld.default;
+    items.push({ id, type: String(r.type), label: String(r.label || t.label).slice(0, 80), enabled: r.enabled !== false, values });
+  }
+  return { layout: f.layout === 'cards' ? 'cards' : 'rows', sortable: f.sortable !== false, max, itemTypes, items };
+}
+
+/** Ein Listeneintrag mit vollständigen, geprüften Werten (fehlende: erst fester Eintrag, dann Feld-Standard) */
+function listItem(field, type, id, raw, fixed) {
+  const t = field.itemTypes[type];
+  const rv = raw && raw.values && typeof raw.values === 'object' ? raw.values : {};
+  const fv = fixed ? fixed.values : {};
+  const values = {};
+  for (const [k, fld] of Object.entries(t.fields)) values[k] = k in rv ? coerce(fld, rv[k]) : k in fv ? fv[k] : fld.default;
+  let enabled = true;
+  if (t.toggle) enabled = raw && raw.enabled !== undefined ? coerce({ type: 'checkbox' }, raw.enabled) : !fixed || fixed.enabled !== false;
+  return { id, type, enabled, values };
+}
+
+/** Wert einer Liste prüfen: Reihenfolge des Nutzers, feste Einträge ergänzt, Ungültiges entfernt */
+function coerceList(field, v) {
+  const fixed = field.items || [];
+  const fixedById = new Map(fixed.map((i) => [i.id, i]));
+  if (!Array.isArray(v)) return fixed.map((fx) => listItem(field, fx.type, fx.id, null, fx));
+  let out = [];
+  const seen = new Set();
+  for (const raw of v) {
+    if (!raw || typeof raw !== 'object') continue;
+    const id = String(raw.id || '');
+    if (!ID_RE.test(id) || seen.has(id)) continue;
+    const fx = fixedById.get(id);
+    let type;
+    if (fx) type = fx.type;
+    else {
+      type = String(raw.type || '');
+      if (!field.itemTypes[type] || !field.itemTypes[type].add) continue; // hinzufügen nur bei add: true
+    }
+    seen.add(id);
+    out.push(listItem(field, type, id, raw, fx));
+  }
+  // Fehlende feste Einträge (z.B. nach einem Widget-Update) hinter ihrem Vorgänger aus "items" einfügen
+  fixed.forEach((fx, idx) => {
+    if (seen.has(fx.id)) return;
+    let pos = 0;
+    for (let j = idx - 1; j >= 0; j--) {
+      const k = out.findIndex((x) => x.id === fixed[j].id);
+      if (k >= 0) { pos = k + 1; break; }
+    }
+    out.splice(pos, 0, listItem(field, fx.type, fx.id, null, fx));
+    seen.add(fx.id);
+  });
+  if (!field.sortable) {
+    const order = new Map(fixed.map((fx, i) => [fx.id, i]));
+    out = [...out.filter((x) => order.has(x.id)).sort((a, b) => order.get(a.id) - order.get(b.id)), ...out.filter((x) => !order.has(x.id))];
+  }
+  // Höchstzahl und Gesamtgröße: zuerst fallen hinzugefügte Einträge vom Ende weg
+  const tooBig = () => out.length > field.max || JSON.stringify(out).length > LIST_BYTES_MAX;
+  for (let i = out.length - 1; i >= 0 && tooBig(); i--) if (!fixedById.has(out[i].id)) out.splice(i, 1);
+  return out;
+}
+
 function coerce(field, v) {
   switch (field.type) {
+    case 'list':
+      return coerceList(field, v);
+    case 'event':
+      return v === undefined || v === null || typeof v === 'object' ? '' : String(v).trim().slice(0, 120);
     case 'number':
     case 'range': {
       let n = Number(v);
@@ -112,6 +222,7 @@ function coerce(field, v) {
       return field.options && field.options.length && !field.options.some((o) => o.value === s) ? field.options[0].value : s;
     }
     default:
+      if (v !== null && typeof v === 'object') return '';
       return v === undefined || v === null ? '' : String(v).slice(0, 5000);
   }
 }
@@ -139,9 +250,86 @@ function manifest(id) {
     defaultLayout: normalizeLayout(m.layout),
     // Streamer.bot-Ereignisse, die das Widget live bekommen möchte (werden automatisch abonniert)
     streamerbot: (Array.isArray(m.streamerbot) ? m.streamerbot : []).map(String).filter((t) => /^[A-Za-z0-9]+\.[A-Za-z0-9]+$/.test(t)).slice(0, 100),
+    help: helpOf(id, m.help),
+    minServer: /^\d+\.\d+\.\d+$/.test(String(m.minServer || '')) ? String(m.minServer) : '',
+    needsUpdate: /^\d+\.\d+\.\d+$/.test(String(m.minServer || '')) && cmpVersion(m.minServer, cfg.VERSION) > 0,
     builtin: isBuiltin(id),
     mtime: Math.round(mtime),
   };
+}
+
+/** "help": relative Datei im Widget-Ordner -> Adresse (nur wenn vorhanden) */
+function helpOf(id, h) {
+  const rel = String(h || '').replace(/\\/g, '/').trim();
+  if (!rel || rel.startsWith('/') || rel.split('/').some((seg) => !seg || seg === '.' || seg === '..') || /[\0:?#]/.test(rel)) return '';
+  const base = dirOf(id);
+  const full = path.resolve(base, rel);
+  if (!full.startsWith(base + path.sep)) return '';
+  try { if (!fs.statSync(full).isFile()) return ''; } catch { return ''; }
+  return `/widgets/${encodeURIComponent(id)}/${rel.split('/').map(encodeURIComponent).join('/')}`;
+}
+function cmpVersion(a, b) {
+  const pa = String(a).split('.').map((x) => parseInt(x, 10) || 0);
+  const pb = String(b).split('.').map((x) => parseInt(x, 10) || 0);
+  for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
+  return 0;
+}
+
+// ------------------------------------------------------------ Verweise in Einstellungen (Medien, Ereignisse)
+/**
+ * Alle Werte eines Feldtyps in Einstellungen (auch in Listen): [{ value, label, path }]
+ * onlyEnabled: ausgeschaltete Listeneinträge überspringen
+ */
+function refsOf(fields, values, type, onlyEnabled = false) {
+  const out = [];
+  for (const [k, f] of Object.entries(fields || {})) {
+    if (!values || !(k in values)) continue;
+    if (f.type === type && values[k]) out.push({ value: String(values[k]), label: f.label, path: [k] });
+    if (f.type === 'list' && Array.isArray(values[k])) {
+      for (const it of values[k]) {
+        const t = it && f.itemTypes[it.type];
+        if (!t || (onlyEnabled && it.enabled === false)) continue;
+        for (const [fk, ff] of Object.entries(t.fields)) {
+          const val = it.values && it.values[fk];
+          if (ff.type === type && val) out.push({ value: String(val), label: `${f.label} → ${t.label}: ${ff.label}`, path: [k, it.id, fk] });
+        }
+      }
+    }
+  }
+  return out;
+}
+/** Verweise eines Widgets (Standard-Einstellungen oder übergebene wirksame Werte) */
+function refs(id, type, values, onlyEnabled) {
+  const man = manifest(id);
+  return refsOf(man.fields, values || settingsFor(id, man), type, onlyEnabled);
+}
+/** Medien-Namen in rohen (gespeicherten) Werten umbenennen; gibt true zurück, wenn sich etwas geändert hat */
+function renameMediaIn(id, values, from, to) {
+  if (!values || typeof values !== 'object') return false;
+  const man = manifest(id);
+  let changedAny = false;
+  for (const [k, f] of Object.entries(man.fields)) {
+    if (!(k in values)) continue;
+    if (f.type === 'media' && values[k] === from) { values[k] = to; changedAny = true; }
+    if (f.type === 'list' && Array.isArray(values[k])) {
+      for (const it of values[k]) {
+        const t = it && f.itemTypes[it.type];
+        if (!t || !it.values) continue;
+        for (const [fk, ff] of Object.entries(t.fields)) if (ff.type === 'media' && it.values[fk] === from) { it.values[fk] = to; changedAny = true; }
+      }
+    }
+  }
+  return changedAny;
+}
+/** Umbenennen in den Standard-Einstellungen aller Widgets */
+function renameMediaRefs(from, to) {
+  let n = 0;
+  for (const id of Object.keys(state.widgets)) {
+    if (!exists(id)) continue;
+    if (renameMediaIn(id, st(id).settings, from, to)) n++;
+  }
+  if (n) changed();
+  return n;
 }
 
 function fadeOutSec(m) {
@@ -238,10 +426,16 @@ function list() {
 
 /** Was die Overlays brauchen: alle Widgets mit Status (läuft) und Standard-Einstellungen */
 function runningList() {
+  let extra = {};
+  try { extra = sbExtra() || {}; } catch (e) { log(`Widget-Ereignisse: ${e.message}`); }
   return list().map(({ id, name, layer, order, running, runId, startData, lastStartData, settings, src, fadeOut, layout, streamerbot }) => ({
-    id, name, layer, order, running, runId, startData: lastStartData || startData || {}, settings, src, fadeOut, layout, streamerbot,
+    id, name, layer, order, running, runId, startData: lastStartData || startData || {}, settings, src, fadeOut, layout,
+    streamerbot: [...new Set([...streamerbot, ...(extra[id] || [])])],
   }));
 }
+// Zusätzliche Streamer.bot-Ereignisse je Widget (aus Feldern vom Typ "event", auch in Overlays) – setzt server.js
+let sbExtra = () => ({});
+function setSbExtra(fn) { sbExtra = fn; }
 
 // ------------------------------------------------------------ Steuerung
 function changed() {
@@ -499,4 +693,5 @@ module.exports = {
   isBuiltin, coerceSettings, legacyMainItems, clearLegacy, normalizeLayout, LAYERS,
   installZip, installFiles, installExamples, filePath, storageGet, storageWrite, storageSet, context, flush, exists,
   listFiles, readFile, writeFiles, deleteFile, reload, dirPath, STATE_FILE,
+  refs, refsOf, renameMediaIn, renameMediaRefs, setSbExtra, cmpVersion, MEDIA_KINDS,
 };

@@ -8,7 +8,7 @@
   const PH_RE = /\{([A-Za-z0-9_.-]+)(?:\|([^}]*))?\}/g;
   const placeholders = (t) => [...new Set([...String(t || '').matchAll(PH_RE)].map((m) => m[1]))];
   const clone = (o) => JSON.parse(JSON.stringify(o));
-  const KIND_ICON = { video: '🎬', audio: '🔊', image: '🖼️', html: '🧩' };
+  const KIND_ICON = { video: '🎬', audio: '🔊', image: '🖼️', html: '🧩', css: '🎨' };
 
   function fmtSize(b) {
     if (b > 1048576) return (b / 1048576).toFixed(1) + ' MB';
@@ -371,17 +371,30 @@
   const fmtVal = (v) => {
     if (v === undefined || v === null || v === '') return '–';
     if (typeof v === 'boolean') return v ? 'ja' : 'nein';
+    if (Array.isArray(v) && v.some((x) => x && typeof x === 'object')) return listSummary(v);
     if (Array.isArray(v)) return v.length ? v.join(', ') : '–';
     const t = typeof v === 'object' ? JSON.stringify(v) : String(v);
     return t.length > 48 ? t.slice(0, 46) + '…' : t;
   };
+  /** Kurzform einer Liste (Feldtyp "list"): „12 Einträge, 9 an“ */
+  function listSummary(v) {
+    const arr = Array.isArray(v) ? v : [];
+    const on = arr.filter((x) => x && x.enabled !== false).length;
+    return `${arr.length} ${arr.length === 1 ? 'Eintrag' : 'Einträge'}${on !== arr.length ? `, ${on} an` : ''}`;
+  }
   /** Vergleicht zwei Objekte anhand einer Liste [schlüssel, beschriftung] */
   function diffBy(spec, base, cur) {
     const out = [];
     for (const [k, label] of spec) {
       const a = base ? base[k] : undefined;
       const b = cur ? cur[k] : undefined;
-      if (JSON.stringify(a ?? null) !== JSON.stringify(b ?? null)) out.push({ label, from: a, to: b });
+      if (JSON.stringify(a ?? null) === JSON.stringify(b ?? null)) continue;
+      const isList = (v) => Array.isArray(v) && v.some((x) => x && typeof x === 'object');
+      if (isList(a) || isList(b)) {
+        const fa = listSummary(a);
+        const fb = listSummary(b);
+        out.push({ label, from: fa, to: fa === fb ? `${fb} (Reihenfolge/Werte geändert)` : fb });
+      } else out.push({ label, from: a, to: b });
     }
     return out;
   }
@@ -508,6 +521,7 @@
     if (name === 'chat') { chatFormFilled = false; loadChat(); }
     if (name === 'queue') { renderQueue(true); loadSession(); }
     if (name === 'widgets') loadWidgets();
+    if (name === 'widgets' || name === 'overlays') loadEventOptions();
     if (name === 'views') loadViews(true);
     if (name === 'streamerbot') { sbSelected = null; sbSources = null; sbEvSig = ''; renderSbSources.sig = ''; loadSb(); }
     if (name === 'senders') loadSenders();
@@ -824,7 +838,7 @@
       box.innerHTML = '<span class="hint">Noch keine Medien – im Tab <a href="#media">Medien</a> hochladen.</span>';
       return;
     }
-    box.innerHTML = mediaFiles.map((f) => `
+    box.innerHTML = mediaFiles.filter((f) => f.kind !== 'css').map((f) => `
       <label>
         <input type="checkbox" value="${esc(f.name)}" ${draft.media.includes(f.name) ? 'checked' : ''}>
         <span class="kind">${KIND_ICON[f.kind] || ''}</span>
@@ -1187,18 +1201,18 @@
 
   // ================================================================ Medien
   function renderMediaTable() {
-    $('#uploadLimit').textContent = `Video, Sound, Bild oder HTML · max. ${info.maxUploadMb} MB pro Datei · für Transparenz: WebM (VP9 mit Alpha)`;
+    $('#uploadLimit').textContent = `Video, Sound, Bild, HTML oder CSS (für Widgets) · max. ${info.maxUploadMb} MB pro Datei · für Transparenz: WebM (VP9 mit Alpha)`;
     $('#mediaEmpty').hidden = mediaFiles.length > 0;
     $('#mediaTable').innerHTML = mediaFiles.map((f) => {
       let thumb;
       if (f.kind === 'video') thumb = `<video class="thumb checker" src="${esc(f.src)}#t=0.5" preload="metadata" muted></video>`;
       else if (f.kind === 'image') thumb = `<img class="thumb checker" src="${esc(f.src)}" loading="lazy" alt="">`;
-      else thumb = `<div class="thumb audio">${f.kind === 'html' ? '🧩' : '🔊'}</div>`;
+      else thumb = `<div class="thumb audio">${f.kind === 'html' ? '🧩' : f.kind === 'css' ? '🎨' : '🔊'}</div>`;
       return `<tr data-name="${esc(f.name)}">
         <td data-act="view">${thumb}</td>
         <td><b>${esc(f.name)}</b>${f.warning ? `<br><span class="warn-icon">⚠️ ${esc(f.warning)}</span>` : ''}</td>
         <td>${fmtSize(f.size)}</td>
-        <td>${f.usedBy.length ? f.usedBy.map((n) => `<span class="chip">${esc(n)}</span>`).join(' ') : '<span class="hint">–</span>'}</td>
+        <td>${f.usedBy.length || (f.usedByWidgets || []).length ? [...f.usedBy.map((n) => `<span class="chip">${esc(n)}</span>`), ...(f.usedByWidgets || []).map((n) => `<span class="chip chip-w" title="Widget-Einstellung">🧩 ${esc(n)}</span>`)].join(' ') : '<span class="hint">–</span>'}</td>
         <td class="actions">
           <button class="btn small sec" data-act="view">▶</button>
           <button class="btn small sec" data-act="rename">Umbenennen</button>
@@ -1221,11 +1235,16 @@
         const to = prompt('Neuer Dateiname:', f.name);
         if (!to || to === f.name) return;
         const r = await api('POST', '/api/media/rename', { from: f.name, to });
-        toast(`Umbenannt in „${r.name}“${f.usedBy.length ? ' – Alerts wurden angepasst' : ''}`);
+        toast(`Umbenannt in „${r.name}“${f.usedBy.length || (f.usedByWidgets || []).length ? ' – Verweise in Alerts und Widget-Einstellungen wurden angepasst' : ''}`);
       } else if (act === 'delete') {
-        const msg = f.usedBy.length
-          ? `„${f.name}“ wird verwendet in: ${f.usedBy.join(', ')}.\nTrotzdem löschen? Die Datei wird aus diesen Alerts entfernt.`
-          : `„${f.name}“ wirklich löschen?`;
+        const wu = f.usedByWidgets || [];
+        let msg = `„${f.name}“ wirklich löschen?`;
+        if (f.usedBy.length || wu.length) {
+          msg = `„${f.name}“ wird verwendet:`;
+          if (f.usedBy.length) msg += `\n• Alerts: ${f.usedBy.join(', ')} – die Datei wird dort entfernt`;
+          if (wu.length) msg += `\n• Widget-Einstellungen:\n  - ${wu.join('\n  - ')}\n  (der Name bleibt dort stehen, das Feld zeigt dann „Datei fehlt“)`;
+          msg += '\n\nTrotzdem löschen?';
+        }
         if (!confirm(msg)) return;
         await api('POST', '/api/media/delete', { name: f.name });
         toast(`„${f.name}“ gelöscht`);
@@ -1250,6 +1269,10 @@
       body.innerHTML = `<div class="dlg-html"><iframe src="${esc(f.src)}" allow="autoplay"></iframe></div>
         <p class="hint">HTML-Alert ohne Parameter – viele zeigen dann nichts an. Mit Testwerten ansehen: im Alert über ▶ neben der Datei.
         <a href="${esc(f.src)}" target="_blank" rel="noopener">In neuem Tab öffnen</a></p>`;
+    }
+    else if (f.kind === 'css') {
+      body.innerHTML = '<pre class="dlg-css">…</pre><p class="hint">CSS-Datei für Widgets (Medien-Feld mit <code>accept: ["css"]</code>) – in Alerts nicht wählbar.</p>';
+      fetch(f.src).then((r) => r.text()).then((t) => { const pre = $('.dlg-css', body); if (pre) pre.textContent = t.slice(0, 200000); }).catch(() => {});
     }
     else body.innerHTML = `<img src="${esc(f.src)}" alt="">`;
     $('#mediaDialog').showModal();
@@ -1473,7 +1496,7 @@
     ul.innerHTML = widgetsList.map((w) => `
       <li data-id="${esc(w.id)}" class="${w.id === selWidget ? 'active' : ''}">
         <span class="dot ${w.running ? '' : 'off'}" title="${w.running ? 'läuft' : 'gestoppt'}"></span>
-        <span class="nm">${esc(w.name)}</span>
+        <span class="nm">${esc(w.name)}${w.needsUpdate ? ` <span title="braucht Server ${esc(w.minServer)}">⚠️</span>` : ''}</span>
         <span class="layer-tag">${w.builtin ? 'eingebaut · ' : ''}${w.layer === 'persistent' ? 'dauerhaft' : 'Hintergrund'}</span>
       </li>`).join('');
   }
@@ -1519,34 +1542,283 @@
     try { localStorage.setItem(GROUPS_KEY, JSON.stringify(openGroups)); } catch (_) { /* egal */ }
   }, true);
 
-  function fieldInput(key, f, value, prefix = 'wf') {
+  function fieldInput(key, f, value, prefix = 'wf', attr = 'key') {
     const id = `${prefix}-${key}`;
+    const dk = `data-${attr}="${esc(key)}"`; // Felder in Listeneinträgen: data-lkey (werden nicht als oberste Felder gelesen)
     const desc = f.description ? `<span class="field-desc">${esc(f.description)}</span>` : '';
     const label = (inner) => `<label for="${id}">${esc(f.label)}${inner}${desc}</label>`;
     switch (f.type) {
       case 'checkbox':
-        return `<label class="switch-row"><input type="checkbox" id="${id}" data-key="${esc(key)}" ${value ? 'checked' : ''}> ${esc(f.label)}${desc}</label>`;
+        return `<label class="switch-row"><input type="checkbox" id="${id}" ${dk} ${value ? 'checked' : ''}> ${esc(f.label)}${desc}</label>`;
       case 'textarea':
-        return label(`<textarea id="${id}" data-key="${esc(key)}" rows="3">${esc(value)}</textarea>`);
+        return label(`<textarea id="${id}" ${dk} rows="3">${esc(value)}</textarea>`);
       case 'color':
-        return label(`<input type="color" id="${id}" data-key="${esc(key)}" value="${esc(String(value).slice(0, 7))}">`);
+        return label(`<input type="color" id="${id}" ${dk} value="${esc(String(value).slice(0, 7))}">`);
       case 'number':
       case 'range': {
         const attrs = ['min', 'max', 'step'].filter((k) => f[k] !== undefined).map((k) => `${k}="${f[k]}"`).join(' ');
         if (f.type === 'range') {
-          return label(` <b data-out="${esc(key)}">${esc(value)}</b><input type="range" id="${id}" data-key="${esc(key)}" ${attrs} value="${esc(value)}">`);
+          return label(` <b data-${attr === 'key' ? 'out' : 'lout'}="${esc(key)}">${esc(value)}</b><input type="range" id="${id}" ${dk} ${attrs} value="${esc(value)}">`);
         }
-        return label(`<input type="number" id="${id}" data-key="${esc(key)}" ${attrs} value="${esc(value)}">`);
+        return label(`<input type="number" id="${id}" ${dk} ${attrs} value="${esc(value)}">`);
       }
       case 'select':
-        return label(`<select id="${id}" data-key="${esc(key)}">${(f.options || []).map((o) =>
+        return label(`<select id="${id}" ${dk}>${(f.options || []).map((o) =>
           `<option value="${esc(o.value)}" ${String(o.value) === String(value) ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>`);
-      case 'media':
-        return label(`<select id="${id}" data-key="${esc(key)}"><option value="">– keine –</option>${mediaFiles.map((m) =>
+      case 'media': {
+        // accept filtert nach Art; ein gewählter Wert, der nicht (mehr) passt oder fehlt, bleibt sichtbar
+        const acc = Array.isArray(f.accept) && f.accept.length ? f.accept : null;
+        const files = acc ? mediaFiles.filter((m) => acc.includes(m.kind)) : mediaFiles.filter((m) => m.kind !== 'css');
+        let extra = '';
+        if (value && !files.some((m) => m.name === value)) {
+          const exists = mediaFiles.some((m) => m.name === value);
+          extra = `<option value="${esc(value)}" selected>${esc(value)} (${exists ? 'passt nicht' : 'Datei fehlt'})</option>`;
+        }
+        return label(`<select id="${id}" ${dk}><option value="">– keine –</option>${extra}${files.map((m) =>
           `<option value="${esc(m.name)}" ${m.name === value ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>`);
+      }
+      case 'event':
+        return label(`<input id="${id}" ${dk} list="evOptions" value="${esc(value)}" placeholder="z.B. Twitch.Cheer oder follow" autocomplete="off" spellcheck="false">
+          <span class="field-desc ev-hint" data-evhint>${esc(eventHint(value))}</span>`);
+      case 'list':
+        return listInput(key, f, value, id);
       default:
-        return label(`<input id="${id}" data-key="${esc(key)}" value="${esc(value)}">`);
+        return label(`<input id="${id}" ${dk} value="${esc(value)}">`);
     }
+  }
+
+  // ---------------- Feldtyp "event": Auswahl mit Suche + freie Eingabe (Datalist)
+  let evOpts = null;
+  async function loadEventOptions() {
+    try { evOpts = await api('GET', '/api/widgets/event-options'); } catch (_) { return; }
+    let dl = $('#evOptions');
+    if (!dl) { dl = document.createElement('datalist'); dl.id = 'evOptions'; document.body.appendChild(dl); }
+    const opts = [
+      ...evOpts.sb.map((t) => [t, 'Streamer.bot']),
+      ...evOpts.protocol.filter((t) => !evOpts.sb.includes(t)).map((t) => [t, 'Stream-Protokoll']),
+      ...evOpts.alerts.filter((t) => !evOpts.protocol.includes(t)).map((t) => [t, 'Alert']),
+    ];
+    dl.innerHTML = opts.map(([v, l]) => `<option value="${esc(v)}" label="${esc(l)}"></option>`).join('');
+    $$('[data-evhint]').forEach((h) => { const inp = h.parentElement.querySelector('input[list="evOptions"]'); if (inp) h.textContent = eventHint(inp.value); });
+  }
+  function eventHint(v) {
+    v = String(v || '').trim();
+    if (!v) return '';
+    if (!v.includes('.')) return 'Typ aus dem Stream-Protokoll / Alert – kein Abo nötig';
+    if (evOpts && !evOpts.known.includes(v)) return '⚠️ Ereignis unbekannt – wird nicht abonniert';
+    return 'Streamer.bot-Ereignis – wird nach dem Speichern abonniert';
+  }
+  document.addEventListener('input', (e) => {
+    if (e.target.matches && e.target.matches('input[list="evOptions"]')) {
+      const h = e.target.parentElement.querySelector('[data-evhint]');
+      if (h) h.textContent = eventHint(e.target.value);
+    }
+  });
+
+  // ---------------- showIf: Felder nur bei Bedarf (Wert bleibt erhalten); leere Gruppen verschwinden
+  function showIfOk(fields, values, key, depth = 0) {
+    const f = fields[key];
+    if (!f || !f.showIf || depth > 10) return true;
+    const ctl = f.showIf.field;
+    if (!showIfOk(fields, values, ctl, depth + 1)) return false;
+    const v = values[ctl];
+    return f.showIf.is.some((x) => String(x) === String(v));
+  }
+  /** Oberste Ebene: Elemente mit data-field (Widget-Editor: Hülle .sif, Overlay: .ov-field) */
+  function applyShowIf(container, fields, values) {
+    const box = typeof container === 'string' ? $(container) : container;
+    if (!box) return;
+    for (const k of Object.keys(fields || {})) {
+      if (!fields[k].showIf) continue;
+      const el = box.querySelector(`[data-field="${CSS.escape(k)}"]`);
+      if (el) el.hidden = !showIfOk(fields, values, k);
+    }
+    $$('.set-group', box).forEach((g) => {
+      const kids = [...$('.set-body', g).children];
+      g.hidden = kids.length > 0 && kids.every((c) => c.hidden);
+    });
+  }
+  /** Hülle für Felder mit showIf (andere Felder bleiben unverändert wie bisher) */
+  const sifWrap = (k, f, html) => (f && f.showIf ? `<div class="sif" data-field="${esc(k)}">${html}</div>` : html);
+
+  // ---------------- Feldtyp "list": verschiebbare Liste ("rows") oder Kästen ("cards")
+  const listPending = new Map(); // Element-ID -> { field, items }
+  let listSeq = 0;
+  function listInput(key, f, value, id) {
+    const elId = `lst-${id}-${++listSeq}`;
+    listPending.set(elId, { field: f, items: clone(Array.isArray(value) ? value : []) });
+    const desc = f.description ? `<span class="field-desc">${esc(f.description)}</span>` : '';
+    return `<div class="lst-field"><div class="lst-label">${esc(f.label)}${desc}</div>
+      <div class="lst lst-${f.layout === 'cards' ? 'cards' : 'rows'}" id="${elId}" data-list="${esc(key)}"></div></div>`;
+  }
+  /** Nach dem Einfügen des HTML: Listen mit ihren Werten verbinden und zeichnen */
+  function initLists(container) {
+    const box = typeof container === 'string' ? $(container) : container;
+    if (!box) return;
+    $$('.lst[data-list]', box).forEach((el) => {
+      const p = listPending.get(el.id);
+      if (!p) return;
+      listPending.delete(el.id);
+      el._field = p.field;
+      el._items = p.items;
+      el._open = el._open || new Set();
+      renderList(el);
+    });
+  }
+  const newItemId = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
+  function listItemTitle(f, it) {
+    const t = f.itemTypes[it.type] || { label: it.type };
+    const fixed = (f.items || []).find((x) => x.id === it.id);
+    const tv = t.titleField && it.values ? String(it.values[t.titleField] ?? '').trim() : '';
+    return tv || (fixed ? fixed.label : t.label);
+  }
+  function renderList(el) {
+    const f = el._field;
+    const items = el._items;
+    const cards = f.layout === 'cards';
+    const fixedIds = new Set((f.items || []).map((x) => x.id));
+    const html = items.map((it, i) => {
+      const t = f.itemTypes[it.type];
+      if (!t) return '';
+      const open = cards || el._open.has(it.id);
+      const fixed = fixedIds.has(it.id);
+      const typeLbl = Object.keys(f.itemTypes).length > 1 ? `<small>${esc(t.label)}</small>` : '';
+      const body = Object.entries(t.fields).map(([fk, ff]) => {
+        const inner = fieldInput(fk, ff, it.values ? it.values[fk] : ff.default, `${el.id}-${it.id}`, 'lkey');
+        return ff.showIf ? `<div class="sif" data-lfield="${esc(fk)}">${inner}</div>` : `<div data-lfield="${esc(fk)}">${inner}</div>`;
+      }).join('');
+      return `<div class="lst-item${open ? ' open' : ''}${it.enabled === false ? ' off' : ''}" data-id="${esc(it.id)}">
+        <div class="lst-bar">
+          ${f.sortable ? `<span class="lst-grip" title="Ziehen zum Verschieben">⠿</span>
+            <button type="button" class="lst-btn" data-lact="up" title="nach oben" ${i === 0 ? 'disabled' : ''}>▲</button>
+            <button type="button" class="lst-btn" data-lact="down" title="nach unten" ${i === items.length - 1 ? 'disabled' : ''}>▼</button>` : ''}
+          ${cards ? `<span class="lst-name"><b>${esc(listItemTitle(f, it))}</b> ${typeLbl}</span>`
+            : `<button type="button" class="lst-name" data-lact="open" aria-expanded="${open}"><span class="lst-caret">${open ? '▾' : '▸'}</span> <b>${esc(listItemTitle(f, it))}</b> ${typeLbl}</button>`}
+          ${t.toggle ? `<label class="lst-tog" title="ein/aus"><input type="checkbox" data-lact="toggle" ${it.enabled !== false ? 'checked' : ''}></label>` : ''}
+          ${!fixed && t.add ? `<button type="button" class="lst-btn" data-lact="dup" title="Verdoppeln" ${items.length >= f.max ? 'disabled' : ''}>⧉</button>
+            <button type="button" class="lst-btn" data-lact="del" title="Löschen">🗑</button>` : ''}
+        </div>
+        ${open ? `<div class="lst-body">${body}</div>` : ''}
+      </div>`;
+    }).join('');
+    const adds = Object.entries(f.itemTypes).filter(([, t]) => t.add);
+    el.innerHTML = html + (adds.length ? `<div class="lst-add">${adds.map(([tk, t]) =>
+      `<button type="button" class="btn small sec" data-lact="add" data-type="${esc(tk)}" ${items.length >= f.max ? 'disabled' : ''}>+ ${esc(t.label)}</button>`).join(' ')}
+      ${items.length >= f.max ? `<small class="hint">höchstens ${f.max} Einträge</small>` : ''}</div>` : '')
+      + (!items.length && !adds.length ? '<p class="hint">Keine Einträge.</p>' : '');
+    $$('.lst-item', el).forEach((row) => applyItemShowIf(el, row));
+    if (!el._wired) wireList(el);
+  }
+  function applyItemShowIf(el, row) {
+    const it = el._items.find((x) => x.id === row.dataset.id);
+    const t = it && el._field.itemTypes[it.type];
+    if (!t) return;
+    const cards = el._field.layout === 'cards';
+    $$('.sif[data-lfield]', row).forEach((w) => {
+      const ok = showIfOk(t.fields, it.values || {}, w.dataset.lfield);
+      if (cards) { w.classList.toggle('sif-ghost', !ok); w.hidden = false; } else w.hidden = !ok; // Kästen: Felder behalten ihren Platz
+    });
+  }
+  /** Änderung melden: Vorschau + Speicherleiste (wie ein normales Eingabefeld) */
+  const listChanged = (el) => el.dispatchEvent(new Event('input', { bubbles: true }));
+  function readLField(inp) {
+    if (inp.type === 'checkbox') return inp.checked;
+    if (inp.type === 'number' || inp.type === 'range') return Number(inp.value);
+    return inp.value;
+  }
+  function wireList(el) {
+    el._wired = true;
+    el.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-lact]');
+      if (!b || b.closest('.lst') !== el || b.dataset.lact === 'toggle') return;
+      e.preventDefault();
+      const f = el._field;
+      const items = el._items;
+      const row = b.closest('.lst-item');
+      const i = row ? items.findIndex((x) => x.id === row.dataset.id) : -1;
+      const act = b.dataset.lact;
+      if (act === 'open') { el._open.has(items[i].id) ? el._open.delete(items[i].id) : el._open.add(items[i].id); renderList(el); return; }
+      if (act === 'up' && i > 0) [items[i - 1], items[i]] = [items[i], items[i - 1]];
+      else if (act === 'down' && i >= 0 && i < items.length - 1) [items[i + 1], items[i]] = [items[i], items[i + 1]];
+      else if (act === 'del' && i >= 0) items.splice(i, 1);
+      else if (act === 'dup' && i >= 0 && items.length < f.max) {
+        const copy = { ...clone(items[i]), id: newItemId() };
+        items.splice(i + 1, 0, copy);
+        el._open.add(copy.id);
+      } else if (act === 'add' && items.length < f.max) {
+        const t = f.itemTypes[b.dataset.type];
+        if (!t) return;
+        const values = {};
+        for (const [fk, ff] of Object.entries(t.fields)) values[fk] = clone(ff.default);
+        const it = { id: newItemId(), type: b.dataset.type, enabled: true, values };
+        items.push(it);
+        el._open.add(it.id);
+      } else return;
+      renderList(el);
+      if (act === 'up' || act === 'down') { const btn = $(`.lst-item[data-id="${CSS.escape(items[act === 'up' ? i - 1 : i + 1].id)}"] [data-lact="${act}"]`, el); if (btn && !btn.disabled) btn.focus(); }
+      listChanged(el);
+    });
+    el.addEventListener('change', (e) => {
+      const tg = e.target.closest('[data-lact="toggle"]');
+      if (!tg) return;
+      const it = el._items.find((x) => x.id === tg.closest('.lst-item').dataset.id);
+      if (!it) return;
+      it.enabled = tg.checked;
+      tg.closest('.lst-item').classList.toggle('off', !tg.checked);
+      listChanged(el);
+    });
+    const onField = (e) => {
+      const inp = e.target.closest('[data-lkey]');
+      if (!inp) return;
+      const row = inp.closest('.lst-item');
+      const it = el._items.find((x) => x.id === row.dataset.id);
+      if (!it) return;
+      const k = inp.dataset.lkey;
+      it.values = { ...(it.values || {}), [k]: readLField(inp) };
+      if (inp.type === 'range') { const o = $(`[data-lout="${CSS.escape(k)}"]`, row); if (o) o.textContent = inp.value; }
+      const t = el._field.itemTypes[it.type];
+      if (t && t.titleField === k) { const nm = $('.lst-name b', row); if (nm) nm.textContent = listItemTitle(el._field, it); }
+      applyItemShowIf(el, row);
+    };
+    el.addEventListener('input', onField);
+    el.addEventListener('change', onField);
+    // Verschieben mit Maus und Touch über den Griff
+    el.addEventListener('pointerdown', (e) => {
+      const grip = e.target.closest('.lst-grip');
+      if (!grip || grip.closest('.lst') !== el) return;
+      e.preventDefault();
+      const row = grip.closest('.lst-item');
+      const cards = el._field.layout === 'cards';
+      row.classList.add('dragging');
+      const move = (ev) => {
+        // am Fensterrand mitscrollen
+        if (ev.clientY > window.innerHeight - 40) window.scrollBy(0, 18);
+        else if (ev.clientY < 140) window.scrollBy(0, -18);
+        row.style.pointerEvents = 'none';
+        const under = document.elementFromPoint(ev.clientX, ev.clientY);
+        row.style.pointerEvents = '';
+        const target = under && under.closest('.lst-item');
+        if (!target || target === row || target.parentElement !== el) return;
+        const r = target.getBoundingClientRect();
+        const before = cards ? ev.clientX < r.left + r.width / 2 : ev.clientY < r.top + r.height / 2;
+        el.insertBefore(row, before ? target : target.nextSibling);
+      };
+      const up = () => {
+        // am Fenster horchen: das Verschieben im DOM beendet sonst die Zeiger-Bindung
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+        window.removeEventListener('pointercancel', up);
+        row.classList.remove('dragging');
+        const order = $$(':scope > .lst-item', el).map((x) => x.dataset.id);
+        const before = el._items.map((x) => x.id).join(',');
+        el._items.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+        renderList(el);
+        if (before !== el._items.map((x) => x.id).join(',')) listChanged(el);
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
+      window.addEventListener('pointercancel', up);
+    });
   }
 
   function readWidgetFields(container = '#wFields') {
@@ -1557,6 +1829,8 @@
       else if (el.type === 'number' || el.type === 'range') out[k] = Number(el.value);
       else out[k] = el.value;
     });
+    // Listen (Feldtyp "list"): Wert ist das Array des Editors (Felder darin haben data-lkey)
+    $$(`${container} .lst[data-list]`).forEach((el) => { if (el._items) out[el.dataset.list] = clone(el._items); });
     return out;
   }
   $('#wFields').addEventListener('input', (e) => {
@@ -1566,7 +1840,10 @@
     }
     // Vorschau zeigt Änderungen sofort (gespeichert wird über die Speicherleiste)
     const w = widgetsList.find((x) => x.id === selWidget);
-    if (w) widgetFrame().contentWindow.postMessage({ type: 'widget-settings', key: w.id, settings: { ...w.settings, ...readWidgetFields() } }, location.origin);
+    if (!w) return;
+    const vals = { ...w.settings, ...readWidgetFields() };
+    applyShowIf('#wFields', w.fields, vals);
+    widgetFrame().contentWindow.postMessage({ type: 'widget-settings', key: w.id, settings: vals }, location.origin);
   });
   $('#wFields').addEventListener('change', (e) => {
     if (e.target.type === 'checkbox' || e.target.tagName === 'SELECT') $('#wFields').dispatchEvent(new Event('input'));
@@ -1596,8 +1873,16 @@
     const sd = Object.entries(w.startData || {}).slice(0, 3).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
     $('#wStartExample').textContent = `${pubBase()}/widget/${w.id}/start${sd ? '?' + sd : ''}`;
     const keys = Object.keys(w.fields || {});
-    $('#wFields').innerHTML = groupedFields(w.id, keys, w.fields, (k) => fieldInput(k, w.fields[k], w.settings[k]));
+    $('#wFields').innerHTML = groupedFields(w.id, keys, w.fields, (k) => sifWrap(k, w.fields[k], fieldInput(k, w.fields[k], w.settings[k])));
+    initLists('#wFields');
+    applyShowIf('#wFields', w.fields, w.settings);
     $('#wNoFields').hidden = keys.length > 0;
+    // Anleitung (help) und Mindestversion (minServer)
+    $('#wNotes').innerHTML = [
+      w.help ? `<a class="btn small sec" href="${esc(w.help)}" target="_blank" rel="noopener">ℹ️ Anleitung</a>` : '',
+      w.needsUpdate ? `<span class="hint warn">⚠️ Dieses Widget braucht Server ${esc(w.minServer)} – du hast ${esc(info.version)}. Bitte den Server aktualisieren, sonst fehlen ihm Funktionen.</span>` : '',
+    ].filter(Boolean).join(' ');
+    $('#wNotes').hidden = !$('#wNotes').innerHTML;
     widgetLayout = { ...LAYOUT_DEFAULT.widget, ...(w.layout || {}) };
     fillLayoutRow($('#widgetLayout .layout-row'), widgetLayout);
     widgetBase = null;
@@ -1737,12 +2022,13 @@
       await loadWidgets();
     },
     discard() {
+      const base = widgetBase; // renderWidgetEditor setzt den Stand neu
       widgetFormFor = null;
       renderWidgetEditor();
       const w = widgetsList.find((x) => x.id === selWidget);
-      if (w) {
-        widgetFrame().contentWindow.postMessage({ type: 'widget-settings', key: w.id, settings: widgetBase.settings }, location.origin);
-        widgetFrame().contentWindow.postMessage({ type: 'widget-layout', key: w.id, layout: widgetBase.layout }, location.origin);
+      if (w && base) {
+        widgetFrame().contentWindow.postMessage({ type: 'widget-settings', key: w.id, settings: base.settings }, location.origin);
+        widgetFrame().contentWindow.postMessage({ type: 'widget-layout', key: w.id, layout: base.layout }, location.origin);
       }
     },
   };
@@ -1771,6 +2057,7 @@
       }
       if (!d.ok) throw new Error(d.error || 'Upload fehlgeschlagen');
       toast(`Widget „${d.widget.name}“ installiert`);
+      if (d.widget.needsUpdate) toast(`Hinweis: „${d.widget.name}“ braucht Server ${d.widget.minServer} – du hast ${info.version}. Bitte den Server aktualisieren.`, 'warn', 12000);
       selWidget = d.widget.id;
       widgetFormFor = null;
       loadWidgets();
@@ -1802,6 +2089,7 @@
   /** Wert kompakt anzeigen (geerbte Felder) */
   function fmtField(f, v) {
     if (f.type === 'checkbox') return v ? 'ja' : 'nein';
+    if (f.type === 'list') return esc(listSummary(v));
     if (f.type === 'color') return `<span class="swatch" style="background:${esc(v)}"></span>${esc(v)}`;
     if (f.type === 'select') {
       const o = (f.options || []).find((x) => String(x.value) === String(v));
@@ -1934,13 +2222,15 @@
     $('#ovFields').innerHTML = groupedFields(it.widget, keys, w.fields, (k) => {
       const f = w.fields[k];
       if (k in ov) {
-        return `<div class="ov-field over" data-field="${esc(k)}">${fieldInput(k, f, ov[k], `of-${it.iid}`)}
+        return `<div class="ov-field over${f.type === 'list' ? ' ov-list' : ''}" data-field="${esc(k)}">${fieldInput(k, f, ov[k], `of-${it.iid}`)}
           <button class="btn small sec" data-inherit="${esc(k)}" title="Wieder den Wert des Widgets verwenden">↺ Widget-Wert</button></div>`;
       }
       return `<div class="ov-field inh" data-field="${esc(k)}"><span class="lbl">${esc(f.label)}</span>
         <span class="val">${fmtField(f, w.settings[k])}</span>
         <button class="btn small sec" data-override="${esc(k)}">Überschreiben</button></div>`;
     }, overCount);
+    initLists('#ovFields');
+    applyShowIf('#ovFields', w.fields, ovEff(it));
   }
   $('#ovFields').addEventListener('click', (e) => {
     const it = curItem();
@@ -1975,6 +2265,7 @@
       if (out) out.textContent = e.target.value;
     }
     it.overrides = { ...(it.overrides || {}), ...readWidgetFields('#ovFields') }; // nur überschriebene Felder haben Eingaben
+    applyShowIf('#ovFields', (ovW(it.widget) || {}).fields || {}, ovEff(it));
     ovFrame().contentWindow.postMessage({ type: 'widget-settings', key: it.iid, settings: ovEff(it) }, location.origin);
   });
   $('#ovFields').addEventListener('change', (e) => {

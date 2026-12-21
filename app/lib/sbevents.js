@@ -217,4 +217,9 @@ function clear() { store = []; storeSaver.now(); }
 const docsInfo = () => ({ generatedAt: docs.generatedAt, clientVersion: docs.clientVersion, docsCommit: docs.docsCommit, events: Object.keys(docs.events).length });
 const flush = () => { if (storeSaver) storeSaver.flush(); if (libSaver) libSaver.flush(); };
 
-module.exports = { init, syncDocs, record, flatten, syncAvailable, varsOf, library, libraryEntry, latest, example, events, clear, docsInfo, flush, allDocTypes };
+/** Bekannte Ereignisarten: Bibliothek (gesehen / von Streamer.bot gemeldet) + Doku */
+function knownTypes() {
+  return new Set([...lib.known, ...Object.keys(lib.types), ...Object.keys(docs.events)]);
+}
+
+module.exports = { knownTypes, init, syncDocs, record, flatten, syncAvailable, varsOf, library, libraryEntry, latest, example, events, clear, docsInfo, flush, allDocTypes };

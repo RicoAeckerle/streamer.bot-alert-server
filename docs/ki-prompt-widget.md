@@ -144,9 +144,38 @@ Das SDK stellt window.AlertServer bereit:
 }
 Regeln für widget.json: gültiges JSON OHNE Kommentare (die // oben nur zur Erklärung), Schlüssel der fields
 nur aus Buchstaben, Ziffern, _ und -. Erlaubte Typen: text, textarea, number, range, color, checkbox,
-select, media. Für JEDES Feld einen sinnvollen default angeben. Feldwerte im Code aus AlertServer.settings lesen.
+select, media, event, list. Für JEDES Feld einen sinnvollen default angeben (außer bei list: dort items).
+Mit "group": "Name" landen Felder in einem ausklappbaren Abschnitt (Felder einer Gruppe hintereinander anlegen). Feldwerte im Code aus AlertServer.settings lesen.
 Farben aus color-Feldern sind "#rrggbb". Ein media-Feld enthält einen Dateinamen -> AlertServer.media(name);
 leeren Wert abfangen. Audio mit new Audio(url) bzw. <audio>; Lautstärke als Einstellung anbieten.
+
+5b) Erweiterte Einstellungen (brauchen Server 0.6.3 -> dann "minServer": "0.6.3" in widget.json)
+- WANN WAS: Einfache Felder sind der Normalfall. "list" NUR, wenn der Nutzer sortieren, Einträge hinzufügen
+  oder mehrere gleich aufgebaute Dinge (z. B. Rollen) einstellen soll. KEINE durchnummerierten Felder wie
+  pos_1, pos_2, pos_3 – dafür ist "list" da.
+- list: Liste ("layout": "rows", verschiebbar) oder Kästen ("layout": "cards"):
+    "ablauf": { "type": "list", "label": "Reihenfolge", "layout": "rows", "sortable": true, "max": 60,
+      "itemTypes": {
+        "kategorie": { "label": "Kategorie", "toggle": true, "fields": { "titel": { "type": "text", "label": "Überschrift", "default": "" } } },
+        "bild": { "label": "Bild", "add": true, "toggle": true, "titleField": "datei",
+                  "fields": { "datei": { "type": "media", "label": "Datei", "accept": ["image", "video"] } } } },
+      "items": [ { "id": "raids", "type": "kategorie", "label": "Raids", "enabled": true, "values": { "titel": "Raids" } } ] }
+  items = feste Einträge (nicht löschbar); add: true = Nutzer darf Einträge dieses Typs hinzufügen/löschen;
+  toggle: true = Ein/Aus-Schalter; titleField = Feld für die Kopfzeile. In itemTypes.fields alle einfachen Typen,
+  aber KEINE Liste in einer Liste.
+  Wert in AlertServer.settings.ablauf: Array in der eingestellten Reihenfolge, immer vollständig:
+    [ { "id": "raids", "type": "kategorie", "enabled": true, "values": { "titel": "Raids" } }, ... ]
+  Ausgeschaltete Einträge (enabled: false) nicht anzeigen.
+- showIf: Feld nur bei Bedarf zeigen: "datei": { "type": "media", "label": "Datei", "showIf": { "field": "modus", "is": ["datei"] } }
+  (im Listeneintrag bezieht sich field auf ein Feld desselben Eintrags). Ausgeblendete Felder behalten ihren Wert.
+- accept (nur media): "accept": ["image", "video", "audio", "html", "css"] filtert die Auswahl. Eine CSS-Datei
+  einbinden: <link rel="stylesheet" href="AlertServer.media(name)"> per JavaScript einfügen.
+- event: "quelle": { "type": "event", "label": "Ereignis", "default": "Twitch.Cheer" } – Wert ist ein String.
+  Mit Punkt (z. B. "Twitch.Cheer") ein Streamer.bot-Ereignis: kommt live über
+  AlertServer.on('streamerbot', e => { if (e.type === wert) ... }) (e.type, e.data, e.vars) und rückblickend über
+  await AlertServer.streamerbot.events({ type: wert, limit: 100 }). Ohne Punkt ein Typ aus dem Stream-Protokoll
+  (on('event') / session.events({ type })).
+- help: "help": "info.html" -> Knopf "Anleitung" in der Verwaltung; info.html mitliefern (kurze Bedienungsanleitung).
 
 6) Steuerung (zur Info, nicht programmieren)
 - Starten:  http://SERVER:8787/widget/<id>/start?minuten=10   (URL-Parameter landen in startData)

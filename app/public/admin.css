@@ -428,3 +428,39 @@ tr.removed td { color: #ff9b95; text-decoration: line-through; }
 .restart-overlay[hidden] { display: none; }
 .restart-overlay .panel { max-width: 460px; text-align: center; }
 .btn.disabled { opacity: .5; cursor: default; }
+
+/* Widget-Einstellungen: Listen (Feldtyp "list"), showIf, Hinweise */
+.w-notes { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: -4px 0 10px; }
+.lst-field { margin-bottom: 12px; }
+.lst-label { color: #c4c4d0; margin-bottom: 6px; }
+.lst { display: flex; flex-direction: column; gap: 6px; }
+.lst-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; align-items: start; }
+.lst-item { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+.lst-cards .lst-item { background: var(--panel2); border-color: #3a3a46; box-shadow: 0 1px 0 rgba(0,0,0,.25); }
+.lst-item.off .lst-name b { opacity: .5; text-decoration: line-through; }
+.lst-item.dragging { opacity: .6; outline: 2px dashed var(--accent); }
+.lst-bar { display: flex; align-items: center; gap: 4px; padding: 4px 6px; min-height: 34px; }
+.lst-cards .lst-bar { border-bottom: 1px solid var(--border); }
+.lst-grip { cursor: grab; touch-action: none; user-select: none; color: var(--muted); padding: 2px 4px; font-size: 16px; }
+.lst-grip:active { cursor: grabbing; }
+.lst-btn { background: none; border: 1px solid transparent; color: var(--muted); border-radius: 4px; padding: 1px 5px; cursor: pointer; font: inherit; font-size: 12px; }
+.lst-btn:hover:not(:disabled) { border-color: var(--border); color: var(--text); }
+.lst-btn:disabled { opacity: .3; cursor: default; }
+.lst-name { flex: 1; min-width: 0; text-align: left; background: none; border: 0; color: var(--text); font: inherit; cursor: pointer; padding: 2px 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+span.lst-name { cursor: default; }
+.lst-name small { color: var(--muted); font-weight: normal; margin-left: 4px; }
+.lst-caret { color: var(--muted); display: inline-block; width: 10px; }
+.lst-tog { display: inline-flex; margin: 0 4px; cursor: pointer; }
+.lst-tog input { width: 16px; height: 16px; accent-color: var(--ok); }
+.lst-body { padding: 8px 10px 2px; border-top: 1px dashed var(--border); }
+.lst-cards .lst-body { border-top: 0; }
+.lst-add { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 2px; }
+.sif-ghost { visibility: hidden; }
+.ov-field.over.ov-list { flex-direction: column; align-items: stretch; }
+.ov-field.over.ov-list > .btn { align-self: flex-end; }
+.chip.chip-w { background: rgba(145, 70, 255, .15); }
+.ev-hint { min-height: 1em; }
+.dlg-css { max-width: 80vw; max-height: 70vh; overflow: auto; background: #111; padding: 12px; margin: 0; font-size: 12px; white-space: pre-wrap; }
+/* Listen nehmen im Raster der Einstellungen die ganze Breite ein */
+.test-fields > .set-group > .set-body > .lst-field, .test-fields > .lst-field,
+.test-fields > .set-group > .set-body > .sif:has(> .lst-field) { grid-column: 1 / -1; }

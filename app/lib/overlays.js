@@ -242,6 +242,17 @@ function removeWidget(widgetId) {
   }
   if (n) changed();
 }
+/** Medien umbenannt: Verweise in überschriebenen Widget-Einstellungen mitziehen */
+function renameMediaRefs(from, to) {
+  let n = 0;
+  for (const o of Object.values(data.overlays)) {
+    for (const it of o.items || []) {
+      if (it && it.overrides && widgets.exists(it.widget) && widgets.renameMediaIn(it.widget, it.overrides, from, to)) n++;
+    }
+  }
+  if (n) changed();
+  return n;
+}
 /** Nach dem Wiederherstellen einer Sicherung */
 function reload() {
   const existing = readJson(FILE, null);
@@ -252,5 +263,5 @@ function reload() {
 
 module.exports = {
   init, get, list, publicList, alertsEnabled, usage, create, rename, remove, put, addItem, updateItem, removeItem,
-  setAlerts, removeWidget, reload, FILE, STANDARD,
+  setAlerts, removeWidget, reload, renameMediaRefs, FILE, STANDARD,
 };
