@@ -692,6 +692,14 @@
   es.addEventListener('session-reset', () => broadcastToWidgets({ type: 'session-reset' }));
   es.addEventListener('chat', (e) => broadcastToWidgets({ type: 'chat', message: JSON.parse(e.data) }));
   es.addEventListener('chat-delete', (e) => broadcastToWidgets({ type: 'chat-delete', what: JSON.parse(e.data) }));
+  // Streamer.bot-Ereignisse nur an Widgets, die diese Art angemeldet haben (widget.json "streamerbot")
+  es.addEventListener('sbevent', (e) => {
+    const ev = JSON.parse(e.data);
+    mounted.forEach((m) => {
+      const wants = (widgetsMeta[m.w.id] && widgetsMeta[m.w.id].streamerbot) || [];
+      if (wants.includes(ev.type)) msg(m.frame, { type: 'streamerbot', event: ev });
+    });
+  });
   es.addEventListener('css', reloadCss);
   es.onerror = () => status('Verbindung verloren – verbinde neu…');
 })();

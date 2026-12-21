@@ -137,6 +137,8 @@ function manifest(id) {
     alwaysOn: m.alwaysOn === true, // läuft immer (z.B. Chat), kein Starten/Stoppen
     showInMainDefault: m.showInMain !== false, // beim ersten Start ins Overlay "standard" übernehmen (Standard ja)
     defaultLayout: normalizeLayout(m.layout),
+    // Streamer.bot-Ereignisse, die das Widget live bekommen möchte (werden automatisch abonniert)
+    streamerbot: (Array.isArray(m.streamerbot) ? m.streamerbot : []).map(String).filter((t) => /^[A-Za-z0-9]+\.[A-Za-z0-9]+$/.test(t)).slice(0, 100),
     builtin: isBuiltin(id),
     mtime: Math.round(mtime),
   };
@@ -236,8 +238,8 @@ function list() {
 
 /** Was die Overlays brauchen: alle Widgets mit Status (läuft) und Standard-Einstellungen */
 function runningList() {
-  return list().map(({ id, name, layer, order, running, runId, startData, lastStartData, settings, src, fadeOut, layout }) => ({
-    id, name, layer, order, running, runId, startData: lastStartData || startData || {}, settings, src, fadeOut, layout,
+  return list().map(({ id, name, layer, order, running, runId, startData, lastStartData, settings, src, fadeOut, layout, streamerbot }) => ({
+    id, name, layer, order, running, runId, startData: lastStartData || startData || {}, settings, src, fadeOut, layout, streamerbot,
   }));
 }
 

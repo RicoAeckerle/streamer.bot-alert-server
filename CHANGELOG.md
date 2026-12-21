@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.1 – 2026-12-21 (dev)
+
+- Streamer.bot: **Quellen** auswählen (Twitch, YouTube, Kick, OBS, Integrationen …) – nicht angehakte werden vollständig
+  ignoriert (keine Abos, kein Speicher, keine Bibliothek, keine Infos, nicht im Alert-Editor); benötigte sind grau;
+  neue Quelle = eine Info; nach dem Update ist angehakt, was benutzt wird
+- Widgets: **Streamer.bot-Ereignisse** – in `widget.json` unter `"streamerbot"` anmelden (automatisch abonniert),
+  live per `AlertServer.on('streamerbot', …)`, Rückblick per `AlertServer.streamerbot.events({ type, limit })`
+- Fix: Ereignisliste (Verwaltung → Streamer.bot) klappte sich alle paar Sekunden wieder auf; jetzt wird sie nur bei
+  echten Änderungen neu aufgebaut und merkt sich auf-/zugeklappte Gruppen (auch nach Neuladen); Bibliothek ebenso
+- Doku-Abgleich vor dem Build: keine Änderungen (Streamer.bot-Doku dc78228, `@streamerbot/client` 2.0.2)
+
 ## 0.6.0 – 2026-12-21 (dev)
 
 - **Freigaben** (Verwaltung → Freigaben): nur freigegebene Absender dürfen Aktionen auslösen (`/alert`, `/event`,

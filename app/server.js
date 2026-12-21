@@ -109,7 +109,7 @@ queue.init();
 auth.init();
 session.init();
 // Widgets: Änderungen sofort an alle Overlays, neue Overlays bekommen den aktuellen Stand
-widgets.init((list) => queue.broadcast('widgets', { list }));
+widgets.init((list) => { queue.broadcast('widgets', { list }); applyWidgetConsumers(); });
 // Overlays = Zusammenstellungen von Widget-Instanzen (/overlay/<name>); beim Update von 0.3 entsteht "standard"
 overlays.init(widgets, (all) => queue.broadcast('overlays', { overlays: all }));
 queue.onConnect((send) => {
@@ -130,6 +130,7 @@ notices.init((ev, data) => queue.broadcast(ev, data));
 sbevents.init({
   affectedAlerts: (type) => alerts.wsTriggers()[type] || [],
   relevant: (type) => !!alerts.wsTriggers()[type] || chat.getSelected().includes(type),
+  sourceEnabled: (src) => chat.sourceEnabled(src),
 });
 chat.init((ev, data) => queue.broadcast(ev, data), {
   record: (type, d) => sbevents.record(type, d),
@@ -175,6 +176,18 @@ function applyAlertConsumers() {
 }
 alerts.onChange(applyAlertConsumers);
 applyAlertConsumers();
+// Widgets, die in widget.json "streamerbot": [...] anmelden, bekommen diese Ereignisse live (SDK: on('streamerbot'))
+function widgetSbTypes() {
+  const out = {};
+  for (const w of widgets.list()) for (const t of w.streamerbot || []) (out[t] = out[t] || []).push(`Widget „${w.name}“`);
+  return out;
+}
+function applyWidgetConsumers() {
+  if (!chat || !chat.setConsumer) return;
+  const t = widgetSbTypes();
+  chat.setConsumer('widgets', Object.keys(t), (type, d, flat) => queue.broadcast('sbevent', { type, at: Date.now(), data: d, vars: flat }), 'Widgets', t);
+}
+applyWidgetConsumers();
 // Webansichten (Monitoring): nur eingeschaltet laufen Ereignisliste, Zähler und Warteschlangen-Meldungen
 feed.init((ev, data) => queue.broadcast(ev, data), () => views.isEnabled());
 views.init(applyViews);
@@ -185,6 +198,9 @@ function applyViews() {
   queue.broadcast('views', { t: Date.now(), enabled: on }); // offene Webansichten laden ihre Einstellungen neu
 }
 applyViews();
+// Erlaubte Streamer.bot-Quellen festlegen (nach dem Update: was benutzt wird), danach Doku abgleichen
+chat.initSources(freshInstall);
+sbevents.syncDocs();
 // KI-Schnittstelle (MCP) – in der Verwaltung schaltbar
 mcp.init({ alerts, media, widgets, overlays, views, viewtypes, sbevents, queue, session, backups, chat, cssFile: CSS_FILE, logEvent, version: cfg.VERSION });
 
@@ -867,6 +883,12 @@ async function handle(req, res) {
   }
   if ((m = /^\/widgets\/([^/]+)(?:\/(.*))?$/.exec(url.pathname))) {
     return media.serveFile(req, res, widgets.filePath(decodeURIComponent(m[1]), decodeURIComponent(m[2] || '')));
+  }
+  if (p === '/widget-api/sbevents' && M === 'GET') {
+    // Gespeicherte Streamer.bot-Ereignisse – nur Arten, die ein Widget angemeldet hat
+    const allowed = Object.keys(widgetSbTypes());
+    const evs = sbevents.events({ type: url.searchParams.get('type') || '', limit: parseInt(url.searchParams.get('limit') || '100', 10), types: allowed });
+    return sendJson(res, 200, { ok: true, events: evs.map((e) => ({ ...e, vars: sbevents.flatten(e.data) })) });
   }
   if (p === '/widget-api/credits' && M === 'GET') {
     // Credits von Streamer.bot (z.B. für ein Abspann-Widget) – zum Anschauen, ohne Freigabe

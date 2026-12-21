@@ -60,6 +60,7 @@
       case 'session-reset': emit('session-reset', {}); break;
       case 'chat': emit('chat', msg.message); break;
       case 'chat-delete': emit('chat-delete', msg.what || {}); break;
+      case 'streamerbot': emit('streamerbot', msg.event); break;
       case 'stop': emit('stop', {}); break;
     }
   }
@@ -104,6 +105,7 @@
     es.addEventListener('session-reset', function () { handle({ __alertServer: true, type: 'session-reset' }); });
     es.addEventListener('chat', function (e) { handle({ __alertServer: true, type: 'chat', message: JSON.parse(e.data) }); });
     es.addEventListener('chat-delete', function (e) { handle({ __alertServer: true, type: 'chat-delete', what: JSON.parse(e.data) }); });
+    es.addEventListener('sbevent', function (e) { handle({ __alertServer: true, type: 'streamerbot', event: JSON.parse(e.data) }); });
     es.addEventListener('widgets', function (e) {
       var w = (JSON.parse(e.data).list || []).filter(function (x) { return x.id === ID; })[0];
       if (w && ctx && JSON.stringify(w.settings) !== JSON.stringify(ctx.settings)) handle({ __alertServer: true, type: 'settings', settings: w.settings });
@@ -197,6 +199,18 @@
      */
     credits: function () {
       return json('GET', '/widget-api/credits');
+    },
+
+    /**
+     * Streamer.bot-Ereignisse. Live: AlertServer.on('streamerbot', function (e) { e.type, e.data, e.vars, e.at })
+     * – nur Arten, die das Widget in widget.json unter "streamerbot" anmeldet. Rückblick aus dem Ereignisspeicher:
+     */
+    streamerbot: {
+      events: function (filter) {
+        var q = new URLSearchParams();
+        Object.keys(filter || {}).forEach(function (k) { if (filter[k] !== undefined && filter[k] !== null) q.set(k, filter[k]); });
+        return json('GET', '/widget-api/sbevents?' + q.toString()).then(function (d) { return d.events; });
+      },
     },
   };
 })();

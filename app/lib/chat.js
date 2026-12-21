@@ -33,6 +33,7 @@ let settings = {
   emotes7tv: true, emotesBttv: true, emotesFfz: true,
   chatEnabled: true, // Chat verwenden (abonniert die Chat-Ereignisse)
   selected: [], // von Hand ausgewählte Ereignisse ("Twitch.Follow" …) – werden gespeichert, sonst nichts
+  sources: null, // erlaubte Quellen ("Twitch", "YouTube" …); alles andere wird vollständig ignoriert (null = noch nicht festgelegt)
 };
 /** Ereignisse, die der Chat braucht */
 const CHAT_EVENTS = WANTED.Twitch.map((e) => `Twitch.${e}`);
@@ -74,12 +75,38 @@ function requiredBy() {
   for (const [name, c] of consumers) c.events.forEach((t) => ((c.labels && c.labels[t]) || [c.label || name]).forEach((w) => add(t, w)));
   return out;
 }
-/** Alle zu abonnierenden Ereignisse: ausgewählt + benötigt */
-const wantedSet = () => new Set([...settings.selected, ...Object.keys(requiredBy())]);
+const srcOf = (t) => String(t).split('.')[0];
+/** Quellen, die gebraucht werden (nicht abwählbar): { Twitch: ["Chat", …] } */
+function requiredSources() {
+  const out = {};
+  for (const [t, who] of Object.entries(requiredBy())) {
+    const s = srcOf(t);
+    out[s] = [...new Set([...(out[s] || []), ...who])];
+  }
+  return out;
+}
+/** Erlaubte Quellen = angehakt + benötigt */
+function enabledSources() {
+  return new Set([...(settings.sources || []), ...Object.keys(requiredSources())]);
+}
+const sourceEnabled = (src) => enabledSources().has(src);
+/** Alle zu abonnierenden Ereignisse: ausgewählt (nur erlaubte Quellen) + benötigt */
+const wantedSet = () => {
+  const en = enabledSources();
+  return new Set([...settings.selected.filter((t) => en.has(srcOf(t))), ...Object.keys(requiredBy())]);
+};
+/** Beim ersten Start mit Quellen-Auswahl: nur, was benutzt wird (Neuinstallation: Twitch) */
+function initSources(fresh) {
+  if (Array.isArray(settings.sources)) return;
+  const used = [...new Set([...settings.selected, ...Object.keys(requiredBy())].map(srcOf))];
+  settings.sources = fresh || !used.length ? ['Twitch'] : used;
+  writeJsonAtomic(FILE, settings);
+  log(`Streamer.bot: erlaubte Quellen ${settings.sources.join(', ')}`);
+}
 function adminState() {
   return {
     settings: publicSettings(), status: { ...status }, raw: raw.slice().reverse(),
-    available, requiredBy: requiredBy(),
+    available, requiredBy: requiredBy(), sources: settings.sources || [], requiredSources: requiredSources(),
     emotes: { ...emoteInfo, counts: Object.fromEntries(Object.entries(thirdParty).map(([k, m]) => [k, m.size])) },
     history: history.length,
   };
@@ -96,6 +123,7 @@ function saveSettings(input = {}) {
   if ('password' in input && input.password !== undefined && input.password !== null && input.password !== '__unverändert__') s.password = String(input.password).slice(0, 200);
   if ('twitchUserId' in input) s.twitchUserId = String(input.twitchUserId || '').replace(/\D/g, '').slice(0, 20);
   for (const k of ['emotes7tv', 'emotesBttv', 'emotesFfz', 'chatEnabled']) if (k in input) s[k] = !!input[k];
+  if (Array.isArray(input.sources)) s.sources = [...new Set(input.sources.map(String).filter((x) => /^[A-Za-z0-9]+$/.test(x)))].slice(0, 100);
   if (Array.isArray(input.selected)) s.selected = [...new Set(input.selected.map(String).filter((t) => /^[A-Za-z0-9]+\.[A-Za-z0-9]+$/.test(t)))].slice(0, 500);
   const reconnect = ['enabled', 'host', 'port', 'endpoint', 'password'].some((k) => s[k] !== settings[k]);
   settings = s;
@@ -301,6 +329,7 @@ function onEvent(msg) {
   const type = `${msg.event.source}.${msg.event.type}`;
   remember(msg);
   const d = msg.data || {};
+  if (!sourceEnabled(msg.event.source)) return; // Quelle nicht erlaubt: vollständig ignorieren
   // Zentral speichern (Ereignisspeicher + Bibliothek), dann an die Verbraucher
   let flat = {};
   if (wantedSet().has(type)) {
@@ -800,6 +829,6 @@ const clearHistory = () => remove({ all: true });
 
 module.exports = {
   init, adminState, saveSettings, testMessage, getHistory, clearHistory, normalize, buildEvent, loadThirdPartyEmotes, TEST_EVENTS,
-  setConsumer, getActions, doAction, getSelected: () => settings.selected, sbRequest, credits, creditsForWidgets, CHAT_EVENTS,
+  setConsumer, getActions, doAction, getSelected: () => settings.selected, sourceEnabled, initSources, sbRequest, credits, creditsForWidgets, CHAT_EVENTS,
   get status() { return { ...status }; },
 };

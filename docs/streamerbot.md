@@ -10,6 +10,15 @@ Streamer.bot: *Servers/Clients → WebSocket Server* → Address `0.0.0.0`, Port
 (optional mit Passwort). In der Verwaltung Adresse des Gaming-PCs, Port und ggf. Passwort eintragen,
 „Mit Streamer.bot verbinden“ anhaken, speichern.
 
+## Quellen
+
+Ganz oben unter **Quellen** wählst du, welche Plattformen, Programme und Integrationen überhaupt verarbeitet werden
+(Twitch, YouTube, Kick, OBS, Allgemein, Custom, VTube Studio, Elgato …). **Nicht angehakte Quellen ignoriert der Server
+vollständig:** keine Abos, kein Speicher, keine Bibliothek, keine Ereignis-Infos, nicht in der Ereignisliste und
+nicht im Alert-Editor. Quellen, die gebraucht werden (z. B. Twitch für den Chat), sind grau und lassen sich nicht
+abwählen. Bietet Streamer.bot eine ganz neue Quelle an, kommt **eine** Ereignis-Info „Neue Quelle verfügbar“ – die
+Quelle bleibt aus, bis du sie anhakst. Daten abgewählter Quellen bleiben erhalten, werden aber ausgeblendet.
+
 ## Ereignisse auswählen
 
 Die Liste zeigt alle Ereignisse, die dein Streamer.bot anbietet – nach Plattform gruppiert (Twitch, YouTube, Kick,
@@ -73,6 +82,26 @@ Oben in der Verwaltung erscheint ein Knopf, bis die Meldung bestätigt ist:
 - **Aktionen auflisten** – mit Suche, je Aktion „Auslösen“ (mit Sicherheitsabfrage); oder Name/ID eingeben
 - **Credits abrufen / Testdaten / zurücksetzen** – „Testdaten“ füllt die Credits in Streamer.bot mit Beispielen und
   **überschreibt die gesammelten Credits** – nicht während des Streams
+
+## Ereignisse in Widgets
+
+Ein Widget meldet in seiner `widget.json` an, welche Ereignisse es braucht – sie werden dann automatisch abonniert
+(grau mit „benötigt von: Widget …“):
+
+```json
+{ "name": "Abspann", "streamerbot": ["Twitch.Follow", "Twitch.Raid", "Twitch.Cheer"] }
+```
+
+```js
+// live (nur angemeldete Arten)
+AlertServer.on('streamerbot', (e) => {
+  e.type;   // "Twitch.Follow"
+  e.data;   // Rohdaten von Streamer.bot
+  e.vars;   // flach: { "user_name": "Anna", "user.name": … } – wie im Alert-Editor
+});
+// Rückblick aus dem Ereignisspeicher (nur angemeldete Arten)
+const follows = await AlertServer.streamerbot.events({ type: 'Twitch.Follow', limit: 100 });
+```
 
 ## Credits in Widgets
 

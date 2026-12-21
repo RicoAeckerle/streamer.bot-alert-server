@@ -121,6 +121,10 @@ Mindestanforderungen an `index.html`:
 Alle Felder können `label`, `description` und `default` haben. Einstellungen werden gespeichert und wirken
 **sofort**, auch in einem laufenden Widget (Ereignis `settings`).
 
+**Streamer.bot-Ereignisse:** in `widget.json` `"streamerbot": ["Twitch.Follow", …]` anmelden, dann live per
+`AlertServer.on('streamerbot', e => …)` (`e.type`, `e.data`, `e.vars`) und rückblickend per
+`await AlertServer.streamerbot.events({ type, limit })`. Siehe [streamerbot.md](streamerbot.md#ereignisse-in-widgets).
+
 **Credits von Streamer.bot** (z. B. für einen Abspann): `await AlertServer.credits()` →
 `{ at, credits: { events: { follows, subs, resubs, giftsubs, cheers, raided … }, users: { users, moderators, vips … }, hypeTrain, top } }`
 (Listen von Namen). Siehe [streamerbot.md](streamerbot.md#credits-in-widgets).

@@ -484,7 +484,7 @@
     } catch (_) { /* später per SSE */ }
   }
   // Eingebettete Overlays/Widgets/Alert-Ebene bekommen die Ereignisse von hier (nur eine Verbindung zum Server)
-  const RELAY_EVENTS = ['hello', 'alert', 'end', 'widgets', 'overlays', 'event', 'session-reset', 'chat', 'chat-delete', 'css'];
+  const RELAY_EVENTS = ['hello', 'alert', 'end', 'widgets', 'overlays', 'event', 'session-reset', 'chat', 'chat-delete', 'css', 'sbevent'];
   const relayCache = {};
   const relay = (event, data, target) => {
     const frames = target ? [target] : [...document.querySelectorAll('iframe[data-relay]')].map((f) => f.contentWindow);

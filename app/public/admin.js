@@ -509,7 +509,7 @@
     if (name === 'queue') { renderQueue(true); loadSession(); }
     if (name === 'widgets') loadWidgets();
     if (name === 'views') loadViews(true);
-    if (name === 'streamerbot') { sbSelected = null; loadSb(); }
+    if (name === 'streamerbot') { sbSelected = null; sbSources = null; sbEvSig = ''; renderSbSources.sig = ''; loadSb(); }
     if (name === 'senders') loadSenders();
     requestAnimationFrame(scalePreviews);
     if (typeof saveBar !== 'undefined') saveBar.refresh();
@@ -947,7 +947,8 @@
     if (wsTypes) return;
     try {
       const r = await api('GET', '/api/streamerbot');
-      wsTypes = Object.entries(r.docSources || {}).flatMap(([src, l]) => l.map((e) => `${src}.${e}`)).sort();
+      const on = new Set([...(r.sources || []), ...Object.keys(r.requiredSources || {})]);
+      wsTypes = Object.entries(r.docSources || {}).filter(([src]) => on.has(src)).flatMap(([src, l]) => l.map((e) => `${src}.${e}`)).sort();
       $('#fWsEventList').innerHTML = wsTypes.map((t) => `<option value="${esc(t)}">`).join('');
     } catch (_) { wsTypes = []; }
   }
@@ -2362,17 +2363,32 @@
       const del = [...sbSelectedBase].filter((t) => !sbSelected.has(t));
       if (add.length) out.push({ label: 'Ereignisse dazu', from: '', to: add.join(', ') });
       if (del.length) out.push({ label: 'Ereignisse weg', from: del.join(', '), to: '' });
+      const sAdd = [...sbSources].filter((t) => !sbSourcesBase.has(t));
+      const sDel = [...sbSourcesBase].filter((t) => !sbSources.has(t));
+      if (sAdd.length) out.push({ label: 'Quellen dazu', from: '', to: sAdd.join(', ') });
+      if (sDel.length) out.push({ label: 'Quellen weg (werden ignoriert)', from: sDel.join(', '), to: '' });
       return out;
     },
     async save() {
       const c = chatForm();
-      const body = { ...Object.fromEntries(SB_SPEC.map(([k]) => [k, c[k]])), selected: [...sbSelected] };
+      const body = { ...Object.fromEntries(SB_SPEC.map(([k]) => [k, c[k]])), selected: [...sbSelected], sources: [...sbSources] };
       if ($('#chatPassword').value) body.password = $('#chatPassword').value;
       sbSelected = null;
+      sbSources = null;
+      wsTypes = null;
+      sbEvSig = '';
+      renderSbSources.sig = '';
       await saveChatSettings(body, body.enabled ? 'Gespeichert' : 'Gespeichert – Verbindung aus');
       loadSb();
     },
-    discard() { chatFormFilled = false; sbSelected = new Set(sbSelectedBase); renderChat(); renderSbEvents(); },
+    discard() {
+      chatFormFilled = false;
+      sbSelected = new Set(sbSelectedBase);
+      sbSources = new Set(sbSourcesBase);
+      sbEvSig = '';
+      renderSbSources.sig = '';
+      renderChat(); renderSbSources(); renderSbEvents();
+    },
   };
   $('#chatUse').addEventListener('change', () => saveBar.refresh());
   $('#chatEmoteReload').onclick = async () => {
@@ -3002,12 +3018,17 @@
   let sbState = null;
   let sbSelected = null; // Set der von Hand ausgewählten Ereignisse (Entwurf)
   let sbSelectedBase = null;
+  let sbSources = null; // Set der erlaubten Quellen (Entwurf)
+  let sbSourcesBase = null;
+  let sbEvSig = '';
   let sbLibCache = {}; // Ereignisart -> Bibliothekseintrag (für den Alert-Editor)
   async function loadSb() {
     try { sbState = await api('GET', '/api/streamerbot'); } catch (e) { return fail(e); }
     chatState = sbState;
     if (!sbSelected) { sbSelected = new Set(sbState.settings.selected || []); sbSelectedBase = new Set(sbSelected); }
+    if (!sbSources) { sbSources = new Set(sbState.sources || []); sbSourcesBase = new Set(sbSources); }
     renderChat();
+    renderSbSources();
     renderSbEvents();
     const d = sbState.docs || {};
     $('#sbDocsInfo').textContent = `Variablen laut Doku: Streamer.bot-Doku + Client-Bibliothek ${d.clientVersion || '?'} (Stand ${d.generatedAt || '?'}, ${d.events || 0} Ereignisse mit Variablen) – dazu alles, was bei dir ankommt.`
@@ -3016,18 +3037,44 @@
     try { noticeData = await api('GET', '/api/notices'); } catch (_) { /* egal */ }
     loadSbLib();
   }
+  const sbSourceOn = (g) => sbSources.has(g) || !!(sbState.requiredSources || {})[g];
+  function renderSbSources() {
+    if (!sbState || !sbSources) return;
+    const src = sbState.docSources || {};
+    const req = sbState.requiredSources || {};
+    const sig = JSON.stringify([Object.keys(src), req, [...sbSources]]);
+    if (sig === renderSbSources.sig) return;
+    renderSbSources.sig = sig;
+    $('#sbSources').innerHTML = Object.keys(src).sort((a, b) => (a === 'Twitch' ? -1 : b === 'Twitch' ? 1 : a.localeCompare(b))).map((g) => {
+      const by = req[g];
+      return `<label class="check${by ? ' req' : ''}" title="${by ? `benötigt von: ${esc(by.join(', '))}` : ''}"><input type="checkbox" value="${esc(g)}" ${sbSources.has(g) || by ? 'checked' : ''} ${by ? 'disabled' : ''}> ${esc(g)} <small>(${(src[g] || []).length})</small></label>`;
+    }).join('');
+  }
+  $('#sbSources').addEventListener('change', (e) => {
+    const i = e.target.closest('input[type=checkbox]');
+    if (!i) return;
+    if (i.checked) sbSources.add(i.value); else sbSources.delete(i.value);
+    renderSbEvents();
+    saveBar.refresh();
+  });
   function renderSbEvents() {
-    if (!sbState) return;
+    if (!sbState || !sbSources) return;
     const src = sbState.docSources || {};
     const req = sbState.requiredBy || {};
     const f = $('#sbEvFilter').value.trim().toLowerCase();
-    const groups = Object.keys(src).sort((a, b) => (a === 'Twitch' ? -1 : b === 'Twitch' ? 1 : a.localeCompare(b)));
+    // nur neu aufbauen, wenn sich etwas geändert hat (sonst klappen Gruppen beim Aktualisieren wieder auf)
+    const sig = JSON.stringify([src, req, [...sbSelected], [...sbSources], f]);
+    if (sig === sbEvSig) return;
+    sbEvSig = sig;
+    const groups = Object.keys(src).filter(sbSourceOn).sort((a, b) => (a === 'Twitch' ? -1 : b === 'Twitch' ? 1 : a.localeCompare(b)));
+    if (!groups.length) { $('#sbEvents').innerHTML = '<p class="hint">Keine Quelle angehakt.</p>'; return; }
     $('#sbEvents').innerHTML = groups.map((g) => {
       const evs = (src[g] || []).filter((e) => !f || `${g}.${e}`.toLowerCase().includes(f)).sort();
       if (!evs.length) return '';
       const n = evs.filter((e) => sbSelected.has(`${g}.${e}`) || req[`${g}.${e}`]).length;
-      const open = f || n || g === 'Twitch';
-      return `<details class="set-group" ${open ? 'open' : ''}><summary>${esc(g)} <small>${evs.length} Ereignisse${n ? ` · ${n} aktiv` : ''}</small></summary><div class="set-body sb-ev-grid">${evs.map((e) => {
+      const gid = `sb|${g}`;
+      const open = f || (gid in openGroups ? openGroups[gid] : g === 'Twitch');
+      return `<details class="set-group" data-gid="${esc(gid)}" ${open ? 'open' : ''}><summary>${esc(g)} <small>${evs.length} Ereignisse${n ? ` · ${n} aktiv` : ''}</small></summary><div class="set-body sb-ev-grid">${evs.map((e) => {
         const t = `${g}.${e}`;
         const by = req[t];
         return `<label class="check${by ? ' req' : ''}" title="${by ? `benötigt von: ${esc(by.join(', '))}` : ''}"><input type="checkbox" value="${esc(t)}" ${sbSelected.has(t) || by ? 'checked' : ''} ${by ? 'disabled' : ''}> ${esc(e)}${by ? ` <small>(${esc(by.join(', '))})</small>` : ''}</label>`;
@@ -3039,6 +3086,8 @@
     const i = e.target.closest('input[type=checkbox]');
     if (!i) return;
     if (i.checked) sbSelected.add(i.value); else sbSelected.delete(i.value);
+    sbEvSig = '';
+    renderSbEvents();
     saveBar.refresh();
   });
   // Ereignisspeicher
@@ -3072,8 +3121,11 @@
     sel.innerHTML = '<option value="">alle Arten</option>' + sbLibList.filter((l) => l.count).map((l) => `<option ${l.type === cur ? 'selected' : ''}>${esc(l.type)}</option>`).join('');
     renderSbLib();
   }
-  function renderSbLib() {
+  function renderSbLib(force = false) {
     const f = $('#sbLibFilter').value.trim().toLowerCase();
+    const sig = JSON.stringify([sbLibList, f, (noticeData && noticeData.infos || []).filter((i) => !i.confirmed).map((i) => i.id)]);
+    if (!force && sig === renderSbLib.sig) return;
+    renderSbLib.sig = sig;
     const open = new Set($$('#sbLib details[open]').map((d) => d.dataset.type));
     const infos = (noticeData && noticeData.infos || []).filter((i) => !i.confirmed);
     const rows = sbLibList.filter((l) => (!f || l.type.toLowerCase().includes(f)) && (l.count || f || l.alerts.length));
@@ -3106,7 +3158,7 @@
     const b = e.target.closest('[data-confirm]');
     if (!b) return;
     await confirmNotice(b.dataset.confirm);
-    renderSbLib();
+    renderSbLib(true);
   });
   // Konsole
   let sbLast = null;
@@ -3258,11 +3310,11 @@
     $('#noticeList').innerHTML = list.length ? list.map((x) => {
       const affected = noticeTab === 'infos' ? ((sbLibList.find((l) => l.type === x.type) || {}).alerts || []) : [];
       const actions = noticeTab === 'infos' && !x.confirmed
-        ? (x.kind === 'neu' ? `<button class="btn small" data-new-alert="${esc(x.type)}" data-info="${x.id}">Alert dafür anlegen</button>`
+        ? (x.kind === 'quelle' ? '<a class="btn small" href="#streamerbot" data-close>Zu den Quellen</a>' : x.kind === 'neu' ? `<button class="btn small" data-new-alert="${esc(x.type)}" data-info="${x.id}">Alert dafür anlegen</button>`
           : affected.filter((a) => !(x.doneAlerts || []).includes(a)).map((a) => `<button class="btn small" data-open-alert="${esc(a)}" data-info="${x.id}">Alert „${esc(a)}“ anpassen</button>`).join(' '))
         : '';
       return `<div class="notice-row ${x.confirmed ? 'done' : ''} ${noticeTab === 'infos' ? 'info' : 'warn'}">
-        <div class="nt-head"><b>${esc(noticeTab === 'infos' ? `${x.kind === 'neu' ? 'Neues Ereignis' : 'Ereignis geändert'}: ${x.type}` : x.title)}</b>
+        <div class="nt-head"><b>${esc(noticeTab === 'infos' ? (x.kind === 'quelle' ? `Neue Quelle verfügbar: ${x.type} (${(x.details || {}).count || '?'} Ereignisse)` : `${x.kind === 'neu' ? 'Neues Ereignis' : 'Ereignis geändert'}: ${x.type}`) : x.title)}</b>
           <small class="hint">${fmtTime(x.at)}${x.count > 1 ? ` · ${x.count}×` : ''}${x.confirmed ? ' · bestätigt' : ''}</small></div>
         <div class="hint">${noticeTab === 'infos' ? esc(noticeDetailText(x)) : Object.entries(x.details || {}).map(([k, v]) => `${esc(k)}: ${esc(Array.isArray(v) ? v.join(' | ') : v)}`).join('<br>')}</div>
         <div class="btn-row">${actions}${x.confirmed ? '' : `<button class="btn small sec" data-confirm="${x.id}">Bestätigen</button>`}</div></div>`;
@@ -3284,6 +3336,7 @@
     if (e.target.id === 'noticeModal') { $('#noticeModal').hidden = true; return; }
     const t = e.target.closest('[data-nt]');
     if (t) { noticeTab = t.dataset.nt; renderNotices(); return; }
+    if (e.target.closest('[data-close]')) { $('#noticeModal').hidden = true; return; }
     const c = e.target.closest('[data-confirm]');
     if (c) return confirmNotice(c.dataset.confirm);
     const na = e.target.closest('[data-new-alert]');

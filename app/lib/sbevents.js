@@ -23,7 +23,9 @@ let lib = { version: 1, baseline: false, known: [], docVars: {}, types: {} };
 let storeSaver = null;
 let libSaver = null;
 let affectedAlerts = () => [];
-let relevant = () => true; // nur für diese Ereignisarten Infos über neue Variablen (sonst z.B. bei jeder Chat-Variante)
+let relevant = () => true;
+let sourceOn = () => true; // erlaubte Quellen (Verwaltung → Streamer.bot → Quellen)
+const srcOf = (t) => String(t).split('.')[0]; // nur für diese Ereignisarten Infos über neue Variablen (sonst z.B. bei jeder Chat-Variante)
 
 // ------------------------------------------------------------ Variablen aus Daten
 /** Daten flach machen: { "user.name": "Anna", "bits": 100, "emotes.0.name": "Kappa" } (begrenzt) */
@@ -64,13 +66,14 @@ const allDocTypes = () => Object.entries(docs.sources || {}).flatMap(([s, l]) =>
 function init(opts = {}) {
   affectedAlerts = opts.affectedAlerts || affectedAlerts;
   relevant = opts.relevant || relevant;
+  sourceOn = opts.sourceEnabled || sourceOn;
   const s = readJson(STORE_FILE, null);
   if (s && Array.isArray(s.events)) store = s.events.slice(-STORE_MAX);
   const l = readJson(LIB_FILE, null);
   if (l && l.types) lib = { version: 1, baseline: !!l.baseline, known: l.known || [], docVars: l.docVars || {}, types: l.types };
   storeSaver = debouncedSaver(STORE_FILE, () => ({ version: 1, events: store }), 10000);
   libSaver = debouncedSaver(LIB_FILE, () => lib, 2000);
-  syncDocs();
+  // syncDocs() ruft der Server auf, sobald die erlaubten Quellen feststehen
 }
 /** Neue Doku (nach einem Update): neue Ereignisarten und geänderte Variablen als Info melden */
 function syncDocs() {
@@ -84,12 +87,15 @@ function syncDocs() {
     return;
   }
   const known = new Set(lib.known);
+  const knownSources = new Set(lib.known.map(srcOf));
+  const newSources = {};
   for (const t of types) {
     const now = docVarsOf(t);
     if (!known.has(t)) {
       lib.known.push(t);
-      notices.info(t, 'neu', { source: 'Doku', alerts: [] });
-    } else {
+      if (!knownSources.has(srcOf(t))) newSources[srcOf(t)] = (newSources[srcOf(t)] || 0) + 1;
+      else if (sourceOn(srcOf(t))) notices.info(t, 'neu', { source: 'Doku', alerts: [] });
+    } else if (sourceOn(srcOf(t))) {
       const before = lib.docVars[t] || [];
       const added = now.filter((v) => !before.includes(v));
       const removed = before.filter((v) => !now.includes(v));
@@ -106,20 +112,21 @@ function syncDocs() {
     }
     lib.docVars[t] = now;
   }
+  for (const [src, n] of Object.entries(newSources)) notices.info(src, 'quelle', { source: 'Doku', count: n });
   libSaver.later();
 }
 /** Streamer.bot bietet (nach einem Update) neue Ereignisarten an */
 function syncAvailable(available) {
   if (!available) return;
   const known = new Set(lib.known);
+  const knownSources = new Set(lib.known.map(srcOf));
   for (const [src, list] of Object.entries(available)) {
-    for (const e of list || []) {
-      const t = `${src}.${e}`;
-      if (known.has(t)) continue;
-      lib.known.push(t);
-      known.add(t);
-      notices.info(t, 'neu', { source: 'Streamer.bot' });
-    }
+    const fresh = (list || []).filter((e) => !known.has(`${src}.${e}`));
+    if (!fresh.length) continue;
+    fresh.forEach((e) => { lib.known.push(`${src}.${e}`); known.add(`${src}.${e}`); });
+    // Ganz neue Quelle: eine Info für alle; neue Ereignisse einer erlaubten Quelle: je eine Info; sonst still
+    if (!knownSources.has(src)) notices.info(src, 'quelle', { source: 'Streamer.bot', count: fresh.length });
+    else if (sourceOn(src)) fresh.forEach((e) => notices.info(`${src}.${e}`, 'neu', { source: 'Streamer.bot' }));
   }
   libSaver.later();
 }
@@ -181,7 +188,7 @@ function varsOf(type) {
   return all.map((p) => ({ path: p, doc: doc.has(p), seen: !!t.vars[p], kind: (t.vars[p] && t.vars[p].kind) || 'string', example: t.vars[p] ? t.vars[p].example : '' }));
 }
 function library() {
-  const types = [...new Set([...Object.keys(lib.types), ...Object.keys(docs.events)])].sort();
+  const types = [...new Set([...Object.keys(lib.types), ...Object.keys(docs.events)])].filter((t) => sourceOn(srcOf(t))).sort();
   return types.map((type) => {
     const t = lib.types[type];
     const vars = varsOf(type);
@@ -203,9 +210,11 @@ function example(type) {
   for (const v of varsOf(type)) out[v.path] = v.example !== undefined ? v.example : '';
   return out;
 }
-const events = ({ type = '', limit = 100 } = {}) => store.filter((e) => !type || e.type === type).slice(-Math.min(500, limit)).reverse();
+const events = ({ type = '', limit = 100, types = null } = {}) => store
+  .filter((e) => sourceOn(srcOf(e.type)) && (!type || e.type === type) && (!types || types.includes(e.type)))
+  .slice(-Math.min(500, limit)).reverse();
 function clear() { store = []; storeSaver.now(); }
 const docsInfo = () => ({ generatedAt: docs.generatedAt, clientVersion: docs.clientVersion, docsCommit: docs.docsCommit, events: Object.keys(docs.events).length });
 const flush = () => { if (storeSaver) storeSaver.flush(); if (libSaver) libSaver.flush(); };
 
-module.exports = { init, record, flatten, syncAvailable, varsOf, library, libraryEntry, latest, example, events, clear, docsInfo, flush, allDocTypes };
+module.exports = { init, syncDocs, record, flatten, syncAvailable, varsOf, library, libraryEntry, latest, example, events, clear, docsInfo, flush, allDocTypes };
