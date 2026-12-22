@@ -10,16 +10,21 @@
    als Version auf GitHub erstellt (Push auf `release` → Tag, Release, Image `:VERSION` + `:dev`).
    Vor jedem Build: Streamer.bot-Doku abgleichen (`tools/update-sb-docs.js`, siehe Kopf der Datei) – Änderungen ins CHANGELOG.
 4. **Danach:** Umgesetzte Punkte wandern ins CHANGELOG, diese Liste wird geleert.
+5. **Immer mitdenken:** Bei jeder Änderung prüfen, ob **Docker/Unraid** und die **Windows-Installation** betroffen sind
+   (neue Einstellungen/Umgebungsvariablen, neue Dateien in `/data`, Start-Voraussetzungen, Ports, Node-Version) –
+   Installer (`windows/`), Unraid-Vorlage und Doku im selben Schritt anpassen.
 
 Tags: `dev` = neuester Build · `beta` = von Rico bestätigt · `latest` = nur auf ausdrückliche Freigabe.
 
 ---
 
-## Nächste Version: 0.6.5
+## Nächste Version: 0.7.0
 
 ## Geplant (noch nicht umgesetzt)
 
-### Windows-Installation (ohne Docker) mit automatischen Updates
+### Windows-Installation (ohne Docker) mit automatischen Updates – Version 0.7.0
+
+> Server-Teile (Update-Abfrage, Unraid-Hinweis, Passwort-Neuvergabe) stecken auch im Docker-Image – nur ergänzend.
 
 **Installer (schlank, online)**
 - Neuer Ordner `windows/` im Repo. Die winzige `AlertServer-Installieren.cmd` hängt auch an jedem Release.
