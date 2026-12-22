@@ -128,6 +128,43 @@ Im Overlay-Editor gibt es neben „+ Hinzufügen“ (Widget) einen Knopf **„+ 
 
 **6. Einrichtung und Doku:** WebSocket als empfohlener Weg zuerst, C#-Skript/Link als Alternative (z. B. für Auslöser ohne WebSocket-Ereignis wie zeitgesteuerte Aktionen). README, Einrichtungsseite, `docs/streamerbot.md`.
 
+### Verlauf und Archiv (unbegrenzte Listen, Archiv nach dem Stream)
+
+**Listen und Obergrenzen**
+- Archiviert und danach geleert werden:
+  - Ereignisspeicher (Streamer.bot, heute 2000)
+  - Stream-Protokoll (heute 5000)
+  - Alert-Verlauf der Warteschlange (heute 50)
+  - Ereignisliste und Zähler der Webansichten (heute 200)
+- Chat-Verlauf (150): wird **nicht** archiviert, beim Archivieren aber geleert.
+- Nicht geleert: neue und bestätigte Ereignisse, Ereignisbibliothek („Positivliste“), Einstellungen.
+- Obergrenzen je Liste einstellbar, inklusive „unbegrenzt“. Standard sind die heutigen Werte.
+- Die Umgebungsvariablen `SESSION_MAX_EVENTS` und `HISTORY_MAX` bleiben Startwerte.
+- Technik: Speicherung auf fortlaufendes Anhängen umstellen (kein Neuschreiben der ganzen Liste).
+- Die Verwaltung zeigt die letzten 500 Einträge plus „mehr laden“.
+
+**Wann archiviert wird**
+- **Stream beendet:** Streamer.bot meldet „Stream offline“ (Twitch, YouTube …). Archiviert wird **30 Minuten** danach. Geht der Stream vorher wieder online, wird nichts archiviert.
+- Streamer.bot seit 1 Stunde nicht verbunden.
+- Seit 1 Stunde keine Ereignisse, aber nur, wenn der Stream nicht als online gemeldet ist.
+- Nur wenn seit dem letzten Archiv etwas dazugekommen ist, also keine leeren Dateien.
+- Knopf „Jetzt archivieren“.
+
+**Ablage**
+- **Eine ZIP für alle Listen:** `/data/verlauf/verlauf-JJJJ-MM-TT-HHMM.zip`.
+- Inhalt: je Liste JSON (zum Laden) und CSV (für Excel).
+- Standard 7 Dateien, einstellbar bis 21. Ältere werden automatisch gelöscht.
+- Archivliste mit Herunterladen, Laden, Löschen.
+- Der Ordner gehört nicht zur Sicherung, Appdata Backup erfasst ihn über `/data` mit.
+
+**Archiv laden**
+- Beim Laden wird ausgewählt, welche Listen aus der ZIP temporär angezeigt werden.
+- Ereignisspeicher, Stream-Protokoll und Alert-Verlauf bekommen den Umschalter „Aktuell | Geladen: Datum“, mit denselben Filtern und derselben Darstellung.
+- Getrennte Liste: bleibt bis zum nächsten automatischen Archiv oder bis „Leeren“.
+- Nur zum Ansehen: Widgets, Alerts und Webansichten bekommen davon nichts. Die KI kann sie lesen.
+
+**Einstellungen:** Verwaltung → Einrichtung, unter „Sicherung“ der Bereich „Verlauf und Archiv“: Obergrenzen, Anzahl der Archive, Archivliste.
+
 ## Nach dem nächsten Stream prüfen
 
 - Chat-Ereignisse (0.4.5), Ereignisliste/Twitch-Infos (0.5.0) und WebSocket-Alerts/Bibliothek (0.6.0) mit echten
