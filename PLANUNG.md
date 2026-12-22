@@ -77,6 +77,57 @@ Im Overlay-Editor gibt es neben „+ Hinzufügen“ (Widget) einen Knopf **„+ 
   - Vorschau-Pause und Ton aus, Webansicht mit `ton=0`, Umbenennen und Löschen einer Datei
   - Vorhandene Overlays bleiben unverändert.
 
+### Alerts: neue Ereignisse erkennen, Trigger/Filter vorbelegen, Vorlage
+
+**1. Trigger automatisch wählen** beim Umstellen der Quelle von „Link / C#“ auf „WebSocket“
+- Ermittelt aus den empfangenen Variablen: `__source` `TwitchFollow` → `Twitch.Follow`, sonst `triggerName` plus Kategorie.
+- Ohne Variablen über den Alert-Namen (`follow` → `Twitch.Follow`), nur wenn das unter den erlaubten Quellen eindeutig ist.
+- Hinweis „automatisch gewählt – bitte prüfen“. Ohne eindeutigen Treffer bleibt das Feld leer.
+- Ein schon eingetragenes Ereignis wird nie überschrieben.
+
+**2. Wert der Bedingung vorbelegen**
+- Nach der Wahl der Variable wird der Wert eingetragen, nur wenn das Wertfeld leer ist.
+- Herkunft: letztes gespeichertes Ereignis dieser Art, sonst Beispielwert der Bibliothek, also dieselben Werte, die der Editor anzeigt.
+
+**3. Anderen Alert als Vorlage** – beim Anlegen über „+ Neu“, „Anlegen“ (Link/C#) und „Alert anlegen“ (WebSocket)
+- Auswahl „Vorlage: (keine) / Alert …“.
+- Aus der Vorlage: Medien, Sound, Text, Stil, Position, Dauer, Lautstärke, Ende-Regel.
+- Aus dem Ereignis, mit Vorrang: Name, Variablen (Testwerte), Quelle, Trigger. Platzhalter, die das Ereignis nicht liefert, werden wie bisher markiert.
+- Nicht übernommen: Zähler, Verlauf, „zuletzt ausgelöst“.
+
+**4. Neue Ereignisse über den WebSocket** („Neu von Streamer.bot“)
+- Neu ist ein Ereignis, das über den WebSocket ankommt und von nichts verwendet wird: kein Alert, Widget, Overlay, Chat, keine Webansicht.
+- Beobachtet wird alles, was unter Streamer.bot → Ereignisse angehakt oder benötigt ist.
+  - Dazu ein Knopf „Typische Alert-Ereignisse anhaken“: Follow, Cheer, Sub, ReSub, GiftSub, GiftBomb, Raid, Belohnung, Hype-Train, Shoutout … der erlaubten Quellen.
+  - Nie als neu gemeldet und nicht in der Vorauswahl: Chatnachrichten, Zuschauerzahl, anwesende Zuschauer, Stream-Updates, **Commands**.
+- Liste im Alerts-Tab „Neu von Streamer.bot“ (über „Empfangen, aber nicht angelegt“): letzte Daten, Anzahl, Zeitpunkt.
+- „Alert anlegen“:
+  - Quelle WebSocket, Trigger gewählt, Variablen als Testwerte, Vorlage wählbar
+  - Name aus dem Ereignis (`follow`, bei Belegung `twitch-follow`)
+- „Bestätigen“:
+  - Sicherheitsabfrage mit Hinweis „Kommt nicht wieder. Zu finden unter Verwaltung → Streamer.bot → Bestätigte Ereignisse – dort kannst du später doch noch einen Alert anlegen.“
+  - Wird dauerhaft gespeichert, der Server schlägt das Ereignis nicht mehr vor.
+- Bestätigte Ereignisse:
+  - Daten werden bei neuem Empfang höchstens alle 24 Stunden aktualisiert.
+  - „Entfernen“ → beim nächsten Empfang wieder neu.
+- Dasselbe Verhalten auch für „Empfangen, aber nicht angelegt“ (Link/C#): Bestätigen wird dauerhaft gespeichert, mit 24-Stunden-Regel und Entfernen (heute wirkt ✕ nur bis zum Neustart).
+- **Doppelte Meldungen über C# und WebSocket abgleichen:**
+  - Kommt dasselbe Ereignis über beide Wege, erscheint eine Info. Beispiel: Link/C# `follow` mit `__source` `TwitchFollow` und WebSocket `Twitch.Follow` innerhalb weniger Sekunden.
+  - Die Info nennt beide Möglichkeiten: den Trigger in Streamer.bot entfernen (Aktion „Alert senden“) oder das Abo im WebSocket-Setup abwählen. Letzteres ist sinnvoll, wenn in Streamer.bot noch gefiltert wird (If/Else, eigene Namen).
+  - Gilt für neue wie für schon angelegte Alerts (ergänzt die bestehende Warnung „doppelt“).
+- Ereignis-Infos (Knopf oben):
+  - bleiben nur noch für benutzte Ereignisse (Variablen geändert) und neue Quellen
+  - „Neue Ereignisart“ entfällt dort, das deckt jetzt die neue Liste ab
+
+**5. Anzeige neuer/unbekannter Ereignisse** (beide Listen)
+- Webansichten:
+  - gut sichtbare Meldung oben für 5 Sekunden, z. B. „ℹ️ Neues Ereignis Twitch.Follow – noch nicht verwendet“
+  - danach ein kleines Warnsymbol mit Anzahl, bis alles erledigt ist (angelegt, bestätigt oder entfernt)
+  - die 5-Sekunden-Meldung nur beim ersten Empfang pro Ereignis
+- Verwaltung: oben der Knopf „ℹ️ 2 neue Ereignisse“, springt zur Liste.
+
+**6. Einrichtung und Doku:** WebSocket als empfohlener Weg zuerst, C#-Skript/Link als Alternative (z. B. für Auslöser ohne WebSocket-Ereignis wie zeitgesteuerte Aktionen). README, Einrichtungsseite, `docs/streamerbot.md`.
+
 ## Nach dem nächsten Stream prüfen
 
 - Chat-Ereignisse (0.4.5), Ereignisliste/Twitch-Infos (0.5.0) und WebSocket-Alerts/Bibliothek (0.6.0) mit echten
