@@ -39,6 +39,10 @@ module.exports = {
   DOCS_DIR: path.join(ROOT, '..', 'docs'),
 
   ADMIN_PASSWORD: env('ADMIN_PASSWORD', ''),
+  // Windows-Installation (ohne Docker): vom Starter gesetzt
+  MODE: env('ALERT_SERVER_MODE', ''), // 'windows' oder leer (Docker/sonstige)
+  HOME_DIR: env('ALERT_SERVER_HOME', ''), // z.B. C:\AlertServer
+  CHANNEL: env('ALERT_SERVER_CHANNEL', ''), // latest | beta | dev
   SESSION_DAYS: envInt('SESSION_DAYS', 30),
 
   // Einstellung in Sekunden (z.B. DEFAULT_DURATION_S=6), Werte hier in ms

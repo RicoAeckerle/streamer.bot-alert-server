@@ -157,10 +157,39 @@ config/unknown.json    neue und bestätigte Ereignisse
 config/verlauf.json    Obergrenzen der Verlaufslisten, Archiv-Status
 config/sbevents.jsonl  Ereignisspeicher (Streamer.bot), config/session.jsonl Stream-Protokoll
 verlauf/               Archive der Verlaufslisten nach jedem Stream (ZIP)
+config/update.json     Update-Einstellungen (Kanal, Modus bzw. Hinweis)
+config/admin.json      Admin-Passwort als Hash (nur Windows-Installation; ADMIN_PASSWORD hat Vorrang)
 config/backups/        Sicherungen vor KI-Änderungen (die letzten 20)
 sicherungen/           automatische und eigene Sicherungen (ZIP)
 widgets/               installierte Widgets (je ein Ordner)
 ```
+
+## Installation unter Windows (ohne Docker)
+
+Für einen Windows-PC ohne Server – z. B. direkt auf dem Stream-PC:
+
+1. **[`AlertServer-Installieren.cmd`](windows/AlertServer-Installieren.cmd)** herunterladen (hängt auch an jedem
+   Release) und doppelklicken. Windows fragt nach Administratorrechten; beim ersten Mal kommt die SmartScreen-Warnung
+   „Unbekannter Herausgeber“ → *Weitere Informationen → Trotzdem ausführen* (das Skript ist nicht signiert).
+2. Der Installer lädt das aktuelle Installationsskript von GitHub und fragt **Kanal** (`latest`, `beta` oder `dev`),
+   **Port** (8787), **Datenordner** (`C:\AlertServer\daten`) und das **Admin-Passwort** (leer = eines erzeugen).
+3. Er installiert ein **portables Node.js 22** (kein Docker, kein WSL), die Version des Kanals, eine **Windows-Aufgabe**
+   (startet beim Systemstart, schon vor der Anmeldung, Neustart bei Absturz), auf Wunsch eine **Firewall-Regel nur
+   für das Netzwerkprofil „Privat“** und Verknüpfungen: Desktop „Alert-Server Verwaltung“, Startmenü „Alert-Server“ mit
+   Aktualisieren, Starten, Stoppen, Neu starten, Status, Passwort ändern/zurücksetzen, Protokolle, Deinstallieren.
+4. Erneut ausführen = reparieren/aktualisieren – Daten und Einstellungen bleiben.
+
+**Updates:** Verwaltung → Einrichtung → *Updates*: Kanal und Modus „aus“, „anzeigen und fragen“ (Standard) oder
+„automatisch, wenn kein Stream läuft“ (Stream nicht online, Warteschlange leer, 30 Minuten kein Alert – ist die
+Verwaltung offen, wird vorher gefragt; „Später“ erinnert nach 24 Stunden). Die neue Version wird neben die alte
+entpackt; startet sie nicht, geht es automatisch zurück. Von Hand: Startmenü → *Aktualisieren*.
+
+**Admin-Passwort** (liegt als Hash in `daten\config\admin.json`): Startmenü → *Passwort ändern* bzw.
+`C:\AlertServer\AlertServer.cmd passwort`. *Passwort zurücksetzen* löscht es – danach lässt sich ein neues **nur am PC
+selbst** vergeben (`http://localhost:8787/admin`), andere Geräte sehen einen Hinweis.
+
+Befehle: `C:\AlertServer\AlertServer.cmd start | stop | neustart | status | update | kanal latest|beta|dev | passwort |
+passwort-zuruecksetzen | log | deinstallieren` (Deinstallieren behält die Daten, wenn du nicht anders wählst).
 
 ## Installation mit Docker (andere Systeme)
 

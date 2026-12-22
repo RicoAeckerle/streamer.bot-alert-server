@@ -9,6 +9,11 @@
  *
  * Keine npm-Abhängigkeiten – läuft direkt mit dem offiziellen node-Image.
  */
+// Windows-Installation: endet der Starter (z.B. Aufgabe beendet), beendet sich auch der Server
+if (process.env.ALERT_SERVER_PARENT_PID) {
+  const ppid = parseInt(process.env.ALERT_SERVER_PARENT_PID, 10);
+  if (ppid) setInterval(() => { try { process.kill(ppid, 0); } catch (_) { process.exit(0); } }, 5000).unref();
+}
 // Der Server läuft als Kindprozess eines kleinen Wächters, der ihn nach dem Zurückspielen einer Sicherung neu startet
 if (!process.env.ALERT_SERVER_CHILD) {
   require('./lib/supervisor').run(__filename);
@@ -40,6 +45,8 @@ const notices = require('./lib/notices');
 const sbevents = require('./lib/sbevents');
 const unknown = require('./lib/unknown');
 const verlauf = require('./lib/verlauf');
+const update = require('./lib/update');
+let lastAdminSeen = 0; // Verwaltung offen? (fragt alle 2 s /api/state ab)
 const { zip } = require('./lib/zip');
 const sicherung = require('./lib/sicherung');
 const STARTED = Date.now();
@@ -318,6 +325,23 @@ function applyStreamConsumer() {
 }
 applyStreamConsumer();
 setInterval(applyStreamConsumer, 60 * 1000).unref();
+// Updates: Prüfung im Kanal; Windows: Abfrage bzw. automatisch, wenn kein Stream läuft; Docker: nur Hinweis
+update.init({
+  adminPresent: () => Date.now() - lastAdminSeen < 60 * 1000,
+  idle: () => {
+    const v = verlauf.state().status;
+    const q = queue.snapshot();
+    const last = queue.historyList(0, 1)[0];
+    return !v.online && !q.current && !q.queue.length && (!last || Date.now() - last.at > 30 * 60 * 1000);
+  },
+  exit: (code) => {
+    log('Beende für das Update …');
+    try { queue.shutdown(); } catch (_) { /* egal */ }
+    flushAll();
+    server.close();
+    setTimeout(() => process.exit(code), 300);
+  },
+});
 // Sicherung: Herunterladen/Hochladen, automatische Sicherungen; nach dem Zurückspielen Neustart
 sicherung.init({ flush: flushAll, restart: restartSoon, migrateAlerts: (d) => alerts.migrateData(d) });
 // KI-Schnittstelle (MCP) – in der Verwaltung schaltbar
@@ -616,11 +640,13 @@ async function handleApi(req, res, url, p) {
     return sendJson(res, 200, { ok: true, publicUrl: serverSettings.publicUrl });
   }
   if (p === '/api/state' && M === 'GET') {
+    lastAdminSeen = Date.now();
     const ss = senders.state();
     return sendJson(res, 200, {
       ok: true, version: cfg.VERSION, ...queue.snapshot(), unknown: unknown.state(),
       senders: { enforce: ss.enforce, unknown: ss.unknown.length },
       notices: notices.counts(),
+      update: update.state(),
     });
   }
 
@@ -813,6 +839,16 @@ async function handleApi(req, res, url, p) {
 
   // --- Stream-Protokoll
   if (p === '/api/session' && M === 'GET') return sendJson(res, 200, { ok: true, ...session.summary({ offset: parseInt(url.searchParams.get('offset') || '0', 10), limit: parseInt(url.searchParams.get('limit') || '500', 10) }) });
+  // --- Updates
+  if (p === '/api/update' && M === 'GET') return sendJson(res, 200, { ok: true, ...update.state(), result: update.lastResult() });
+  if (p === '/api/update' && M === 'POST') {
+    const b = await readBody(req);
+    if (b.act === 'check') return sendJson(res, 200, { ok: true, ...(await update.check()) });
+    if (b.act === 'later') return sendJson(res, 200, { ok: true, ...update.later() });
+    if (b.act === 'settings') return sendJson(res, 200, { ok: true, ...(await update.setSettings(b)) });
+    if (b.act === 'install') return sendJson(res, 200, { ok: true, request: update.install('von Hand in der Verwaltung') });
+    throw new HttpError(400, 'Unbekannte Aktion');
+  }
   // --- Verlauf und Archiv
   if (p === '/api/verlauf' && M === 'GET') return sendJson(res, 200, { ok: true, ...verlauf.state() });
   if (p === '/api/verlauf/list' && M === 'GET') {
@@ -1148,6 +1184,20 @@ async function handle(req, res) {
     if (auth.isAuthed(req)) return redirect(res, '/admin');
     return media.serveFile(req, res, page('login.html'));
   }
+  if (p === '/login/state' && M === 'GET') {
+    // Windows ohne Passwort: Neuvergabe nur am PC selbst
+    return sendJson(res, 200, { ok: true, enabled: auth.enabled(), setup: auth.setupPossible(), local: auth.isLoopback(req), mode: cfg.MODE || 'docker', port: cfg.PORT }, { 'Cache-Control': 'no-store' });
+  }
+  if (p === '/login/setup' && M === 'POST') {
+    const b = await readBody(req);
+    if (!auth.setupPossible()) return redirect(res, '/login');
+    if (!auth.isLoopback(req)) return redirect(res, '/login?e=local');
+    if (String(b.password || '') !== String(b.password2 || '')) return redirect(res, '/login?e=same');
+    try { auth.setPassword(b.password); } catch (e) { return redirect(res, '/login?e=short'); }
+    log('Neues Admin-Passwort am PC vergeben');
+    auth.enabled();
+    return redirect(res, '/admin', { 'Set-Cookie': auth.loginCookie() });
+  }
   if (p === '/login' && M === 'POST') {
     const ip = clientIp(req);
     const b = await readBody(req, 8 * 1024);
@@ -1160,7 +1210,7 @@ async function handle(req, res) {
 
   // ---- geschützt
   if (p === '/admin') {
-    if (!auth.isAuthed(req)) return redirect(res, auth.enabled() ? '/login' : '/login?e=nopw');
+    if (!auth.isAuthed(req)) return redirect(res, auth.enabled() || auth.setupPossible() ? '/login' : '/login?e=nopw');
     return media.serveFile(req, res, page('admin.html'));
   }
   if (p.startsWith('/api/')) return handleApi(req, res, url, p);
@@ -1245,7 +1295,7 @@ server.listen(cfg.PORT, () => {
   log(`Daten:   ${cfg.DATA_DIR}${runAs ? ` (läuft als ${runAs})` : ''}`);
   log(`Medien:  ${cfg.MEDIA_DIR}`);
   log(`Config:  ${cfg.CONFIG_DIR}`);
-  log(`Verwaltung: ${auth.enabled() ? 'aktiv (Passwort gesetzt)' : 'GESPERRT – ADMIN_PASSWORD setzen'}`);
+  log(`Verwaltung: ${auth.enabled() ? 'aktiv (Passwort gesetzt)' : cfg.MODE === 'windows' ? 'noch kein Passwort – am PC http://localhost:' + cfg.PORT + '/admin öffnen' : 'GESPERRT – ADMIN_PASSWORD setzen'}`);
 });
 
 /** alle verzögerten Speichervorgänge sofort ausführen */

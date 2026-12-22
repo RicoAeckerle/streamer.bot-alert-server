@@ -88,6 +88,7 @@ jobs:
             # Release-Text = Abschnitt der Version aus CHANGELOG.md
             awk -v v="$VERSION" '$0 ~ "^## "v"( |$)" {f=1; next} f && /^## / {exit} f' CHANGELOG.md > notes.md
             printf '\n**Image:** `%s:%s` (auch `:dev`)\n' "$IMAGE" "$VERSION" >> notes.md
-            gh release create "v$VERSION" --title "$VERSION" --notes-file notes.md --prerelease --verify-tag
+            printf '\n**Windows (ohne Docker):** `AlertServer-Installieren.cmd` unten herunterladen und doppelklicken.\n' >> notes.md
+            gh release create "v$VERSION" --title "$VERSION" --notes-file notes.md --prerelease --verify-tag windows/AlertServer-Installieren.cmd
           fi
           echo "### Gebaut: $IMAGE:$VERSION und :dev" >> "$GITHUB_STEP_SUMMARY"

@@ -1,5 +1,10 @@
 'use strict';
-/* Passwortschutz der Verwaltung: signiertes Cookie, kein Server-Speicher nötig (überlebt Neustarts) */
+/*
+ * Passwortschutz der Verwaltung: signiertes Cookie, kein Server-Speicher nötig (überlebt Neustarts).
+ * Passwort: Umgebungsvariable ADMIN_PASSWORD (Docker, hat Vorrang) oder – Windows-Installation – als Hash in
+ * config/admin.json (ändern/zurücksetzen lokal per Befehl: app/cli.js). Ohne Passwort kann es unter Windows nur am
+ * PC selbst (localhost) neu vergeben werden.
+ */
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -8,14 +13,53 @@ const { log } = require('./util');
 
 const COOKIE = 'alert_admin';
 let key = null;
+let secret = null;
+let hashCache = { mtime: -1, hash: '' };
+const ADMIN_FILE = path.join(cfg.CONFIG_DIR, 'admin.json');
+
+function hashPw(pw) {
+  const salt = crypto.randomBytes(12).toString('hex');
+  return `scrypt$${salt}$${crypto.scryptSync(String(pw), salt, 32).toString('hex')}`;
+}
+function verifyHash(hash, pw) {
+  const [kind, salt, h] = String(hash || '').split('$');
+  if (kind !== 'scrypt' || !salt || !h || !pw) return false;
+  const a = Buffer.from(h, 'hex');
+  const b = crypto.scryptSync(String(pw), salt, 32);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+/** Gespeicherter Hash aus config/admin.json (neu gelesen, wenn sich die Datei ändert – z.B. per Befehl) */
+function fileHash() {
+  let st;
+  try { st = fs.statSync(ADMIN_FILE); } catch { if (hashCache.mtime !== 0) { hashCache = { mtime: 0, hash: '' }; rekey(); } return ''; }
+  if (st.mtimeMs !== hashCache.mtime) {
+    let h = '';
+    try { h = String((JSON.parse(fs.readFileSync(ADMIN_FILE, 'utf8')) || {}).hash || ''); } catch { h = ''; }
+    hashCache = { mtime: st.mtimeMs, hash: h };
+    rekey();
+  }
+  return hashCache.hash;
+}
+/** Passwort setzen (Datei) – für die Befehlszeile und die lokale Neuvergabe */
+function setPassword(pw) {
+  if (String(pw || '').length < 6) throw new Error('Das Passwort muss mindestens 6 Zeichen haben');
+  fs.mkdirSync(path.dirname(ADMIN_FILE), { recursive: true });
+  const tmp = `${ADMIN_FILE}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify({ version: 1, hash: hashPw(pw), changedAt: Date.now() }, null, 2), { mode: 0o600 });
+  fs.renameSync(tmp, ADMIN_FILE);
+}
+function resetPassword() {
+  try { fs.unlinkSync(ADMIN_FILE); } catch { /* gab es nicht */ }
+}
+// Passwort fließt in den Schlüssel ein: Passwort ändern = alle Sitzungen ungültig
+function rekey() {
+  if (!secret) return;
+  const material = cfg.ADMIN_PASSWORD || hashCache.hash;
+  key = material ? crypto.createHmac('sha256', secret).update(material).digest() : null;
+}
 
 function init() {
-  if (!cfg.ADMIN_PASSWORD) {
-    log('WARNUNG: ADMIN_PASSWORD ist nicht gesetzt – die Verwaltung ist gesperrt.');
-    return;
-  }
   const file = path.join(cfg.CONFIG_DIR, '.secret');
-  let secret;
   try {
     secret = fs.readFileSync(file, 'utf8').trim();
   } catch { /* neu erzeugen */ }
@@ -27,11 +71,19 @@ function init() {
       log(`Hinweis: ${file} nicht schreibbar (${e.code}) – Anmeldungen gelten nur bis zum Neustart`);
     }
   }
-  // Passwort fließt in den Schlüssel ein: Passwort ändern = alle Sitzungen ungültig
-  key = crypto.createHmac('sha256', secret).update(cfg.ADMIN_PASSWORD).digest();
+  if (!cfg.ADMIN_PASSWORD) fileHash();
+  rekey();
+  if (!key) {
+    log(cfg.MODE === 'windows'
+      ? 'Noch kein Admin-Passwort – am PC selbst http://localhost:' + cfg.PORT + '/admin öffnen und eines vergeben (oder: AlertServer passwort)'
+      : 'WARNUNG: ADMIN_PASSWORD ist nicht gesetzt – die Verwaltung ist gesperrt.');
+  }
 }
+/** Ohne Passwort: unter Windows darf es am PC selbst neu vergeben werden */
+const setupPossible = () => cfg.MODE === 'windows' && !cfg.ADMIN_PASSWORD && !fileHash();
+const isLoopback = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(String(req.socket.remoteAddress || ''));
 
-const enabled = () => !!key;
+const enabled = () => { if (!cfg.ADMIN_PASSWORD) fileHash(); return !!key; };
 const sign = (s) => crypto.createHmac('sha256', key).update(s).digest('base64url');
 
 function parseCookies(req) {
@@ -44,7 +96,7 @@ function parseCookies(req) {
 }
 
 function isAuthed(req) {
-  if (!key) return false;
+  if (!enabled()) return false;
   const v = parseCookies(req)[COOKIE];
   if (!v) return false;
   const [exp, sig] = v.split('.');
@@ -92,7 +144,8 @@ function blocked(ip) {
 }
 /** Admin-Passwort richtig? (ohne Zählen der Fehlversuche) */
 function passwordMatches(pw) {
-  if (!key) return false;
+  if (!enabled()) return false;
+  if (!cfg.ADMIN_PASSWORD) return verifyHash(hashCache.hash, pw);
   const a = crypto.createHash('sha256').update(String(pw || '')).digest();
   const b = crypto.createHash('sha256').update(cfg.ADMIN_PASSWORD).digest();
   return crypto.timingSafeEqual(a, b);
@@ -132,6 +185,6 @@ function checkPassword(ip, pw) {
 }
 
 module.exports = {
-  init, enabled, isAuthed, loginCookie, logoutCookie, blocked, checkPassword, passwordMatches, recordAttempt,
+  init, enabled, setupPossible, isLoopback, setPassword, resetPassword, hashPw, ADMIN_FILE, isAuthed, loginCookie, logoutCookie, blocked, checkPassword, passwordMatches, recordAttempt,
   parseCookies, viewScopes, viewCookie,
 };

@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.7.0 – 2026-12-22 (dev)
+
+- **Windows-Installation ohne Docker:** `AlertServer-Installieren.cmd` (hängt am Release, lädt das Installationsskript
+  frisch von GitHub): portables Node.js 22, Version des Kanals (`latest`/`beta`/`dev`), Windows-Aufgabe beim
+  Systemstart (vor der Anmeldung, Neustart bei Absturz), Firewall-Regel nur im Profil „Privat“ (nach Rückfrage),
+  Verknüpfungen (Verwaltung, Aktualisieren, Starten/Stoppen, Status, Passwort, Protokolle, Deinstallieren); erneut
+  ausführen = reparieren/aktualisieren, Daten bleiben. Starter mit Rückfall auf die alte Version, wenn die neue nicht
+  startet; der Server endet mit dem Starter
+- **Updates:** Prüfung im Kanal (Verwaltung → Einrichtung → Updates, „Jetzt prüfen“); Windows: „aus“, „anzeigen und
+  fragen“ (Standard) oder „automatisch, wenn kein Stream läuft“ – ist die Verwaltung offen, kommt die Abfrage „Jetzt
+  aktualisieren / Später“ (24 h); Docker/Unraid: abschaltbarer Hinweis „Neue Version verfügbar“
+- **Admin-Passwort lokal** (Windows): als Hash in `config/admin.json`, ändern/zurücksetzen per Befehl
+  (`AlertServer.cmd passwort`, `app/cli.js`); ohne Passwort Neuvergabe nur am PC selbst (`localhost`).
+  `ADMIN_PASSWORD` (Docker) hat weiterhin Vorrang – für Docker ändert sich nichts
+- Regel im Ablauf: Docker/Unraid und Windows-Installation werden bei jeder Änderung mitgedacht
+- Doku-Abgleich vor dem Build: keine Änderungen (Streamer.bot-Doku dc78228, `@streamerbot/client` 2.0.2)
+
 ## 0.6.4 – 2026-12-22 (dev)
 
 - **Vorschau: Pause und Ton aus auch für Widgets mit JavaScript-Animation und eigener Musik** (z. B. Abspann):

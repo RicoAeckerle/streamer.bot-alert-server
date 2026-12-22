@@ -16,6 +16,7 @@
     <a id="queuePill" class="pill pill-link" href="#queue" title="Warteschlange &amp; Verlauf öffnen">…</a>
     <button id="warnPill" class="pill pill-warn" hidden>⚠ Warnungen</button>
     <button id="infoPill" class="pill pill-info" hidden>ℹ Ereignis-Infos</button>
+    <button id="updatePill" class="pill pill-info" hidden title="Neue Version verfügbar">⬆ Update</button>
     <a id="unknownPill" class="pill pill-link pill-info" href="#alerts" hidden title="Neue Ereignisse ohne Alert – zur Liste">ℹ️ neue Ereignisse</a>
     <a id="sendersPill" class="pill pill-link pill-hint" href="#senders" hidden>🔓 Freigaben: Sperre aus</a>
   </div>
@@ -933,6 +934,19 @@
       <div id="bkList"></div>
     </div>
 
+    <!-- Updates -->
+    <div class="panel" id="upPanel">
+      <div class="panel-head"><h2>Updates <small class="hint" id="upInfo"></small></h2>
+        <button type="button" class="btn small sec" id="upCheck">Jetzt prüfen</button></div>
+      <div class="btn-row">
+        <label>Kanal <select id="upChannel" class="small-input"><option value="latest">latest (stabil)</option><option value="beta">beta</option><option value="dev">dev (neuester Build)</option></select></label>
+        <label id="upModeRow">Updates <select id="upMode" class="small-input">
+          <option value="aus">aus</option><option value="fragen">anzeigen und fragen</option><option value="auto">automatisch, wenn kein Stream läuft</option></select></label>
+        <label id="upHintRow" class="check inline"><input type="checkbox" id="upHint"> Hinweis anzeigen, wenn eine neue Version verfügbar ist</label>
+      </div>
+      <p class="hint" id="upExplain"></p>
+    </div>
+
     <!-- Verlauf und Archiv -->
     <div class="panel" id="vlPanel">
       <div class="panel-head"><h2>Verlauf und Archiv <small class="hint">nach jedem Stream werden die Verlaufslisten in eine ZIP-Datei archiviert und geleert</small></h2>
@@ -1060,6 +1074,8 @@
   </div>
 </div>
 <div id="toasts"></div>
+<div id="updateModal" class="restart-overlay" hidden><div class="panel"><h2 id="updTitle">Update verfügbar</h2><p id="updText" class="hint"></p>
+  <div class="btn-row" style="justify-content:center"><button type="button" class="btn" id="updNow">Jetzt aktualisieren</button><button type="button" class="btn sec" id="updLater">Später</button><button type="button" class="btn sec" id="updClose">Schließen</button></div></div></div>
 <div id="restartOverlay" class="restart-overlay" hidden><div class="panel"><h2>Server startet neu …</h2><p id="restartText" class="hint">Der zurückgespielte Stand wird eingelesen. Die Seite lädt gleich von selbst neu.</p></div></div>
 <script src="/static/admin.js"></script>
 </body>

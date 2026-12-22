@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="/static/admin.css">
 </head>
 <body class="login-body">
-  <form class="login-card panel" method="post" action="/login">
+  <form class="login-card panel" method="post" action="/login" id="loginForm">
     <h1>Alert-Server</h1>
     <p class="hint">Verwaltung – bitte anmelden</p>
     <p id="err" class="error" hidden></p>
@@ -16,18 +16,37 @@
     </label>
     <button class="btn" type="submit">Anmelden</button>
   </form>
+  <form class="login-card panel" method="post" action="/login/setup" id="setupForm" hidden>
+    <h1>Alert-Server</h1>
+    <p class="hint">Es ist noch kein Admin-Passwort vergeben – bitte jetzt eines festlegen (mindestens 6 Zeichen).</p>
+    <p id="err2" class="error" hidden></p>
+    <label>Neues Passwort <input type="password" name="password" required minlength="6" autocomplete="new-password"></label>
+    <label>Wiederholen <input type="password" name="password2" required minlength="6" autocomplete="new-password"></label>
+    <button class="btn" type="submit">Passwort speichern und anmelden</button>
+  </form>
+  <div class="login-card panel" id="remoteMsg" hidden>
+    <h1>Alert-Server</h1>
+    <p>Es ist noch kein Admin-Passwort vergeben.</p>
+    <p class="hint">Bitte <b>am Server-PC</b> ein neues Passwort vergeben: dort im Browser <code id="localUrl">http://localhost:8787/admin</code> öffnen – oder im Startmenü „Alert-Server → Passwort ändern“.</p>
+  </div>
   <script>
     const e = new URLSearchParams(location.search).get('e');
     const msg = {
       '1': 'Falsches Passwort.',
       wait: 'Zu viele Fehlversuche – bitte eine Minute warten.',
       nopw: 'Die Verwaltung ist gesperrt: Im Container ist keine Variable ADMIN_PASSWORD gesetzt.',
+      local: 'Ein neues Passwort kann nur am Server-PC selbst vergeben werden.',
+      same: 'Die beiden Passwörter sind nicht gleich.',
+      short: 'Das Passwort muss mindestens 6 Zeichen haben.',
     }[e];
-    if (msg) {
-      const el = document.getElementById('err');
-      el.textContent = msg;
-      el.hidden = false;
-    }
+    const show = (id, text) => { const el = document.getElementById(id); el.textContent = text; el.hidden = false; };
+    fetch('/login/state', { cache: 'no-store' }).then((r) => r.json()).then((s) => {
+      if (s.setup) {
+        document.getElementById('loginForm').hidden = true;
+        if (s.local) { document.getElementById('setupForm').hidden = false; if (msg && e !== '1') show('err2', msg); }
+        else { document.getElementById('remoteMsg').hidden = false; document.getElementById('localUrl').textContent = `http://localhost:${s.port}/admin`; }
+      } else if (msg) show('err', msg);
+    }).catch(() => { if (msg) show('err', msg); });
   </script>
 </body>
 </html>

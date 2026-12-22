@@ -36,6 +36,13 @@
    Absender-Schlüssel, Webansicht-Passwörter) – sicher aufbewahren, nicht weitergeben, oder „Ohne Zugangsdaten“ wählen.
    Nur Sicherungen aus vertrauenswürdiger Quelle zurückspielen: sie können Widgets und HTML-Dateien enthalten.
 
+## Windows-Installation
+
+- Die Firewall-Regel des Installers gilt **nur für das Netzwerkprofil „Privat“** – im Profil „Öffentlich“ (z. B. fremdes
+  WLAN) ist der Server von außen nicht erreichbar. Das Heimnetz unter Windows auf „Privat“ stellen.
+- Ohne Passwort (nach „Passwort zurücksetzen“) kann ein neues nur **am PC selbst** (`localhost`) vergeben werden.
+- Der Server läuft als Windows-Aufgabe mit dem Konto SYSTEM; Programm und Daten liegen in `C:\AlertServer`.
+
 ## Zugriff von unterwegs
 
 Falls nötig, **nur über ein VPN** (z. B. WireGuard oder Tailscale) oder einen Reverse-Proxy **mit eigener

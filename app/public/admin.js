@@ -525,7 +525,7 @@
     if (name === 'views') loadViews(true);
     if (name === 'streamerbot') { sbSelected = null; sbSources = null; sbEvSig = ''; renderSbSources.sig = ''; loadSb(); }
     if (name === 'senders') loadSenders();
-    if (name === 'setup') { loadBackup(); loadVerlauf(); }
+    if (name === 'setup') { loadBackup(); loadVerlauf(); loadUpdate(); }
     if (name === 'queue' || name === 'streamerbot') loadVerlauf();
     requestAnimationFrame(scalePreviews);
     if (typeof saveBar !== 'undefined') saveBar.refresh();
@@ -2946,6 +2946,73 @@
     },
   };
 
+  // ================================================================ Updates
+  let upState = {};
+  let updAsked = false; // Abfrage einmal pro Seitenaufruf
+  function openUpdate() {
+    const u = upState;
+    if (!u || !u.available) return;
+    $('#updTitle').textContent = `Update auf ${u.latest} verfügbar`;
+    $('#updText').innerHTML = u.canSelfUpdate
+      ? `Installiert ist ${esc(u.current)} (Kanal ${esc(u.channel)}). Beim Aktualisieren startet der Server kurz neu – OBS-Overlays verbinden sich von selbst wieder. Startet die neue Version nicht, geht es automatisch zurück.`
+      : `Installiert ist ${esc(u.current)} – im Kanal ${esc(u.channel)} gibt es ${esc(u.latest)}. In Unraid: <b>Docker → Check for Updates → Update</b> (bzw. <code>docker compose pull && docker compose up -d</code>). Deine Daten bleiben erhalten.`;
+    $('#updNow').hidden = !u.canSelfUpdate;
+    $('#updLater').hidden = !u.canSelfUpdate;
+    $('#updateModal').hidden = false;
+  }
+  $('#updatePill').onclick = openUpdate;
+  $('#updClose').onclick = () => { $('#updateModal').hidden = true; };
+  $('#updLater').onclick = async () => {
+    try { await api('POST', '/api/update', { act: 'later' }); toast('Erinnerung in 24 Stunden bzw. nach dem nächsten Neustart'); } catch (e) { fail(e); }
+    $('#updateModal').hidden = true;
+  };
+  $('#updNow').onclick = async () => {
+    $('#updateModal').hidden = true;
+    const before = upState.current;
+    $('#restartOverlay').hidden = false;
+    $('#restartText').textContent = `Update auf ${upState.latest} wird installiert – der Server startet gleich neu. Die Seite lädt danach von selbst neu.`;
+    try { await api('POST', '/api/update', { act: 'install' }); } catch (e) { $('#restartOverlay').hidden = true; return fail(e); }
+    const t0 = Date.now();
+    const poll = async () => {
+      try {
+        const h = await (await fetch('/health', { cache: 'no-store' })).json();
+        if (h.version && h.version !== before) { location.reload(); return; }
+      } catch (_) { /* startet noch */ }
+      if (Date.now() - t0 > 180000) { $('#restartText').textContent = 'Das dauert ungewöhnlich lange – bitte die Seite neu laden. Startet die neue Version nicht, geht der Starter automatisch auf die alte zurück.'; return; }
+      setTimeout(poll, 1500);
+    };
+    setTimeout(poll, 3000);
+  };
+  async function loadUpdate() {
+    let u;
+    try { u = await api('GET', '/api/update'); } catch (_) { return; }
+    upState = u;
+    const win = u.mode === 'windows';
+    $('#upModeRow').hidden = !win;
+    $('#upHintRow').hidden = win;
+    $('#upChannel').value = u.channel;
+    $('#upMode').value = u.setting;
+    $('#upHint').checked = !!u.hint;
+    const parts = [`installiert ${u.current}`];
+    if (u.latest) parts.push(`im Kanal ${u.channel}: ${u.latest}`);
+    if (u.error) parts.push(u.error);
+    if (u.checkedAt) parts.push(`geprüft ${fmtAgo(u.checkedAt)}`);
+    $('#upInfo').textContent = parts.join(' · ');
+    $('#upExplain').innerHTML = win
+      ? '„Automatisch“ aktualisiert nur, wenn der Stream nicht läuft, die Warteschlange leer ist und seit 30 Minuten kein Alert kam. Ist die Verwaltung offen, wird vorher gefragt. „Später“ erinnert nach 24 Stunden.'
+        + (u.result && u.result.status === 'zurueck' ? `<br><span class="warn-text">⚠ Letztes Update auf ${esc(u.result.version)} ist nicht gestartet – zurück auf ${esc(u.result.active)}.</span>` : '')
+      : 'Docker/Unraid: Der Server aktualisiert sich nicht selbst – bei einer neuen Version erscheint oben ein Hinweis. Kanal = das Tag deines Containers (:latest oder :beta).';
+  }
+  const upSave = async (body) => {
+    try { await api('POST', '/api/update', { act: 'settings', ...body }); toast('Gespeichert'); loadUpdate(); refreshState(); } catch (e) { fail(e); }
+  };
+  $('#upChannel').onchange = () => upSave({ channel: $('#upChannel').value });
+  $('#upMode').onchange = () => upSave({ mode: $('#upMode').value });
+  $('#upHint').onchange = () => upSave({ hint: $('#upHint').checked });
+  $('#upCheck').onclick = async () => {
+    try { await api('POST', '/api/update', { act: 'check' }); loadUpdate(); refreshState(); } catch (e) { fail(e); }
+  };
+
   // ================================================================ Verlauf und Archiv (Einrichtung)
   let vlFilled = false;
   function vlForm() {
@@ -4374,6 +4441,11 @@
   };
   function renderTopPills(s) {
     const n = s.notices || { warnings: 0, infos: 0 };
+    const up = s.update || {};
+    upState = up;
+    $('#updatePill').hidden = !up.show;
+    $('#updatePill').textContent = `⬆ Update ${up.latest || ''}`;
+    if (up.ask && !updAsked) { updAsked = true; openUpdate(); }
     const uc = (s.unknown && s.unknown.count) || 0;
     $('#unknownPill').hidden = !uc;
     $('#unknownPill').textContent = `ℹ️ ${uc} ${uc === 1 ? 'neues Ereignis' : 'neue Ereignisse'}`;
