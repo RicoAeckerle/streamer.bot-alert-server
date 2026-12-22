@@ -40,6 +40,43 @@ Lösung, nur in den Vorschauen der Verwaltung, nie in OBS:
   - jeweils im Widget-Editor und im Overlay-Editor
 - Doku: `docs/widgets.md` (SDK, Ereignis `preview`) und KI-Prompt.
 
+### Medien direkt in Overlays (Bild, Video, Ton)
+
+Im Overlay-Editor gibt es neben „+ Hinzufügen“ (Widget) einen Knopf **„+ Medium“**: eine Datei aus *Medien*.
+- **Umsetzung:** eigener Elementtyp im Overlay, kein Widget. Direkt als `<img>`, `<video>` oder `<audio>`, ohne iframe.
+- **Position und Größe:** per Maus in der Vorschau mit Einrasten, wie bei Widget-Instanzen. Mittelpunkt x/y und Größe in % der Originalgröße.
+- **Ebene und Reihenfolge:** „Hintergrund“ oder „Dauerhaft“ plus Reihenfolge, gemeinsam mit den Widgets. Alerts liegen immer obenauf.
+- **Start, je Medium wählbar:**
+  - „Immer“ (Standard): startet, sobald das Overlay geladen ist
+  - „Per Link“: eigene Adressen Start/Stopp/Umschalten wie bei Widgets, z. B. aus Streamer.bot; geschützt über die Freigaben
+- **Abspiel-Modi für Video und Ton:**
+  - Wiederholen (endlos)
+  - Wiederholen mit Pause: abspielen → ausblenden → Pause → einblenden → abspielen …
+  - X-mal ohne Pause
+  - X-mal mit Pause (Aus- und Einblenden dazwischen)
+  - Einstellbar: Einblenden (s), Ausblenden (s), Pause (s), Anzahl
+  - Nach dem letzten Durchlauf wählbar: ausblenden (Standard) oder letztes Bild stehen lassen
+- **Bilder:**
+  - Standardmäßig dauerhaft sichtbar.
+  - Optional dieselben Modi mit „Anzeigedauer“ statt Videolänge, z. B. 10 s zeigen, ausblenden, 30 s Pause, einblenden.
+  - GIF und animiertes WebP laufen wie Bilder mit Anzeigedauer, weil sich ihre eigene Animation nicht steuern lässt.
+- **Ton und Aussehen:**
+  - Video standardmäßig stumm, mit Schalter „Ton an“ und Lautstärke.
+  - Ton: Lautstärke, ohne Rahmen in der Vorschau, nur in der Liste.
+  - Alle Medien: Deckkraft (%).
+- **Wie bei Widgets:**
+  - Pause und Ton aus der Vorschau gelten auch hier.
+  - In Webansichten mit eingebettetem Overlay erscheinen die Medien mit, `ton=0` macht sie stumm.
+- **Mediennutzung:**
+  - Medien im Overlay gelten als benutzt (Medien-Tab, `list_media`) und ziehen beim Umbenennen mit.
+  - Beim Löschen nennt der Dialog die Fundstellen, die Datei verschwindet aus dem Overlay.
+- **KI-Schnittstelle:** Medien im Overlay anlegen und ändern; die Overlay-Werkzeuge nennen das Format.
+- **Doku:** README/Overlays und `docs/overlays` bzw. der Abschnitt in `docs/widgets.md` (Overlays).
+- **Test:**
+  - Rahmen-Video (immer, endlos), Video X-mal mit Pause per Link, Bild mit Anzeigedauer, Musik
+  - Vorschau-Pause und Ton aus, Webansicht mit `ton=0`, Umbenennen und Löschen einer Datei
+  - Vorhandene Overlays bleiben unverändert.
+
 ## Nach dem nächsten Stream prüfen
 
 - Chat-Ereignisse (0.4.5), Ereignisliste/Twitch-Infos (0.5.0) und WebSocket-Alerts/Bibliothek (0.6.0) mit echten
