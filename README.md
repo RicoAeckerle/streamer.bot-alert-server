@@ -62,6 +62,12 @@ Streamer.bot ── Alert + Variablen ──► Alert-Server :8787 ◄── SSE
 - **KI-Zugriff (MCP):** Claude Code, Claude Desktop & Co. im Heimnetz können Alerts, Medien, Widgets und das
   Aussehen lesen und – je nach freigeschalteter Stufe – anlegen, ändern und löschen; mit Zugangsschlüssel,
   automatischen Sicherungen und Protokoll
+- **Medien direkt in Overlays:** Bild, Video (z. B. animierter Rahmen) oder Ton ohne Widget – endlos, mit Pause,
+  X-mal, Ein-/Ausblenden, Start „immer“ oder per Link (`/medium/<name>/start`)
+- **Neue Ereignisse erkennen:** unbenutzte Streamer.bot-Ereignisse und unbekannte Alert-Namen erscheinen als
+  „neu“ (auch kurz auf den Webansichten) – mit einem Klick als Alert anlegen (Vorlage wählbar) oder bestätigen
+- **Verlauf und Archiv:** Verlaufslisten wahlweise unbegrenzt, nach jedem Stream automatisch als ZIP (JSON + CSV)
+  archiviert und geleert; Archive lassen sich zum Ansehen wieder laden
 - **Sicherung:** alle Einstellungen und Inhalte als ZIP herunterladen und wieder zurückspielen (ersetzen oder
   ergänzen, mit „Rückgängig“), dazu **automatische Sicherungen** nach Zeitplan in `/data/sicherungen`
 - **Netzwerkfilter:** standardmäßig nur Zugriff aus privaten Netzen
@@ -147,6 +153,10 @@ config/session.json    Stream-Protokoll
 config/mcp.json        KI-Zugriff: Stufe und Zugangsschlüssel
 config/chat.json       Chat: Verbindung zu Streamer.bot
 config/sicherung.json  Zeitplan der automatischen Sicherung
+config/unknown.json    neue und bestätigte Ereignisse
+config/verlauf.json    Obergrenzen der Verlaufslisten, Archiv-Status
+config/sbevents.jsonl  Ereignisspeicher (Streamer.bot), config/session.jsonl Stream-Protokoll
+verlauf/               Archive der Verlaufslisten nach jedem Stream (ZIP)
 config/backups/        Sicherungen vor KI-Änderungen (die letzten 20)
 sicherungen/           automatische und eigene Sicherungen (ZIP)
 widgets/               installierte Widgets (je ein Ordner)
@@ -190,7 +200,19 @@ Oben in der Verwaltung zeigt die Anzeige **„OBS verbunden“**, ob alles läuf
 
 ## Streamer.bot einrichten (Gaming-PC)
 
-### Einmalig: Aktion „Alert senden“
+### Empfohlen: über den WebSocket (ohne Skript)
+1. Streamer.bot: *Servers/Clients → WebSocket Server* → Address `0.0.0.0`, Port `8080`, *Auto Start*, *Start Server*.
+2. Verwaltung → **Streamer.bot**: verbinden, **„✓ Typische Alert-Ereignisse anhaken“**.
+3. Ereignisse kommen an (z. B. per *Test* in Streamer.bot) und erscheinen im Alerts-Tab unter **„Neu von Streamer.bot“**:
+   **„Alert anlegen“** übernimmt Ereignis, Variablen und (wahlweise) einen anderen Alert als **Vorlage**;
+   **„✓“** bestätigt (kommt nicht wieder, später unter Streamer.bot → Bestätigte Ereignisse).
+   Bedingungen wie `bits ≥ 500` stellst du direkt im Alert ein – der Wert wird beim Wählen der Variable vorbelegt.
+   Auf den Webansichten erscheint ein neues Ereignis 5 Sekunden groß, danach als kleines ℹ️-Symbol, bis es erledigt ist.
+   Details: [docs/streamerbot.md](docs/streamerbot.md)
+
+### Alternative: C#-Skript (Aktion „Alert senden“)
+Für Auslöser ohne WebSocket-Ereignis (z. B. zeitgesteuerte Aktionen) oder wenn du in Streamer.bot selbst filterst.
+Kommt dasselbe Ereignis über C# **und** WebSocket, erscheint eine Warnung mit beiden Möglichkeiten zum Abschalten.
 1. *Actions* → **Add** → Name `Alert senden`
 2. Sub-Action **Core → C# → Execute C# Code**
 3. Code einfügen: In der Verwaltung unter **Einrichtung → „SendAlert.cs herunterladen“**. Dort ist die

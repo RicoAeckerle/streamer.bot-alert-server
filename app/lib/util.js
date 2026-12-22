@@ -108,6 +108,7 @@ function readJson(file, def) {
 // Nach dem Zurückspielen einer Sicherung darf bis zum Neustart nichts mehr den eingespielten Stand überschreiben
 let writesFrozen = false;
 const freezeWrites = () => { writesFrozen = true; };
+const isFrozen = () => writesFrozen;
 function writeJsonAtomic(file, data) {
   if (writesFrozen) return;
   const tmp = `${file}.tmp`;
@@ -135,5 +136,5 @@ function debouncedSaver(file, getData, delay = 1000) {
 
 module.exports = {
   HttpError, log, sendJson, readRaw, readBody, clampInt, slugName, safeFileName,
-  readJson, writeJsonAtomic, debouncedSaver, freezeWrites,
+  readJson, writeJsonAtomic, debouncedSaver, freezeWrites, isFrozen,
 };

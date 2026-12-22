@@ -525,7 +525,8 @@
     if (name === 'views') loadViews(true);
     if (name === 'streamerbot') { sbSelected = null; sbSources = null; sbEvSig = ''; renderSbSources.sig = ''; loadSb(); }
     if (name === 'senders') loadSenders();
-    if (name === 'setup') loadBackup();
+    if (name === 'setup') { loadBackup(); loadVerlauf(); }
+    if (name === 'queue' || name === 'streamerbot') loadVerlauf();
     requestAnimationFrame(scalePreviews);
     if (typeof saveBar !== 'undefined') saveBar.refresh();
   }
@@ -626,6 +627,7 @@
       if (selected === '__new') {
         selected = null;
         draft = null;
+        layoutEd.detach(); // Rahmen gehören zum verworfenen Alert
         previewStop();
         fillEditor();
         renderAlertList();
@@ -659,6 +661,7 @@
       style: '', htmlParams: '', layout: { media: { ...LAYOUT_DEFAULT.media }, text: { ...LAYOUT_DEFAULT.text } },
       testVars: {}, lastVars: null, lastVarsAt: null, ...prefill,
     };
+    newBase = clone(draft); // für „Vorlage: (keine)“
     setDirty(!!prefill.name);
     fillEditor();
     renderAlertList();
@@ -666,6 +669,27 @@
     $('#fName').focus();
   }
   $('#newAlertBtn').onclick = () => newAlert();
+  // Vorlage: Aussehen und Ablauf eines anderen Alerts (Name, Variablen, Quelle und Trigger bleiben vom Ereignis)
+  let newBase = null;
+  const TEMPLATE_KEYS = ['media', 'sounds', 'soundVolume', 'mediaMuted', 'text', 'style', 'layout', 'duration', 'volume', 'endWith', 'htmlParams'];
+  function fillTemplateSelect() {
+    $('#fTemplateRow').hidden = selected !== '__new';
+    if (selected !== '__new') return;
+    const cur = $('#fTemplate').value;
+    $('#fTemplate').innerHTML = '<option value="">(keine)</option>' + alerts.map((a) => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join('');
+    $('#fTemplate').value = alerts.some((a) => a.name === cur) ? cur : '';
+  }
+  $('#fTemplate').addEventListener('change', () => {
+    readEditor();
+    const t = alerts.find((a) => a.name === $('#fTemplate').value);
+    const src = t ? clone(t) : newBase || {};
+    for (const k of TEMPLATE_KEYS) if (k in src) draft[k] = clone(src[k]);
+    fillEditor();
+    $('#fTemplate').value = t ? t.name : '';
+    setDirty(true);
+    showForPositioning(true);
+    toast(t ? `Vorlage „${t.name}“ übernommen – Name, Variablen und Auslöser bleiben` : 'Vorlage entfernt');
+  });
 
   // ================================================================ Alerts: Editor
   function fillEditor() {
@@ -673,6 +697,7 @@
     $('#editor').hidden = !draft;
     if (!draft) return;
     $('#editorTitle').textContent = selected === '__new' ? 'Neuer Alert' : draft.name;
+    fillTemplateSelect();
     $('#fName').value = draft.name;
     $('#fEnabled').checked = draft.enabled;
     $('#fStyle').value = draft.style || '';
@@ -730,9 +755,9 @@
       frame: alertFrame(),
       targets: [
         { key: 'media', label: 'Medium', find: (d) => (has(d, 'media') ? d.getElementById('media-pos') : null),
-          get: () => draft.layout.media, set: (p) => setAlertPos('media', p) },
+          get: () => (draft ? draft.layout.media : LAYOUT_DEFAULT.media), set: (p) => draft && setAlertPos('media', p) },
         { key: 'text', label: 'Text', find: (d) => (has(d, 'text') ? d.getElementById('text-pos') : null),
-          get: () => draft.layout.text, set: (p) => setAlertPos('text', p) },
+          get: () => (draft ? draft.layout.text : LAYOUT_DEFAULT.text), set: (p) => draft && setAlertPos('text', p) },
       ],
     });
   }
@@ -1004,8 +1029,34 @@
     }
     renderLastVars();
   }
-  $('#fSource').addEventListener('change', () => { readEditor(); updateWsUi(); setDirty(true); });
-  $('#fWsEvent').addEventListener('change', () => { readEditor(); updateWsUi(); setDirty(true); });
+  /** Passendes Streamer.bot-Ereignis erraten: __source / triggerName aus den Variablen, sonst eindeutiger Alert-Name */
+  async function guessWsEvent(d) {
+    await loadWsTypes();
+    const types = wsTypes || [];
+    const lv = d.lastVars || {};
+    const low = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (lv.__source) { const t = types.find((x) => low(x) === low(lv.__source)); if (t) return t; }
+    if (lv.triggerName && lv.triggerCategory) {
+      const want = low(`${String(lv.triggerCategory).split('/')[0]}${lv.triggerName}`);
+      const t = types.find((x) => low(x) === want);
+      if (t) return t;
+    }
+    const n = low(d.name);
+    if (!n) return '';
+    const hits = types.filter((x) => low(x.split('.')[1]) === n || low(x) === n);
+    return hits.length === 1 ? hits[0] : '';
+  }
+  $('#fSource').addEventListener('change', async () => {
+    readEditor();
+    $('#fWsGuess').hidden = true;
+    if (draft.source !== 'link' && !draft.wsEvent) {
+      const t = await guessWsEvent(draft);
+      if (t) { draft.wsEvent = t; $('#fWsEvent').value = t; $('#fWsGuess').hidden = false; }
+    }
+    updateWsUi();
+    setDirty(true);
+  });
+  $('#fWsEvent').addEventListener('change', () => { $('#fWsGuess').hidden = true; readEditor(); updateWsUi(); setDirty(true); });
   $('#fCondAdd').onclick = () => {
     readEditor();
     draft.filter.conds.push({ var: '', op: 'gleich', value: '' });
@@ -1020,9 +1071,26 @@
     renderConds();
     setDirty(true);
   });
+  /** Bedingung: nach der Wahl der Variable den Wert eintragen (letztes Ereignis, sonst Beispielwert) – nur bei leerem Wertfeld */
+  function prefillCond(row) {
+    const v = $('[data-c=var]', row).value.trim();
+    const val = $('[data-c=value]', row);
+    if (!v || val.value !== '') return;
+    const en = draft && draft.wsEvent && sbLibCache[draft.wsEvent];
+    const meta = en && en.vars.find((x) => x.path === v);
+    const lv = draft && draft.lastVars && draft.lastVars[v];
+    const ex = meta && meta.example !== undefined && meta.example !== '' ? meta.example : lv;
+    if (ex !== undefined && ex !== null && ex !== '') { val.value = String(ex); readEditor(); }
+  }
   $('#fConds').addEventListener('change', (e) => {
     if (e.target.dataset.c === 'op') $('[data-c=value]', e.target.closest('.cond-row')).hidden = ['leer', 'nichtleer'].includes(e.target.value);
+    if (e.target.dataset.c === 'var') prefillCond(e.target.closest('.cond-row'));
     setDirty(true);
+  });
+  $('#fConds').addEventListener('input', (e) => {
+    if (e.target.dataset.c !== 'var') return;
+    const en = draft && draft.wsEvent && sbLibCache[draft.wsEvent];
+    if (en && en.vars.some((x) => x.path === e.target.value.trim())) prefillCond(e.target.closest('.cond-row'));
   });
   $('#fWsTest').onclick = async () => {
     try {
@@ -1172,31 +1240,81 @@
     if (saveBar.hasChanges()) e.preventDefault();
   });
 
-  // ---------------- Empfangen, aber nicht angelegt
-  function renderUnknown(list) {
-    $('#unknownBox').hidden = !list.length;
-    $('#unknownList').innerHTML = list.map((u) => `
-      <li data-name="${esc(u.name)}">
-        <span class="nm"><b>${esc(u.name)}</b><br><small>${esc(fmtAgo(u.at))} · ${u.count}× · ${Object.keys(u.vars || {}).length} Variablen</small></span>
-        <button class="btn small" data-act="create">Anlegen</button>
-        <button class="btn small sec" data-act="dismiss" title="Ausblenden">✕</button>
-      </li>`).join('');
+  // ---------------- Neue Ereignisse: „Neu von Streamer.bot“ (WebSocket) und „Empfangen, aber nicht angelegt“ (Link/C#)
+  let unkSig = '';
+  function renderUnknown(u) {
+    u = u && !Array.isArray(u) ? u : { link: [], ws: [], count: 0 };
+    const sig = JSON.stringify([u.link.map((x) => [x.id, x.count]), u.ws.map((x) => [x.id, x.count])]);
+    if (sig === unkSig) return;
+    unkSig = sig;
+    const row = (x, kind) => `<li data-kind="${kind}" data-id="${esc(x.id)}">
+        <span class="nm"><b>${esc(x.id)}</b><br><small>${esc(fmtAgo(x.at))} · ${x.count}× · ${Object.keys(x.vars || {}).length} Variablen</small></span>
+        <button class="btn small" data-act="create">${kind === 'ws' ? 'Alert anlegen' : 'Anlegen'}</button>
+        <button class="btn small sec" data-act="confirm" title="Bestätigen – nicht mehr vorschlagen">✓</button>
+      </li>`;
+    $('#unknownWsBox').hidden = !u.ws.length;
+    $('#unknownWsList').innerHTML = u.ws.map((x) => row(x, 'ws')).join('');
+    $('#unknownBox').hidden = !u.link.length;
+    $('#unknownList').innerHTML = u.link.map((x) => row(x, 'link')).join('');
   }
-  $('#unknownList').addEventListener('click', async (e) => {
-    const b = e.target.closest('button');
-    if (!b) return;
-    const name = b.closest('li').dataset.name;
-    const u = (srv.unknown || []).find((x) => x.name === name);
-    if (b.dataset.act === 'dismiss') {
-      await api('POST', '/api/unknown/dismiss', { name }).catch(fail);
-      return refreshState();
-    }
-    const vars = (u && u.vars) || {};
-    const text = 'user' in vars ? '**{user}**' : '';
+  /** Alert aus einem neuen Ereignis anlegen (WebSocket: Quelle, Trigger und Variablen; Link: Name und Variablen) */
+  function createFromUnknown(kind, id, vars, at) {
     location.hash = 'alerts';
-    newAlert({ name, text, lastVars: vars, lastVarsAt: u ? u.at : null });
+    if (kind === 'ws') {
+      const [src, ev] = id.split('.');
+      let name = slugify(ev);
+      if (alerts.some((a) => a.name === name)) name = slugify(`${src}-${ev}`);
+      newAlert({ name, text: '', source: 'ws', wsEvent: id, lastVars: vars || {}, lastVarsAt: at || null, __fromEvent: true });
+    } else {
+      newAlert({ name: id, text: vars && 'user' in vars ? '**{user}**' : '', lastVars: vars || {}, lastVarsAt: at || null, __fromEvent: true });
+    }
     const box = $('#lastVarsBox');
     if (!box.hidden) box.open = true;
+  }
+  const CONFIRM_HINT = 'Kommt nicht wieder. Zu finden unter Verwaltung → Streamer.bot → Bestätigte Ereignisse – dort kannst du später doch noch einen Alert anlegen.';
+  async function unknownAct(act, kind, id) {
+    try {
+      const r = await api('POST', '/api/unknown', { act, kind, id });
+      unkSig = '';
+      renderUnknown(r);
+      renderConfirmed(r.confirmed);
+      refreshState();
+    } catch (e) { fail(e); }
+  }
+  $('#tab-alerts').addEventListener('click', (e) => {
+    const b = e.target.closest('#unknownList button, #unknownWsList button');
+    if (!b) return;
+    const li = b.closest('li');
+    const { kind, id } = li.dataset;
+    const list = (srv.unknown && srv.unknown[kind]) || [];
+    const x = list.find((y) => y.id === id) || {};
+    if (b.dataset.act === 'confirm') {
+      if (!confirm(`„${id}“ bestätigen?\n\n${CONFIRM_HINT}`)) return;
+      return unknownAct('confirm', kind, id);
+    }
+    createFromUnknown(kind, id, x.vars, x.at);
+  });
+  // Bestätigte Ereignisse (Verwaltung → Streamer.bot)
+  async function loadConfirmed() {
+    try { renderConfirmed((await api('GET', '/api/unknown')).confirmed); } catch (_) { /* egal */ }
+  }
+  let confirmedData = [];
+  function renderConfirmed(list) {
+    confirmedData = list || [];
+    if (!$('#sbConfirmed')) return;
+    $('#sbConfirmed').innerHTML = confirmedData.length ? `<table class="dev-table"><tr><th>Ereignis</th><th>Weg</th><th>Bestätigt</th><th>Zuletzt empfangen</th><th></th></tr>${confirmedData.map((c) => `
+      <tr data-kind="${c.kind}" data-id="${esc(c.id)}"><td><b>${esc(c.id)}</b> <small class="hint">${Object.keys(c.vars || {}).length} Variablen</small></td>
+        <td>${c.kind === 'ws' ? 'WebSocket' : 'C#/Link'}</td><td>${esc(fmtAgo(c.confirmedAt))}</td><td>${c.lastAt ? esc(fmtAgo(c.lastAt)) + ` · ${c.count || 0}×` : '–'}</td>
+        <td class="btn-row"><button class="btn small" data-act="create">Alert anlegen</button><button class="btn small sec" data-act="unconfirm" title="Beim nächsten Empfang wieder als neu melden">Entfernen</button></td></tr>`).join('')}</table>`
+      : '<p class="hint">Noch nichts bestätigt.</p>';
+  }
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('#sbConfirmed button[data-act]');
+    if (!b) return;
+    const tr = b.closest('tr');
+    const c = confirmedData.find((x) => x.kind === tr.dataset.kind && x.id === tr.dataset.id) || {};
+    if (b.dataset.act === 'unconfirm') return unknownAct('unconfirm', tr.dataset.kind, tr.dataset.id);
+    createFromUnknown(tr.dataset.kind, tr.dataset.id, c.vars, c.lastAt);
   });
 
   // ================================================================ Medien
@@ -1212,7 +1330,7 @@
         <td data-act="view">${thumb}</td>
         <td><b>${esc(f.name)}</b>${f.warning ? `<br><span class="warn-icon">⚠️ ${esc(f.warning)}</span>` : ''}</td>
         <td>${fmtSize(f.size)}</td>
-        <td>${f.usedBy.length || (f.usedByWidgets || []).length ? [...f.usedBy.map((n) => `<span class="chip">${esc(n)}</span>`), ...(f.usedByWidgets || []).map((n) => `<span class="chip chip-w" title="Widget-Einstellung">🧩 ${esc(n)}</span>`)].join(' ') : '<span class="hint">–</span>'}</td>
+        <td>${f.usedBy.length || (f.usedByWidgets || []).length || (f.usedByOverlays || []).length ? [...f.usedBy.map((n) => `<span class="chip">${esc(n)}</span>`), ...(f.usedByWidgets || []).map((n) => `<span class="chip chip-w" title="Widget-Einstellung">🧩 ${esc(n)}</span>`), ...(f.usedByOverlays || []).map((n) => `<span class="chip chip-w" title="Medium im Overlay">🎞️ ${esc(n)}</span>`)].join(' ') : '<span class="hint">–</span>'}</td>
         <td class="actions">
           <button class="btn small sec" data-act="view">▶</button>
           <button class="btn small sec" data-act="rename">Umbenennen</button>
@@ -1238,10 +1356,12 @@
         toast(`Umbenannt in „${r.name}“${f.usedBy.length || (f.usedByWidgets || []).length ? ' – Verweise in Alerts und Widget-Einstellungen wurden angepasst' : ''}`);
       } else if (act === 'delete') {
         const wu = f.usedByWidgets || [];
+        const ou = f.usedByOverlays || [];
         let msg = `„${f.name}“ wirklich löschen?`;
-        if (f.usedBy.length || wu.length) {
+        if (f.usedBy.length || wu.length || ou.length) {
           msg = `„${f.name}“ wird verwendet:`;
           if (f.usedBy.length) msg += `\n• Alerts: ${f.usedBy.join(', ')} – die Datei wird dort entfernt`;
+          if (ou.length) msg += `\n• Overlays: ${ou.join(', ')} – das Medium wird dort entfernt`;
           if (wu.length) msg += `\n• Widget-Einstellungen:\n  - ${wu.join('\n  - ')}\n  (der Name bleibt dort stehen, das Feld zeigt dann „Datei fehlt“)`;
           msg += '\n\nTrotzdem löschen?';
         }
@@ -1378,7 +1498,7 @@
     pb.textContent = srv.paused ? '▶ Fortsetzen' : '⏸ Pausieren';
     pb.classList.toggle('active', srv.paused);
     $('#pausedBanner').hidden = !srv.paused;
-    renderUnknown(srv.unknown || []);
+    renderUnknown(srv.unknown);
     renderTopPills(srv);
     if (!$('#tab-streamerbot').hidden && Date.now() - (window.__sbLast || 0) > 4000) { window.__sbLast = Date.now(); loadSb(); }
     if (!$('#tab-senders').hidden && Date.now() - (window.__sdLast || 0) > 4000) { window.__sdLast = Date.now(); loadSenders(); }
@@ -1402,8 +1522,17 @@
     $('#queueList').innerHTML = srv.queue.length
       ? srv.queue.map((q, i) => `<li data-id="${esc(q.id)}"><b>${i + 1}.</b><span class="tx"><b>${esc(q.name || q.source)}</b> ${esc(plainText(q.text))}</span><button class="btn small sec" data-act="remove" title="Entfernen">✕</button></li>`).join('')
       : '<li class="hint">Leer</li>';
-    $('#historyTable').innerHTML = srv.history.length
-      ? srv.history.map((h) => `
+    if (histSrc === 'aktuell') {
+      const items = [...srv.history, ...histExtra.filter((x) => !srv.history.some((y) => y.id === x.id))];
+      $('#historyTable').innerHTML = historyRows(items);
+      const total = srv.historyTotal ?? srv.history.length;
+      $('#historyMore').hidden = items.length >= total;
+      $('#historyInfo').textContent = total > items.length ? `${items.length} von ${total}` : '';
+    }
+  }
+  function historyRows(items, replay = true) {
+    return items.length
+      ? items.map((h) => `
         <tr data-id="${esc(h.id)}">
           <td>${fmtTime(h.at)}<br><small>${new Date(h.at).toLocaleDateString('de-DE')}</small></td>
           <td><b>${esc(h.name || '–')}</b><br><span class="src-tag">${esc(h.source)}</span></td>
@@ -1411,10 +1540,56 @@
             ${h.vars && Object.keys(h.vars).length ? `<details class="vars-detail"><summary>${Object.keys(h.vars).length} Variablen</summary><pre>${esc(JSON.stringify(h.vars, null, 1))}</pre></details>` : ''}</td>
           <td><small>${esc(h.media || '')}</small></td>
           <td><span class="status ${esc(h.status)}">${esc(h.status)}</span></td>
-          <td class="actions"><button class="btn small sec" data-act="replay" title="Erneut abspielen (live)">↻</button></td>
+          <td class="actions">${replay ? '<button class="btn small sec" data-act="replay" title="Erneut abspielen (live)">↻</button>' : ''}</td>
         </tr>`).join('')
       : '<tr><td colspan="6" class="hint">Noch keine Alerts.</td></tr>';
   }
+  // ---------------- Verlauf und Archiv: Umschalter „Aktuell | Geladen“ und „mehr laden“
+  let histSrc = 'aktuell';
+  let histExtra = [];
+  let histLoaded = [];
+  let vl = null; // Zustand von /api/verlauf
+  async function loadVerlauf() {
+    try { vl = await api('GET', '/api/verlauf'); } catch (_) { return; }
+    for (const [id, list] of [['#sbStoreSrc', 'sbevents'], ['#historySrc', 'history'], ['#sessionSrc', 'session']]) {
+      const has = !!(vl.loaded && vl.loaded.lists[list] !== undefined);
+      const sel = $(id);
+      sel.hidden = !has;
+      $('option[value=geladen]', sel).textContent = has ? `Geladen: ${new Date(vl.loaded.createdAt || 0).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}` : 'Geladen';
+      if (!has && sel.value === 'geladen') { sel.value = 'aktuell'; sel.dispatchEvent(new Event('change')); }
+    }
+    const l = vl.settings.limits;
+    $('#sbStoreInfo').textContent = l.sbevents ? `Obergrenze ${l.sbevents}` : 'unbegrenzt';
+    if (!$('#tab-setup').hidden) renderVerlauf();
+  }
+  const vlList = (list, source, offset, extra = '') => api('GET', `/api/verlauf/list?list=${list}&source=${source}&offset=${offset}&limit=500${extra}`);
+  $('#historySrc').addEventListener('change', async () => {
+    histSrc = $('#historySrc').value;
+    histExtra = [];
+    histLoaded = [];
+    if (histSrc === 'aktuell') return renderQueue(true);
+    try {
+      const r = await vlList('history', 'geladen', 0);
+      histLoaded = r.items;
+      $('#historyTable').innerHTML = historyRows(histLoaded, false);
+      $('#historyMore').hidden = histLoaded.length >= r.total;
+      $('#historyInfo').textContent = `Archiv · ${r.total} Einträge`;
+    } catch (e) { fail(e); }
+  });
+  $('#historyMore').onclick = async () => {
+    try {
+      if (histSrc === 'geladen') {
+        const r = await vlList('history', 'geladen', histLoaded.length);
+        histLoaded.push(...r.items);
+        $('#historyTable').innerHTML = historyRows(histLoaded, false);
+        $('#historyMore').hidden = histLoaded.length >= r.total;
+      } else {
+        const r = await vlList('history', 'aktuell', srv.history.length + histExtra.length);
+        histExtra.push(...r.items);
+        renderQueue(true);
+      }
+    } catch (e) { fail(e); }
+  };
 
   $('#queueList').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-act=remove]');
@@ -1471,6 +1646,10 @@
     return fr;
   }
   const widgetFrame = () => $('#tab-widgets .preview-frame');
+  function mediaRect(doc, key) {
+    const el = doc.querySelector(`.media-item[data-key="${CSS.escape(key)}"]`);
+    return el ? el.getBoundingClientRect() : null;
+  }
   function setWidgetPos(p) {
     widgetLayout = p;
     fillLayoutRow($('#widgetLayout .layout-row'), p);
@@ -2102,16 +2281,137 @@
   const newIid = () => Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, '0')).join('');
   /** Anzeigename einer Instanz: Widget-Name, bei mehrfacher Verwendung mit Nummer */
   function itemName(it, items = (ovDraft ? ovDraft.items : [])) {
+    if (it.kind === 'media') return `${KIND_ICON[it.mkind] || '🖼️'} ${it.name || it.file}`;
     const w = ovW(it.widget);
     const same = items.filter((x) => x.widget === it.widget);
     return `${w ? w.name : it.widget}${same.length > 1 ? ` #${same.indexOf(it) + 1}` : ''}`;
   }
+
+  // ---------------- Medien im Overlay
+  let mediaRunState = {}; // Name -> runId (Start per Link, live)
+  const MEDIA_MODE_LABELS = {
+    image: [['immer', 'dauerhaft sichtbar'], ['endlos-pause', 'wiederholt einblenden (mit Pause)'], ['anzahl', 'X-mal zeigen'], ['anzahl-pause', 'X-mal mit Pause']],
+    av: [['endlos', 'endlos wiederholen'], ['endlos-pause', 'wiederholen mit Pause (aus-/einblenden)'], ['anzahl', 'X-mal ohne Pause'], ['anzahl-pause', 'X-mal mit Pause']],
+  };
+  const mediaChoices = () => mediaFiles.filter((f) => ['image', 'video', 'audio'].includes(f.kind));
+  const mediaSlug = (t) => slugify(String(t || '').replace(/\.[^.]+$/, '')) || 'medium';
+  function defaultMediaOpts(kind) {
+    return { start: 'immer', mode: kind === 'image' ? 'immer' : 'endlos', count: 3, pause: 10, fadeIn: 0.5, fadeOut: 0.5, duration: 10, end: 'ausblenden', sound: false, volume: 100, opacity: 100 };
+  }
+  function fillMediaBox(it) {
+    const o = it.opts || {};
+    const files = mediaChoices();
+    $('#omFile').innerHTML = (files.some((f) => f.name === it.file) ? '' : `<option value="${esc(it.file)}">${esc(it.file)} (Datei fehlt)</option>`)
+      + files.map((f) => `<option value="${esc(f.name)}" ${f.name === it.file ? 'selected' : ''}>${KIND_ICON[f.kind] || ''} ${esc(f.name)}</option>`).join('');
+    $('#omName').value = it.name || '';
+    $('#omStart').value = o.start || 'immer';
+    $('#omMode').innerHTML = MEDIA_MODE_LABELS[it.mkind === 'image' ? 'image' : 'av'].map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
+    $('#omMode').value = o.mode;
+    $('#omCount').value = o.count;
+    $('#omPause').value = o.pause;
+    $('#omDuration').value = o.duration;
+    $('#omFadeIn').value = o.fadeIn;
+    $('#omFadeOut').value = o.fadeOut;
+    $('#omEnd').value = o.end || 'ausblenden';
+    $('#omSound').checked = !!o.sound;
+    $('#omVolume').value = o.volume;
+    $('#omOpacity').value = o.opacity;
+    mediaBoxVis(it);
+  }
+  function mediaBoxVis(it) {
+    const o = it.opts || {};
+    const show = (k, on) => { $(`#ovMediaBox [data-om="${k}"]`).hidden = !on; };
+    show('count', o.mode === 'anzahl' || o.mode === 'anzahl-pause');
+    show('pause', o.mode === 'endlos-pause' || o.mode === 'anzahl-pause');
+    show('duration', it.mkind === 'image' && o.mode !== 'immer');
+    show('end', o.mode === 'anzahl' || o.mode === 'anzahl-pause');
+    show('sound', it.mkind === 'video');
+    show('volume', it.mkind === 'audio' || (it.mkind === 'video' && o.sound));
+    $('#omVolOut').textContent = o.volume;
+    $('#omOpOut').textContent = o.opacity;
+    const link = o.start === 'link';
+    const base = `${pubBase()}/medium/${encodeURIComponent(it.name)}`;
+    $('#omLinks').innerHTML = link ? ['start', 'stop', 'toggle'].map((a, i) => `<div class="copy-row"><code id="omUrl${i}">${esc(base)}/${a}</code>
+      <button class="btn small sec" data-copy="omUrl${i}">Kopieren</button><small>${{ start: 'starten (beginnt von vorn)', stop: 'stoppen', toggle: 'umschalten' }[a]}</small></div>`).join('')
+      + '<p class="hint">Gleicher Name in mehreren Overlays = alle starten gemeinsam. Geschützt über die Freigaben.</p>' : '';
+    $('#omLiveStart').hidden = !link;
+    $('#omLiveStop').hidden = !link;
+    $('#omLiveState').textContent = link ? (mediaRunState[it.name] ? 'läuft gerade live' : 'gestoppt') : '';
+  }
+  function readMediaBox(it) {
+    const file = $('#omFile').value;
+    if (file !== it.file) {
+      const f = mediaFiles.find((x) => x.name === file);
+      const kind = f ? f.kind : it.mkind;
+      if (it.name === mediaSlug(it.file)) it.name = mediaSlug(file); // Name folgt der Datei, solange er nicht geändert wurde
+      if (kind !== it.mkind) it.opts = { ...it.opts, mode: defaultMediaOpts(kind).mode };
+      it.file = file;
+      it.mkind = kind;
+    } else it.name = mediaSlug($('#omName').value) || it.name;
+    it.opts = {
+      ...it.opts,
+      start: $('#omStart').value, mode: $('#omMode').value, count: Math.max(1, parseInt($('#omCount').value, 10) || 1),
+      pause: Math.max(0, Number($('#omPause').value) || 0), duration: Math.max(0.5, Number($('#omDuration').value) || 10),
+      fadeIn: Math.max(0, Number($('#omFadeIn').value) || 0), fadeOut: Math.max(0, Number($('#omFadeOut').value) || 0),
+      end: $('#omEnd').value, sound: $('#omSound').checked, volume: Number($('#omVolume').value), opacity: Number($('#omOpacity').value),
+    };
+    if (it.mkind === 'image' && it.opts.mode === 'endlos') it.opts.mode = 'immer';
+    if (it.mkind !== 'image' && it.opts.mode === 'immer') it.opts.mode = 'endlos';
+  }
+  const onMediaBox = (e) => {
+    const it = curItem();
+    if (!it || it.kind !== 'media') return;
+    const fileChanged = e.target.id === 'omFile';
+    readMediaBox(it);
+    if (fileChanged) fillMediaBox(it); else mediaBoxVis(it);
+    if (e.target.id !== 'omName' || e.type === 'change') { $('#ovItemTitle').textContent = itemName(it); renderOvItems(); }
+    pushItem(it);
+    if (fileChanged) attachOvLayout();
+    saveBar.refresh();
+  };
+  $('#ovMediaBox').addEventListener('change', onMediaBox);
+  $('#ovMediaBox').addEventListener('input', (e) => { if (e.target.type === 'range' || e.target.type === 'number') onMediaBox(e); });
+  $('#omRestart').onclick = () => { const it = curItem(); if (it) ovFrame().contentWindow.postMessage({ type: 'overlay-media-restart', key: it.iid }, location.origin); };
+  async function mediaLive(action) {
+    const it = curItem();
+    if (!it) return;
+    if (ovBase && !ovBase.items.some((x) => x.iid === it.iid && x.name === it.name)) return toast('Bitte zuerst speichern – erst dann kennt OBS dieses Medium.', 'warn');
+    try {
+      const r = await api('POST', '/api/overlay-media/control', { name: it.name, action });
+      toast(r.running ? `„${it.name}“ live gestartet` : `„${it.name}“ gestoppt`);
+      await loadMediaRun();
+    } catch (e) { fail(e); }
+  }
+  $('#omLiveStart').onclick = () => mediaLive('start');
+  $('#omLiveStop').onclick = () => mediaLive('stop');
+  async function loadMediaRun() {
+    try { mediaRunState = (await api('GET', '/api/overlay-media/state')).running || {}; } catch (_) { return; }
+    renderOvItems();
+    const it = curItem();
+    if (it && it.kind === 'media') mediaBoxVis(it);
+  }
+  $('#ovAddMedia').onclick = () => {
+    const f = mediaFiles.find((x) => x.name === $('#ovAddMediaSel').value);
+    if (!f || !ovDraft) return toast('Erst eine Datei in den Medien hochladen (Bild, Video oder Ton)', 'warn');
+    let name = mediaSlug(f.name);
+    const names = new Set(ovDraft.items.filter((x) => x.kind === 'media').map((x) => x.name));
+    for (let i = 2; names.has(name); i++) name = `${mediaSlug(f.name)}-${i}`;
+    const it = { iid: newIid(), kind: 'media', file: f.name, mkind: f.kind, name, layout: { x: 960, y: 540, scale: 100 }, layer: 'persistent', order: 0, opts: defaultMediaOpts(f.kind) };
+    ovDraft.items.push(it);
+    ovItem = it.iid;
+    pushItem(it);
+    renderOvItems();
+    renderOvItem();
+    attachOvLayout();
+    saveBar.refresh();
+  };
 
   async function loadOverlays(select = false) {
     let r;
     try { r = await api('GET', '/api/overlays'); } catch (e) { return fail(e); }
     ovList = r.overlays;
     ovWidgets = r.widgets;
+    loadMediaRun();
     if (!ovSel || !ovList.some((o) => o.name === ovSel)) ovSel = ovList.length ? ovList[0].name : null;
     renderOvList();
     if (select || !ovDraft || ovDraft.name !== ovSel) selectOverlay(ovSel, true);
@@ -2152,6 +2452,7 @@
     $('#ovDelete').hidden = std;
     $('#ovAlerts').checked = ovDraft.alerts !== false;
     $('#ovAddSel').innerHTML = ovWidgets.map((w) => `<option value="${esc(w.id)}">${esc(w.name)}${w.builtin ? ' (eingebaut)' : ''}</option>`).join('');
+    $('#ovAddMediaSel').innerHTML = mediaChoices().map((f) => `<option value="${esc(f.name)}">${KIND_ICON[f.kind] || ''} ${esc(f.name)}</option>`).join('') || '<option value="">(keine Medien)</option>';
     renderOvItems();
     renderOvItem();
   }
@@ -2159,6 +2460,16 @@
     if (!ovDraft) return;
     $('#ovItemsEmpty').hidden = ovDraft.items.length > 0;
     $('#ovItems').innerHTML = ovDraft.items.map((it) => {
+      if (it.kind === 'media') {
+        const o = it.opts || {};
+        const run = o.start !== 'link' || !!mediaRunState[it.name];
+        return `<li data-iid="${esc(it.iid)}" class="${it.iid === ovItem ? 'active' : ''}">
+        <span class="dot ${run ? '' : 'off'}" title="${run ? 'läuft' : 'wartet auf Start per Link'}"></span>
+        <span class="nm">${esc(itemName(it))} <span class="media-tag">Medium${o.start === 'link' ? ' · per Link' : ''}</span></span>
+        <span class="layer-tag">${it.layer === 'persistent' ? 'dauerhaft' : 'Hintergrund'} · ${it.order}</span>
+        <button class="btn small sec" data-act="remove" title="Aus diesem Overlay entfernen">✕</button>
+      </li>`;
+      }
       const w = ovW(it.widget);
       const run = w && w.running;
       return `<li data-iid="${esc(it.iid)}" class="${it.iid === ovItem ? 'active' : ''}">
@@ -2196,6 +2507,21 @@
     const it = ovDraft && ovDraft.items.find((x) => x.iid === ovItem);
     $('#ovItemBox').hidden = !it;
     if (!it) return;
+    const isMedia = it.kind === 'media';
+    $('#ovMediaBox').hidden = !isMedia;
+    $('#ovSettings').hidden = isMedia;
+    if (isMedia) {
+      $('#ovNoFields').hidden = true;
+      $('#ovItemTitle').textContent = itemName(it);
+      $('#ovLayer').value = it.layer;
+      $('#ovOrder').value = it.order;
+      $('#ovItemState').textContent = it.mkind === 'audio' ? 'Ton – ohne Rahmen in der Vorschau' : 'Rahmen in der Vorschau ziehen oder an der Ecke skalieren';
+      fillLayoutRow($('#ovLayout .layout-row'), it.layout);
+      $('#ovLayout').hidden = it.mkind === 'audio';
+      fillMediaBox(it);
+      return;
+    }
+    $('#ovLayout').hidden = false;
     const w = ovW(it.widget) || { fields: {}, name: it.widget };
     $('#ovItemTitle').textContent = itemName(it);
     $('#ovLayer').value = it.layer;
@@ -2253,6 +2579,7 @@
   });
   const curItem = () => ovDraft && ovDraft.items.find((x) => x.iid === ovItem);
   function pushItem(it) {
+    if (it.kind === 'media') return ovFrame().contentWindow.postMessage({ type: 'overlay-item', key: it.iid, item: clone(it) }, location.origin);
     const w = ovW(it.widget);
     ovFrame().contentWindow.postMessage({ type: 'overlay-item', key: it.iid, item: withEff(it), w: w && { id: w.id, src: w.src, fadeOut: w.fadeOut, startData: w.startData } }, location.origin);
   }
@@ -2304,9 +2631,9 @@
     const it = curItem();
     if (!b || !it) return;
     e.preventDefault();
-    const w = ovW(it.widget);
+    const w = it.kind === 'media' ? null : ovW(it.widget);
     if (b.dataset.act === 'hcenter') setItemPos(it.iid, { ...it.layout, x: 960 });
-    else setItemPos(it.iid, { ...((w && w.layout) || LAYOUT_DEFAULT.widget) });
+    else setItemPos(it.iid, { ...((w && w.layout) || { x: 960, y: 540, scale: 100 }) });
   });
   $('#ovAdd').onclick = () => {
     const w = ovW($('#ovAddSel').value);
@@ -2324,9 +2651,10 @@
   function previewOverlay() {
     if (!ovDraft) return;
     const items = ovDraft.items.map((it) => {
+      if (it.kind === 'media') return { key: it.iid, item: clone(it) };
       const w = ovW(it.widget) || {};
       return { key: it.iid, w: { id: it.widget, src: w.src, fadeOut: w.fadeOut, startData: w.startData }, item: withEff(it) };
-    }).filter((x) => x.w.src);
+    }).filter((x) => x.item.kind === 'media' || x.w.src);
     ovFrame().contentWindow.postMessage({ type: 'overlay-preview', items, muted: false }, location.origin);
     attachOvLayout();
   }
@@ -2336,9 +2664,9 @@
       frame: ovFrame(),
       select: (key) => selectOvItem(key),
       isSelected: (key) => key === ovItem,
-      targets: ovDraft.items.map((it) => ({
+      targets: ovDraft.items.filter((it) => !(it.kind === 'media' && it.mkind === 'audio')).map((it) => ({
         key: it.iid, cls: 't-widget', label: itemName(it),
-        rect: (d) => widgetRect(d, it.iid),
+        rect: (d) => (it.kind === 'media' ? mediaRect(d, it.iid) : widgetRect(d, it.iid)),
         get: () => it.layout, set: (pos) => setItemPos(it.iid, pos),
       })),
     });
@@ -2399,7 +2727,15 @@
       for (const it of ovDraft.items) {
         const b = ovBase.items.find((x) => x.iid === it.iid);
         const name = itemName(it);
-        if (!b) { out.push({ label: 'Widget hinzugefügt', to: name }); continue; }
+        if (!b) { out.push({ label: it.kind === 'media' ? 'Medium hinzugefügt' : 'Widget hinzugefügt', to: name }); continue; }
+        if (it.kind === 'media') {
+          out.push(...diffBy([['file', `${name}: Datei`], ['name', `${name}: Name`], ['layer', `${name}: Ebene`], ['order', `${name}: Reihenfolge`]], b, it));
+          out.push(...diffBy([['start', `${name}: Start`], ['mode', `${name}: Abspielen`], ['count', `${name}: Anzahl`], ['pause', `${name}: Pause`],
+            ['duration', `${name}: Anzeigedauer`], ['fadeIn', `${name}: Einblenden`], ['fadeOut', `${name}: Ausblenden`], ['end', `${name}: Ende`],
+            ['sound', `${name}: Ton`], ['volume', `${name}: Lautstärke`], ['opacity', `${name}: Deckkraft`]], b.opts || {}, it.opts || {}));
+          out.push(...diffPos(name, b.layout, it.layout));
+          continue;
+        }
         const w = ovW(it.widget) || { fields: {} };
         // Überschreibungen: neu, geändert oder wieder vom Widget
         const bo = b.overrides || {};
@@ -2414,7 +2750,7 @@
         out.push(...diffBy([['layer', `${name}: Ebene`], ['order', `${name}: Reihenfolge`]], b, it));
         out.push(...diffPos(name, b.layout, it.layout));
       }
-      for (const b of ovBase.items) if (!ovDraft.items.some((x) => x.iid === b.iid)) out.push({ label: 'Widget entfernt', from: itemName(b, ovBase.items) });
+      for (const b of ovBase.items) if (!ovDraft.items.some((x) => x.iid === b.iid)) out.push({ label: b.kind === 'media' ? 'Medium entfernt' : 'Widget entfernt', from: itemName(b, ovBase.items) });
       return out;
     },
     async save() {
@@ -2443,19 +2779,52 @@
 
   // ================================================================ Stream-Protokoll
   let lastSessionJson = '';
-  async function loadSession() {
+  let sessSrc = 'aktuell';
+  let sessItems = [];
+  let sessTotal = 0;
+  const sessionRows = (list) => list.map((e) => `
+      <tr><td>${fmtTime(e.at)}<br><small>${new Date(e.at).toLocaleDateString('de-DE')}</small></td><td><span class="src-tag">${esc(e.kind)}</span></td><td><b>${esc(e.type)}</b></td>
+      <td><details class="vars-detail"><summary>${Object.keys(e.data || {}).length} Werte${e.data && e.data.user ? ` · ${esc(e.data.user)}` : ''}</summary><pre>${esc(JSON.stringify(e.data, null, 1))}</pre></details></td></tr>`).join('');
+  async function loadSession(force = false) {
+    if (sessSrc === 'geladen') return;
     let s;
-    try { s = await api('GET', '/api/session'); } catch { return; }
+    try { s = await api('GET', `/api/session?offset=0&limit=${Math.max(500, sessItems.length)}`); } catch { return; }
     const json = JSON.stringify(s);
-    if (json === lastSessionJson) return;
+    if (json === lastSessionJson && !force) return;
     lastSessionJson = json;
+    sessItems = s.last;
+    sessTotal = s.total;
     $('#sessionSince').textContent = `seit ${new Date(s.startedAt).toLocaleString('de-DE')} · ${s.total} Einträge`;
     $('#sessionTypes').innerHTML = Object.entries(s.types).sort((a, b) => b[1] - a[1])
       .map(([k, n]) => `<span class="chip">${esc(k)}: ${n}</span>`).join('') || '<span class="hint">Noch keine Einträge.</span>';
-    $('#sessionTable').innerHTML = s.last.map((e) => `
-      <tr><td>${fmtTime(e.at)}</td><td><span class="src-tag">${esc(e.kind)}</span></td><td><b>${esc(e.type)}</b></td>
-      <td><details class="vars-detail"><summary>${Object.keys(e.data || {}).length} Werte${e.data && e.data.user ? ` · ${esc(e.data.user)}` : ''}</summary><pre>${esc(JSON.stringify(e.data, null, 1))}</pre></details></td></tr>`).join('');
+    $('#sessionTable').innerHTML = sessionRows(sessItems);
+    $('#sessionMore').hidden = sessItems.length >= sessTotal;
   }
+  $('#sessionSrc').addEventListener('change', async () => {
+    sessSrc = $('#sessionSrc').value;
+    sessItems = [];
+    lastSessionJson = '';
+    if (sessSrc === 'aktuell') return loadSession(true);
+    try {
+      const r = await vlList('session', 'geladen', 0);
+      sessItems = r.items;
+      sessTotal = r.total;
+      $('#sessionSince').textContent = `Archiv · ${r.total} Einträge`;
+      const types = {};
+      for (const e of r.items) types[`${e.kind}:${e.type}`] = (types[`${e.kind}:${e.type}`] || 0) + 1;
+      $('#sessionTypes').innerHTML = '';
+      $('#sessionTable').innerHTML = sessionRows(sessItems);
+      $('#sessionMore').hidden = sessItems.length >= sessTotal;
+    } catch (e) { fail(e); }
+  });
+  $('#sessionMore').onclick = async () => {
+    try {
+      const r = await vlList('session', sessSrc, sessItems.length);
+      sessItems.push(...r.items);
+      $('#sessionTable').innerHTML = sessionRows(sessItems);
+      $('#sessionMore').hidden = sessItems.length >= r.total;
+    } catch (e) { fail(e); }
+  };
   $('#sessionResetBtn').onclick = async () => {
     if (!confirm('Stream-Protokoll leeren? (z.B. für einen neuen Stream)')) return;
     try {
@@ -2540,6 +2909,11 @@
       const now = $('#setupPublicUrl').value.trim().replace(/\/+$/, '');
       if (now !== (info.publicUrl || '')) out.push({ label: 'Adresse dieses Servers', from: info.publicUrl || '–', to: now || '(aus dem Browser)' });
       if (bk && bkAutoFilled && JSON.stringify(bkAutoForm()) !== JSON.stringify(bk.auto)) out.push({ label: 'Automatische Sicherung', from: bkAutoText(bk.auto), to: bkAutoText(bkAutoForm()) });
+      if (vl && vlFilled) {
+        const f = vlForm();
+        for (const k of Object.keys(f.limits)) if (f.limits[k] !== vl.settings.limits[k]) out.push({ label: `Obergrenze ${vl.lists[k].label}`, from: vl.settings.limits[k] || 'unbegrenzt', to: f.limits[k] || 'unbegrenzt' });
+        if (f.keep !== vl.settings.keep) out.push({ label: 'Archive behalten', from: vl.settings.keep, to: f.keep });
+      }
       return out;
     },
     async save() {
@@ -2557,12 +2931,107 @@
         toast('Automatische Sicherung: ' + bkAutoText(r.auto));
         loadBackup();
       }
+      if (vl && vlFilled && JSON.stringify(vlForm()) !== JSON.stringify({ limits: vl.settings.limits, keep: vl.settings.keep })) {
+        const r = await api('POST', '/api/verlauf/settings', vlForm());
+        vl.settings = r.settings;
+        toast('Verlauf: Obergrenzen gespeichert');
+        vlFilled = false;
+        loadVerlauf();
+      }
     },
     discard() {
       $('#setupPublicUrl').value = info.publicUrl || '';
       if (bk) bkFillAuto();
+      if (vl) { vlFilled = false; renderVerlauf(); }
     },
   };
+
+  // ================================================================ Verlauf und Archiv (Einrichtung)
+  let vlFilled = false;
+  function vlForm() {
+    const limits = {};
+    $$('[data-vl]').forEach((inp) => {
+      const k = inp.dataset.vl;
+      limits[k] = $(`[data-vlu="${k}"]`).checked ? 0 : Math.max(1, parseInt(inp.value, 10) || 1);
+    });
+    return { limits, keep: Math.min(21, Math.max(1, parseInt($('#vlKeep').value, 10) || 7)) };
+  }
+  function renderVerlauf() {
+    if (!vl) return;
+    if (!vlFilled) {
+      for (const [k, v] of Object.entries(vl.settings.limits)) {
+        $(`[data-vl="${k}"]`).value = v || '';
+        $(`[data-vl="${k}"]`).disabled = !v;
+        $(`[data-vlu="${k}"]`).checked = !v;
+      }
+      $('#vlKeep').value = vl.settings.keep;
+      vlFilled = true;
+    }
+    for (const [k, n] of Object.entries(vl.counts)) $(`[data-vlc="${k}"]`).textContent = `jetzt ${n}`;
+    const st = vl.status;
+    const parts = [];
+    parts.push(st.online ? '🔴 Stream ist online' : 'Stream offline');
+    if (st.archiveAt) parts.push(`Archiv geplant um ${new Date(st.archiveAt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`);
+    if (vl.lastArchive) parts.push(`zuletzt archiviert: ${fmtWhen(vl.lastArchive.at)} (${vl.lastArchive.reason})`);
+    $('#vlStatus').innerHTML = `${esc(parts.join(' · '))}<br>Ablage: <code>${esc(vl.dir)}</code>`;
+    const ld = vl.loaded;
+    $('#vlLoaded').innerHTML = ld ? `<div class="vl-loaded">📂 Geladen (nur ansehen): <b>${esc(ld.file)}</b> – ${esc(Object.entries(ld.lists).map(([k, n]) => `${vl.lists[k].label} (${n})`).join(', '))}.
+      Umschalten bei Ereignisspeicher, Stream-Protokoll und Alert-Verlauf über „Aktuell | Geladen“. Bleibt bis zum nächsten automatischen Archiv.
+      <button type="button" class="btn small sec" id="vlUnload">Leeren</button></div>` : '';
+    const list = vl.archives || [];
+    $('#vlList').innerHTML = list.length ? `<table class="dev-table"><tr><th>Archiv</th><th>Anlass</th><th>Inhalt</th><th>Größe</th><th></th></tr>${list.map((a) => `
+      <tr data-file="${esc(a.file)}"><td>${esc(fmtWhen(a.at))}</td><td>${esc(a.reason || '')}</td>
+        <td>${a.counts ? esc(Object.entries(a.counts).map(([k, n]) => `${vl.lists[k] ? vl.lists[k].label.split(' ')[0] : k} ${n}`).join(' · ')) : ''}</td>
+        <td>${esc(fmtBytes(a.size))}</td>
+        <td class="btn-row"><a class="btn small sec" href="/api/verlauf/file?name=${encodeURIComponent(a.file)}">⬇</a>
+          <button class="btn small sec" data-act="load">Laden …</button><button class="btn small sec" data-act="delete" title="Löschen">🗑</button></td></tr>`).join('')}</table>`
+      : '<p class="hint">Noch keine Archive.</p>';
+  }
+  $$('[data-vlu]').forEach((c) => c.addEventListener('change', () => {
+    const inp = $(`[data-vl="${c.dataset.vlu}"]`);
+    inp.disabled = c.checked;
+    if (!c.checked && !inp.value) inp.value = 1000;
+    saveBar.refresh();
+  }));
+  $('#vlArchiveNow').onclick = async () => {
+    if (!confirm('Jetzt archivieren? Ereignisspeicher, Stream-Protokoll, Alert-Verlauf und die Ereignisliste der Webansichten werden in eine ZIP-Datei gespeichert und danach geleert (Chat-Verlauf wird geleert).')) return;
+    try {
+      const r = await api('POST', '/api/verlauf/archive');
+      toast(`Archiviert: ${r.archive.file}`);
+      loadVerlauf();
+    } catch (e) { fail(e); }
+  };
+  $('#vlPanel').addEventListener('click', async (e) => {
+    if (e.target.id === 'vlUnload') {
+      try { await api('POST', '/api/verlauf/unload'); toast('Geladenes Archiv geschlossen'); loadVerlauf(); } catch (err) { fail(err); }
+      return;
+    }
+    const b = e.target.closest('#vlList button[data-act]');
+    if (!b) return;
+    const file = b.closest('tr').dataset.file;
+    if (b.dataset.act === 'delete') {
+      if (!confirm(`Archiv „${file}“ löschen?`)) return;
+      try { await api('POST', '/api/verlauf/delete', { file }); loadVerlauf(); } catch (err) { fail(err); }
+      return;
+    }
+    const a = (vl.archives || []).find((x) => x.file === file) || {};
+    const box = $('#vlLoadBox');
+    box.hidden = false;
+    box.innerHTML = `<b>Archiv laden: ${esc(fmtWhen(a.at))}</b> <span class="hint">– welche Listen sollen temporär angezeigt werden?</span>
+      ${vl.viewable.map((k) => `<label class="check"><input type="checkbox" class="vl-pick" value="${k}" ${a.counts && !a.counts[k] ? '' : 'checked'}> ${esc(vl.lists[k].label)} <small>(${a.counts ? a.counts[k] : '?'} Einträge)</small></label>`).join('')}
+      <p class="hint">Nur zum Ansehen – Widgets, Alerts und Webansichten bekommen davon nichts.</p>
+      <div class="btn-row"><button type="button" class="btn small" id="vlDoLoad">Laden</button><button type="button" class="btn small sec" id="vlCancelLoad">Abbrechen</button></div>`;
+    $('#vlCancelLoad').onclick = () => { box.hidden = true; };
+    $('#vlDoLoad').onclick = async () => {
+      const lists = $$('.vl-pick', box).filter((c) => c.checked).map((c) => c.value);
+      try {
+        await api('POST', '/api/verlauf/load', { file, lists });
+        box.hidden = true;
+        toast('Archiv geladen – bei den Listen „Geladen“ wählen');
+        loadVerlauf();
+      } catch (err) { fail(err); }
+    };
+  });
 
   // ================================================================ Sicherung
   let bk = null;
@@ -3556,7 +4025,16 @@
   let sbSourcesBase = null;
   let sbEvSig = '';
   let sbLibCache = {}; // Ereignisart -> Bibliothekseintrag (für den Alert-Editor)
+  $('#sbSelectTypical').onclick = async () => {
+    try {
+      const r = await api('POST', '/api/streamerbot/select-typical');
+      toast(r.added.length ? `${r.added.length} typische Alert-Ereignisse angehakt und abonniert` : 'Keine passenden Ereignisse in den erlaubten Quellen');
+      sbSelected = null;
+      loadSb();
+    } catch (e) { fail(e); }
+  };
   async function loadSb() {
+    loadConfirmed();
     try { sbState = await api('GET', '/api/streamerbot'); } catch (e) { return fail(e); }
     chatState = sbState;
     if (!sbSelected) { sbSelected = new Set(sbState.settings.selected || []); sbSelectedBase = new Set(sbSelected); }
@@ -3567,7 +4045,7 @@
     const d = sbState.docs || {};
     $('#sbDocsInfo').textContent = `Variablen laut Doku: Streamer.bot-Doku + Client-Bibliothek ${d.clientVersion || '?'} (Stand ${d.generatedAt || '?'}, ${d.events || 0} Ereignisse mit Variablen) – dazu alles, was bei dir ankommt.`
       + (sbState.available ? '' : ' Liste aus der Doku – nach dem Verbinden zeigt sie genau, was dein Streamer.bot anbietet.');
-    loadSbStore();
+    if (sbStoreItems.length <= 500) loadSbStore();
     try { noticeData = await api('GET', '/api/notices'); } catch (_) { /* egal */ }
     loadSbLib();
   }
@@ -3626,18 +4104,30 @@
   });
   // Ereignisspeicher
   let sbStoreSig = '';
-  async function loadSbStore() {
+  let sbStoreItems = [];
+  async function loadSbStore(more = false) {
     try {
-      const r = await api('GET', `/api/streamerbot/events?limit=100&type=${encodeURIComponent($('#sbStoreType').value)}`);
-      const sig = r.events.map((e) => e.id).join();
+      const src = $('#sbStoreSrc').value || 'aktuell';
+      const type = $('#sbStoreType').value;
+      const offset = more ? sbStoreItems.length : 0;
+      const r = src === 'geladen'
+        ? await vlList('sbevents', 'geladen', offset, `&type=${encodeURIComponent(type)}`).then((x) => ({ events: x.items, total: x.total }))
+        : await api('GET', `/api/streamerbot/events?limit=500&offset=${offset}&type=${encodeURIComponent(type)}`);
+      const items = more ? [...sbStoreItems, ...r.events] : r.events;
+      const sig = src + items.map((e) => e.id).join();
       if (sig === sbStoreSig) return;
       sbStoreSig = sig;
+      sbStoreItems = items;
       const box = $('#sbStore');
       const open = new Set($$('details[open]', box).map((d) => d.dataset.id));
-      box.innerHTML = r.events.length ? r.events.map((e) => `<details data-id="${e.id}" ${open.has(e.id) ? 'open' : ''}><summary>${esc(fmtTime(e.at))} · <code>${esc(e.type)}</code></summary><pre class="mono code-block">${esc(JSON.stringify(e.data, null, 2))}</pre></details>`).join('')
+      box.innerHTML = items.length ? items.map((e) => `<details data-id="${e.id}" ${open.has(e.id) ? 'open' : ''}><summary>${esc(fmtTime(e.at))} · <code>${esc(e.type)}</code></summary><pre class="mono code-block">${esc(JSON.stringify(e.data, null, 2))}</pre></details>`).join('')
         : '<p class="hint">Noch keine Ereignisse gespeichert.</p>';
+      // „mehr laden“, solange es weitere gibt (bei gefilterter Art: wenn die Seite voll war)
+      $('#sbStoreMore').hidden = !(r.events.length >= 500 || (r.total && items.length < r.total && !type));
     } catch (e) { fail(e); }
   }
+  $('#sbStoreMore').onclick = () => loadSbStore(true);
+  $('#sbStoreSrc').addEventListener('change', () => { sbStoreSig = ''; loadSbStore(); });
   $('#sbStoreType').addEventListener('change', () => { sbStoreSig = ''; loadSbStore(); });
   $('#sbStoreRefresh').onclick = () => { sbStoreSig = ''; loadSbStore(); };
   $('#sbStoreClear').onclick = async () => {
@@ -3884,6 +4374,9 @@
   };
   function renderTopPills(s) {
     const n = s.notices || { warnings: 0, infos: 0 };
+    const uc = (s.unknown && s.unknown.count) || 0;
+    $('#unknownPill').hidden = !uc;
+    $('#unknownPill').textContent = `ℹ️ ${uc} ${uc === 1 ? 'neues Ereignis' : 'neue Ereignisse'}`;
     $('#warnPill').hidden = !n.warnings;
     $('#warnPill').textContent = `⚠ ${n.warnings} ${n.warnings === 1 ? 'Warnung' : 'Warnungen'}`;
     $('#infoPill').hidden = !n.infos;

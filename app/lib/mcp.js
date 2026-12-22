@@ -245,10 +245,22 @@ const TOOLS = [
     },
   },
   {
+    name: 'read_history', level: 'read', title: 'Verlauf lesen (aktuell oder geladenes Archiv)', annotations: RO,
+    description: 'Verlaufslisten lesen, neueste zuerst: list = "sbevents" (Ereignisspeicher, Streamer.bot-Ereignisse), "session" (Stream-Protokoll) oder "history" (Alert-Verlauf); source = "aktuell" oder "geladen" (in der Verwaltung geladenes Archiv). Dazu: Archivliste (archives) und Obergrenzen.',
+    inputSchema: S.obj('', {
+      list: S.str('sbevents | session | history'), source: S.str('aktuell (Standard) | geladen'),
+      offset: { type: 'number', description: 'so viele neueste überspringen' }, limit: { type: 'number', description: 'Anzahl (Standard 100, max. 5000)' }, type: S.str('nur diese Art/diesen Alert'),
+    }, { required: ['list'] }),
+    run: (a) => {
+      const st = deps.verlauf.state();
+      return { ...deps.verlauf.read(needArg(a, 'list'), a.source || 'aktuell', { offset: a.offset, limit: a.limit || 100, type: a.type || '' }), loaded: st.loaded, archives: st.archives, limits: st.settings.limits };
+    },
+  },
+  {
     name: 'list_unknown_alerts', level: 'read', title: 'Empfangene, nicht angelegte Alerts', annotations: RO,
-    description: 'Alert-Namen, die Streamer.bot geschickt hat, für die es noch keinen Alert gibt – mit allen Variablen. Ideal, um passende Alerts anzulegen.',
+    description: 'Neue Ereignisse ohne Alert: link = Alert-Namen, die das C#-Skript/ein Link geschickt hat (mit Variablen); ws = Streamer.bot-Ereignisse über den WebSocket, die noch nichts verwendet (z.B. "Twitch.Follow", mit Variablen – passender Alert: source "ws", wsEvent = id). confirmed = vom Nutzer bestätigte (nicht mehr vorschlagen). Ideal, um passende Alerts anzulegen.',
     inputSchema: S.obj('', {}),
-    run: () => ({ unknown: deps.alerts.listUnknown() }),
+    run: () => (deps.unknown ? { ...deps.unknown.state(), confirmed: deps.unknown.confirmedList() } : { unknown: deps.alerts.listUnknown() }),
   },
   {
     name: 'list_media', level: 'read', title: 'Medien auflisten', annotations: RO,
@@ -496,6 +508,32 @@ const TOOLS = [
       const backupId = backup('add_overlay_widget', `Overlay „${a.overlay}“: ${a.widget} hinzugefügt`, [{ path: overlayFile() }]);
       const r = deps.overlays.addItem(needArg(a, 'overlay'), needArg(a, 'widget'), { settings: a.settings, layout: a.layout, layer: a.layer, order: a.order });
       return { iid: r.iid, overlay: r.overlay.name, items: r.overlay.items.length, backupId };
+    },
+  },
+  {
+    name: 'add_overlay_media', level: 'edit', title: 'Medium zu Overlay hinzufügen', annotations: WR,
+    description: 'Bild, Video oder Ton aus den Medien direkt in ein Overlay einfügen (ohne Widget), z.B. einen animierten Rahmen. layout = Mittelpunkt x/y auf 1920x1080 und Größe in % der Originalgröße. opts: { start: "immer"|"link" (Start per Link: /medium/<name>/start|stop|toggle), mode: Bild "immer"|"endlos-pause"|"anzahl"|"anzahl-pause", Video/Ton "endlos"|"endlos-pause"|"anzahl"|"anzahl-pause", count (Anzahl), pause (s), duration (s, Anzeigedauer für Bilder), fadeIn (s), fadeOut (s), end: "ausblenden"|"stehen", sound (Video: Ton an, Standard false), volume 0–100, opacity 0–100 }',
+    inputSchema: S.obj('', {
+      overlay: S.str('Overlay-Name'), file: S.str('Dateiname aus den Medien'), name: S.str('Name für Links (a–z, 0–9, -), Standard: Dateiname'),
+      layout: POS, layer: ITEM_FIELDS.layer, order: ITEM_FIELDS.order, opts: S_OBJ('Abspiel-Einstellungen, siehe Beschreibung'),
+    }, { required: ['overlay', 'file'] }),
+    run: (a) => {
+      const backupId = backup('add_overlay_media', `Overlay „${a.overlay}“: Medium ${a.file} hinzugefügt`, [{ path: overlayFile() }]);
+      const r = deps.overlays.addMedia(needArg(a, 'overlay'), needArg(a, 'file'), { name: a.name, layout: a.layout, layer: a.layer, order: a.order, opts: a.opts });
+      return { iid: r.iid, overlay: r.overlay.name, backupId };
+    },
+  },
+  {
+    name: 'update_overlay_media', level: 'edit', title: 'Medium im Overlay ändern', annotations: WR,
+    description: 'Ein Medium in einem Overlay ändern (iid aus get_overlay, dort kind: "media"): file, name, layout, layer, order, opts (werden zusammengeführt). Entfernen mit remove_overlay_widget. opts: { start: "immer"|"link" (Start per Link: /medium/<name>/start|stop|toggle), mode: Bild "immer"|"endlos-pause"|"anzahl"|"anzahl-pause", Video/Ton "endlos"|"endlos-pause"|"anzahl"|"anzahl-pause", count (Anzahl), pause (s), duration (s, Anzeigedauer für Bilder), fadeIn (s), fadeOut (s), end: "ausblenden"|"stehen", sound (Video: Ton an, Standard false), volume 0–100, opacity 0–100 }',
+    inputSchema: S.obj('', {
+      overlay: S.str('Overlay-Name'), iid: S.str('ID des Mediums im Overlay'), file: S.str('neue Datei'), name: S.str('neuer Name für Links'),
+      layout: POS, layer: ITEM_FIELDS.layer, order: ITEM_FIELDS.order, opts: S_OBJ('Abspiel-Einstellungen (nur geänderte)'),
+    }, { required: ['overlay', 'iid'] }),
+    run: (a) => {
+      const backupId = backup('update_overlay_media', `Overlay „${a.overlay}“: Medium ${a.iid} geändert`, [{ path: overlayFile() }]);
+      const o = deps.overlays.updateMedia(needArg(a, 'overlay'), needArg(a, 'iid'), { file: a.file, name: a.name, layout: a.layout, layer: a.layer, order: a.order, opts: a.opts });
+      return { overlay: o.name, items: o.items.length, backupId };
     },
   },
   {

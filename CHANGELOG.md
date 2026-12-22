@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.6.4 – 2026-12-22 (dev)
+
+- **Vorschau: Pause und Ton aus auch für Widgets mit JavaScript-Animation und eigener Musik** (z. B. Abspann):
+  Das SDK hält in den Vorschauen der Verwaltung `requestAnimationFrame`, `performance.now()`, `Date.now()` und Timer
+  an (danach geht es an derselben Stelle weiter) und erfasst auch `new Audio()` und Web Audio. In OBS ändert sich
+  nichts. Neu: `AlertServer.on('preview', …)`, `AlertServer.paused`, `AlertServer.muted`
+- **Medien direkt in Overlays** („+ Medium“): Bild, Video (z. B. animierter Rahmen) oder Ton ohne Widget, mit
+  Position, Ebene und Reihenfolge; Start „Immer“ oder „Per Link“ (`/medium/<name>/start|stop|toggle`, Freigaben);
+  Modi endlos, endlos mit Pause, X-mal, X-mal mit Pause, Bilder dauerhaft oder mit Anzeigedauer; Ein-/Ausblenden,
+  Pause, Ende „ausblenden“ oder „stehen lassen“, Video stumm/Ton an mit Lautstärke, Deckkraft. Vorschau-Pause/Ton,
+  Webansichten (`ton=0`), Mediennutzung/Umbenennen/Löschen, KI-Werkzeuge `add_overlay_media`/`update_overlay_media`
+- **Neue Ereignisse erkennen** („Neu von Streamer.bot“): angehakte Streamer.bot-Ereignisse, die kein Alert, Widget
+  oder Overlay verwendet, erscheinen im Alerts-Tab und oben als Knopf; „Alert anlegen“ (Quelle WebSocket, Ereignis,
+  Variablen) oder „✓ Bestätigen“ (dauerhaft, Liste unter Streamer.bot → Bestätigte Ereignisse, Daten höchstens alle
+  24 h aufgefrischt, „Entfernen“ = wieder neu). Gleiches für „Empfangen, aber nicht angelegt“ (C#/Link), jetzt
+  ebenfalls dauerhaft gespeichert. Knopf „✓ Typische Alert-Ereignisse anhaken“ (ohne Chat, Zuschauerzahlen, Commands)
+- **Webansichten:** neues Ereignis 5 Sekunden groß oben, danach kleines ℹ️-Symbol mit Anzahl, bis alles erledigt ist
+- **Alert-Editor:** beim Umstellen auf „WebSocket“ wird das passende Ereignis gewählt (aus `__source`/`triggerName`
+  bzw. eindeutigem Namen, „automatisch gewählt – bitte prüfen“); Bedingung: nach Wahl der Variable wird ihr Wert
+  eingetragen; **Vorlage**: Aussehen und Ablauf eines anderen Alerts übernehmen (Name, Variablen, Auslöser bleiben)
+- **Warnung, wenn dasselbe Ereignis über C# und WebSocket kommt** – mit beiden Möglichkeiten zum Abschalten
+- Ereignis-Infos: „Neue Ereignisart“ entfällt (deckt jetzt „Neu von Streamer.bot“ ab); bestehende werden entfernt
+- **Verlauf und Archiv** (Einrichtung): Obergrenzen für Ereignisspeicher, Stream-Protokoll, Alert-Verlauf und
+  Ereignisliste der Webansichten – auch „unbegrenzt“; Ereignisspeicher und Stream-Protokoll werden jetzt fortlaufend
+  angehängt (`sbevents.jsonl`, `session.jsonl`, alte Dateien werden übernommen). **Archiv nach dem Stream**
+  (30 min nach „Stream offline“, abgebrochen wenn er wieder online geht; 1 h ohne Streamer.bot; 1 h ohne Ereignisse,
+  nicht während der Stream online ist; „Jetzt archivieren“): eine ZIP in `/data/verlauf` mit JSON + CSV je Liste,
+  danach geleert (Chat-Verlauf nur geleert), 7 Archive (bis 21). **Archiv laden**: ausgewählte Listen nur zum
+  Ansehen – Umschalter „Aktuell | Geladen“ bei Ereignisspeicher, Stream-Protokoll und Alert-Verlauf, „mehr laden“
+  (je 500); KI-Werkzeug `read_history`
+- Sicherung: neue Dateien (`unknown.json`, `verlauf.json`, `sbevents.jsonl`) gehören dazu; ältere Sicherungen
+  werden weiterhin übernommen
+- Einrichtung und Doku: WebSocket als empfohlener Weg, C#-Skript als Alternative
+- Fix: „Verwerfen“ eines neuen Alerts meldete fortlaufend Fehler in der Konsole (Positionsrahmen blieb aktiv)
+- Doku-Abgleich vor dem Build: keine Änderungen (Streamer.bot-Doku dc78228, `@streamerbot/client` 2.0.2)
+
 ## 0.6.3 – 2026-12-21 (dev)
 
 Erweiterte Widget-Einstellungen (alles über die `widget.json`, Widgets ohne diese Angaben bleiben unverändert;

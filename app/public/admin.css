@@ -464,3 +464,19 @@ span.lst-name { cursor: default; }
 /* Listen nehmen im Raster der Einstellungen die ganze Breite ein */
 .test-fields > .set-group > .set-body > .lst-field, .test-fields > .lst-field,
 .test-fields > .set-group > .set-body > .sif:has(> .lst-field) { grid-column: 1 / -1; }
+
+/* Neue Ereignisse */
+.unknown li .nm small code { font-size: 11px; }
+.warn-text { color: var(--warn); }
+/* Medien im Overlay */
+.ov-media { margin-top: 8px; }
+.ov-media .switch-row { margin: 22px 0 12px; }
+.ov-items .media-tag { color: var(--muted); font-size: 11px; }
+
+/* Verlauf und Archiv */
+.vl-limits td { padding: 4px 6px; }
+.vl-limits input[type=number] { width: 110px; }
+.vl-rules { margin: 0 0 8px 18px; padding: 0; }
+.vl-more { margin-top: 8px; }
+.vl-src[hidden] { display: none; }
+.vl-loaded { margin: 10px 0; padding: 8px 12px; border: 1px dashed var(--accent); border-radius: var(--radius); }

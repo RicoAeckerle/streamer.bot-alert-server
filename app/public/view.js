@@ -484,7 +484,7 @@
     } catch (_) { /* später per SSE */ }
   }
   // Eingebettete Overlays/Widgets/Alert-Ebene bekommen die Ereignisse von hier (nur eine Verbindung zum Server)
-  const RELAY_EVENTS = ['hello', 'alert', 'end', 'widgets', 'overlays', 'event', 'session-reset', 'chat', 'chat-delete', 'css', 'sbevent'];
+  const RELAY_EVENTS = ['hello', 'alert', 'end', 'widgets', 'overlays', 'event', 'session-reset', 'chat', 'chat-delete', 'css', 'sbevent', 'media-state'];
   const relayCache = {};
   const relay = (event, data, target) => {
     const frames = target ? [target] : [...document.querySelectorAll('iframe[data-relay]')].map((f) => f.contentWindow);
@@ -517,12 +517,28 @@
       each((a) => a.feed && a.feed(f));
     });
     es.addEventListener('stats', (e) => { store.stats = JSON.parse(e.data); each((a) => a.stats && a.stats()); });
+    // Nach dem Archivieren (Stream vorbei): Ereignisliste leer neu aufbauen
+    es.addEventListener('feed-clear', () => { store.feed.length = 0; loadConfig(true); });
     es.addEventListener('queue-state', (e) => { store.queue = JSON.parse(e.data); each((a) => a.queue && a.queue(store.queue)); });
     if (!PREVIEW) es.addEventListener('views', () => loadConfig(true));
     // Warnungen des Servers (z.B. mehrere Alerts auf ein Ereignis) kurz einblenden
     es.addEventListener('notice', (e) => {
       const n = JSON.parse(e.data);
       if (n.kind === 'warnung' && !PREVIEW) toast(`⚠ ${n.title}`, 2000);
+    });
+    // Neue Ereignisse ohne Alert: beim ersten Empfang 5 s gut sichtbar, danach kleines Symbol mit Anzahl bis erledigt
+    es.addEventListener('unknown', (e) => {
+      if (PREVIEW) return;
+      const u = JSON.parse(e.data);
+      const icon = $('#unkIcon');
+      $('b', icon).textContent = u.count || '';
+      if (u.fresh) {
+        toast(u.fresh.kind === 'ws' ? `ℹ️ Neues Ereignis ${u.fresh.id} – noch nicht verwendet` : `ℹ️ Alert „${u.fresh.id}“ empfangen, aber nicht angelegt`, 5000);
+        $('#toast').classList.add('toast-big');
+        clearTimeout(icon.timer);
+        icon.hidden = true;
+        icon.timer = setTimeout(() => { $('#toast').classList.remove('toast-big'); icon.hidden = !(Number($('b', icon).textContent) > 0); }, 5000);
+      } else if (!$('#toast').classList.contains('toast-big')) icon.hidden = !(u.count > 0);
     });
     // Nach einer neuen Server-Version neu laden
     let ver = null;

@@ -302,6 +302,7 @@ Einbinden mit `<script src="/widget-sdk.js"></script>`.
 | `AlertServer.startData` | Startdaten dieses Laufs |
 | `AlertServer.context` | `{ id, runId, startData, settings, preview, layer }` |
 | `AlertServer.preview` | `true` in der Vorschau der Verwaltung |
+| `AlertServer.paused` / `AlertServer.muted` | Vorschau der Verwaltung angehalten bzw. stumm (Ereignis `preview`) |
 | `AlertServer.id` | ID des Widgets |
 | `AlertServer.media(name)` | URL einer Datei aus *Medien* (z. B. aus einem `media`-Feld) |
 | `AlertServer.asset(pfad)` | URL einer Datei im eigenen Widget-Ordner |
@@ -362,6 +363,20 @@ anklicken, verschieben und skalieren, Einstellungen der gewählten Instanz ände
 - Im Widget kommen die wirksamen Einstellungen an (Widget + Überschreibungen, `AlertServer.settings`); `AlertServer.context.instance`
   unterscheidet mehrere Instanzen (z. B. für `storage`-Schlüssel).
 - Beim Update von 0.3 wurde aus dem bisherigen Haupt-Overlay das Overlay „standard“.
+- **Medien direkt im Overlay** („+ Medium“): Bild, Video (z. B. animierter Rahmen) oder Ton aus den Medien – ohne
+  Widget, mit Position, Ebene und Reihenfolge wie Widgets. Start **„Immer“** oder **„Per Link“**
+  (`/medium/<name>/start|stop|toggle`, geschützt über die Freigaben; gleicher Name in mehreren Overlays = alle).
+  Abspielen: endlos, endlos mit Pause (aus-/einblenden), X-mal, X-mal mit Pause; Bilder dauerhaft oder mit
+  Anzeigedauer (GIF/animiertes WebP wie Bilder). Einblenden/Ausblenden/Pause in Sekunden, nach dem letzten Durchlauf
+  ausblenden oder letztes Bild stehen lassen, Video standardmäßig stumm („Ton an“ + Lautstärke), Deckkraft.
+
+### Vorschau: Pause und Ton aus
+
+„⏸ Pause“ und „Ton aus“ in den Vorschauen der Verwaltung halten auch Widgets an, die per JavaScript animieren:
+Das SDK merkt sich alle Medien (auch `new Audio()`) und `AudioContext`e, hält `requestAnimationFrame`,
+`performance.now()`, `Date.now()` und Timer an – danach geht es an derselben Stelle weiter. Nur in der Vorschau,
+in OBS ändert sich nichts. Wer es selbst steuern will: `AlertServer.on('preview', ({ paused, muted }) => …)`.
+Grenze: Kopiert ein Widget `performance.now` vorher in eine eigene Variable, greift das Anhalten dort nicht.
 
 ## Positionsrahmen
 

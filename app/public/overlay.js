@@ -108,6 +108,7 @@
   }
   function allMedia() {
     const els = [...mediaBox.querySelectorAll('video,audio'), ...soundBox.querySelectorAll('audio')];
+    if (typeof mediaMounted !== 'undefined') mediaMounted.forEach((m) => { if (m.el.tagName !== 'IMG') els.push(m.el); });
     frameDocs().forEach((d) => els.push(...d.querySelectorAll('video,audio')));
     return els;
   }
@@ -116,13 +117,23 @@
     frameDocs().forEach((d) => { try { list.push(...d.getAnimations()); } catch (_) { /* alt */ } });
     return list;
   }
+  /** Pause/Ton an das SDK im Rahmen melden (hält auch JS-Animationen, new Audio() und Web Audio an) */
+  function sendPv(frame) {
+    if (!LOCAL || !frame) return;
+    try { frame.contentWindow.postMessage({ __alertServer: true, type: 'preview', paused: pv.paused, muted: pv.muted }, location.origin); } catch (_) { /* egal */ }
+  }
+  function sendPvAll() {
+    if (current && current.frame) sendPv(current.frame);
+    mounted.forEach((m) => sendPv(m.frame));
+  }
   function previewState() {
     if (!LOCAL || window.parent === window) return;
-    window.parent.postMessage({ __previewState: true, paused: pv.paused, muted: pv.muted, active: !!current || mounted.size > 0 }, location.origin);
+    window.parent.postMessage({ __previewState: true, paused: pv.paused, muted: pv.muted, active: !!current || mounted.size > 0 || (typeof mediaMounted !== 'undefined' && mediaMounted.size > 0) }, location.origin);
   }
   function setMuted(m) {
     pv.muted = !!m;
     allMedia().forEach((el) => { el.muted = pv.muted || el.dataset.silent === '1'; });
+    sendPvAll();
     previewState();
   }
   function pausePreview() {
@@ -132,6 +143,7 @@
     pv.pausedMedia.forEach((el) => el.pause());
     pv.pausedAnims = allAnims().filter((a) => a.playState === 'running');
     pv.pausedAnims.forEach((a) => a.pause());
+    sendPvAll();
     status('Vorschau pausiert');
     previewState();
   }
@@ -142,6 +154,7 @@
     pv.pausedAnims.forEach((a) => { try { a.play(); } catch (_) { /* beendet */ } });
     pv.pausedMedia = [];
     pv.pausedAnims = [];
+    sendPvAll();
     status('Vorschau läuft');
     previewState();
   }
@@ -150,6 +163,7 @@
     pv.pausedMedia = [];
     pv.pausedAnims = [];
     pv.muted = !!muted;
+    sendPvAll();
   }
   /** Medien in einem Rahmen (HTML-Alert, Widget) folgen Ton- und Pause-Status der Vorschau */
   function watchDoc(doc) {
@@ -187,8 +201,8 @@
     frame.allow = 'autoplay';
     frame.style.zIndex = String(500 + (item.order || 0));
     frame.style.transform = widgetTransform(item.layout);
-    frame.src = w.src + (w.src.includes('?') ? '&' : '?') + (preview ? 'preview=1' : `run=${w.runId}`);
-    if (LOCAL) frame.addEventListener('load', () => { try { watchDoc(frame.contentDocument); } catch (_) { /* fremd */ } previewState(); });
+    frame.src = w.src + (w.src.includes('?') ? '&' : '?') + (preview ? 'preview=1' : `run=${w.runId}`) + (LOCAL ? '&pv=1' : '');
+    if (LOCAL) frame.addEventListener('load', () => { try { watchDoc(frame.contentDocument); } catch (_) { /* fremd */ } sendPv(frame); previewState(); });
     layer.appendChild(frame);
     mounted.set(key, { key, w, item: { ...item }, frame, preview });
     status(`Widget ${w.id} (${key}) eingebunden`);
@@ -257,6 +271,176 @@
       setAlertsVisible(flag);
     }
     syncWidgets();
+    syncMedia();
+  }
+
+
+  // ================================================================ Medien im Overlay (Bild, Video, Ton)
+  // Direkt als <img>/<video>/<audio>, Position wie bei Widgets (Mittelpunkt auf 1920x1080, Größe in % der Originalgröße).
+  // Abspiel-Modi: immer, endlos, endlos mit Pause, X-mal, X-mal mit Pause – Ein-/Ausblenden und Wartezeiten
+  // halten bei Vorschau-Pause an.
+  const mediaMounted = new Map(); // iid -> { it, wrap, el, preview, dead, key }
+  let mediaRun = {}; // Name -> runId (Start „per Link“)
+  const STOP = Symbol('stop');
+  const mediaSrc = (file) => '/media/' + String(file).split('/').map(encodeURIComponent).join('/');
+  const mediaRunKey = (it) => JSON.stringify([it.file, it.mkind, it.opts, it.opts && it.opts.start === 'link' ? mediaRun[it.name] || null : null]);
+  function placeMedia(m) {
+    const l = m.it.layout || {};
+    m.wrap.style.left = `${(num(l.x, 960) / 19.2).toFixed(4)}vw`;
+    m.wrap.style.top = `${(num(l.y, 540) / 10.8).toFixed(4)}vh`;
+    m.wrap.style.transform = `translate(-50%, -50%) scale(${num(l.scale, 100) / 100})`;
+    m.wrap.style.zIndex = String(500 + (m.it.order || 0));
+    const layer = document.getElementById(`layer-${m.it.layer === 'background' ? 'background' : 'persistent'}`);
+    if (m.wrap.parentElement !== layer) layer.appendChild(m.wrap);
+  }
+  function mediaLevel(m, f) {
+    m.level = f;
+    const o = m.it.opts || {};
+    m.wrap.style.opacity = String(f * (o.opacity ?? 100) / 100);
+    if (m.el.tagName !== 'IMG') m.el.volume = Math.max(0, Math.min(1, f * (o.volume ?? 100) / 100));
+  }
+  /** Warten in der Zeit des Mediums (steht bei Vorschau-Pause still); bricht ab, wenn das Medium entfernt wurde */
+  function mwait(m, ms) {
+    return new Promise((res, rej) => {
+      let left = ms;
+      let last = performance.now();
+      const tick = () => {
+        if (m.dead) return rej(STOP);
+        const now = performance.now();
+        if (!pv.paused) left -= now - last;
+        last = now;
+        if (left <= 0) return res();
+        setTimeout(tick, Math.min(40, Math.max(5, left)));
+      };
+      tick();
+    });
+  }
+  async function mfade(m, from, to, secs) {
+    const total = Math.max(0, secs * 1000);
+    if (!total) return mediaLevel(m, to);
+    let t = 0;
+    while (t < total) {
+      await mwait(m, 40);
+      t += 40;
+      mediaLevel(m, from + (to - from) * Math.min(1, t / total));
+    }
+  }
+  /** Einmal abspielen (Video/Ton bis zum Ende, Bild für die Anzeigedauer) */
+  async function mplayOnce(m) {
+    const o = m.it.opts || {};
+    if (m.el.tagName === 'IMG') return mwait(m, (o.duration || 10) * 1000);
+    m.el.loop = false;
+    try { m.el.currentTime = 0; } catch (_) { /* egal */ }
+    await new Promise((res, rej) => {
+      const done = () => { clearInterval(watch); m.el.removeEventListener('ended', done); res(); };
+      const watch = setInterval(() => { if (m.dead) { clearInterval(watch); m.el.removeEventListener('ended', done); rej(STOP); } }, 200);
+      m.el.addEventListener('ended', done);
+      if (!pv.paused) { const r = m.el.play(); if (r && r.catch) r.catch(() => {}); }
+      else if (!pv.pausedMedia.includes(m.el)) pv.pausedMedia.push(m.el);
+    });
+  }
+  async function runMedia(m) {
+    const o = m.it.opts || {};
+    const isImg = m.el.tagName === 'IMG';
+    try {
+      mediaLevel(m, 0);
+      if (o.mode === 'immer' || (isImg && o.mode === 'endlos')) { await mfade(m, 0, 1, o.fadeIn); return; }
+      if (o.mode === 'endlos') {
+        m.el.loop = true;
+        if (!pv.paused) { const r = m.el.play(); if (r && r.catch) r.catch(() => {}); } else pv.pausedMedia.push(m.el);
+        await mfade(m, 0, 1, o.fadeIn);
+        return;
+      }
+      const count = o.mode === 'anzahl' || o.mode === 'anzahl-pause' ? Math.max(1, o.count || 1) : Infinity;
+      const withPause = o.mode === 'endlos-pause' || o.mode === 'anzahl-pause';
+      for (let i = 0; i < count; i++) {
+        if (i === 0 || withPause) await mfade(m, 0, 1, o.fadeIn);
+        await mplayOnce(m);
+        const last = i === count - 1;
+        if (withPause && !last) {
+          await mfade(m, 1, 0, o.fadeOut);
+          if (!isImg) m.el.pause();
+          await mwait(m, (o.pause || 0) * 1000);
+        }
+      }
+      // Nach dem letzten Durchlauf: ausblenden oder letztes Bild stehen lassen
+      if (o.end !== 'stehen') {
+        await mfade(m, 1, 0, o.fadeOut);
+        if (!isImg) m.el.pause();
+      } else if (m.el.tagName === 'AUDIO') m.el.pause();
+    } catch (e) {
+      if (e !== STOP) console.warn('[overlay] Medium', e);
+    }
+  }
+  function mountMedia(it, preview = false) {
+    const wrap = document.createElement('div');
+    wrap.className = `media-item media-${it.mkind}`;
+    wrap.dataset.key = it.iid;
+    let el;
+    if (it.mkind === 'image') {
+      el = new Image();
+    } else {
+      el = document.createElement(it.mkind === 'video' ? 'video' : 'audio');
+      el.preload = 'auto';
+      el.playsInline = true;
+      // Video standardmäßig stumm; ton=0 (Webansicht) macht alles stumm
+      if ((it.mkind === 'video' && !(it.opts && it.opts.sound)) || MUTE) el.dataset.silent = '1';
+      el.muted = el.dataset.silent === '1' || (LOCAL && pv.muted);
+    }
+    const size = () => {
+      const w = el.naturalWidth || el.videoWidth;
+      if (w) el.style.width = `${(w / 19.2).toFixed(4)}vw`;
+    };
+    el.addEventListener('load', size);
+    el.addEventListener('loadedmetadata', size);
+    el.src = mediaSrc(it.file);
+    wrap.appendChild(el);
+    const m = { it: { ...it }, wrap, el, preview, dead: false, key: mediaRunKey(it), level: 0 };
+    mediaMounted.set(it.iid, m);
+    placeMedia(m);
+    runMedia(m);
+    previewState();
+  }
+  function unmountMedia(key, fade = true) {
+    const m = mediaMounted.get(key);
+    if (!m) return;
+    mediaMounted.delete(key);
+    const out = (m.it.opts && m.it.opts.fadeOut) || 0;
+    m.dead = true;
+    if (fade && out && m.level > 0) {
+      m.wrap.style.transition = `opacity ${out}s`;
+      m.wrap.style.opacity = '0';
+      setTimeout(() => { try { m.el.pause(); } catch (_) { /* egal */ } m.wrap.remove(); }, out * 1000);
+    } else {
+      try { m.el.pause(); } catch (_) { /* egal */ }
+      m.wrap.remove();
+    }
+  }
+  /** Medium geändert: Lage sofort, bei anderer Datei/Abspiel-Einstellung neu starten */
+  function updateMedia(it, preview) {
+    const m = mediaMounted.get(it.iid);
+    if (!m) return mountMedia(it, preview);
+    if (mediaRunKey(it) !== m.key) { unmountMedia(it.iid, false); return mountMedia(it, preview); }
+    m.it = { ...it };
+    placeMedia(m);
+    mediaLevel(m, m.level);
+  }
+  function desiredMedia() {
+    if (ONLY) return [];
+    const def = overlayDefs[OVERLAY];
+    return ((def && def.items) || []).filter((it) => it.kind === 'media' && (!it.opts || it.opts.start !== 'link' || mediaRun[it.name]));
+  }
+  function syncMedia() {
+    const want = desiredMedia();
+    for (const [key, m] of mediaMounted) {
+      if (m.preview) continue;
+      if (!want.some((x) => x.iid === key)) unmountMedia(key);
+    }
+    for (const it of want) {
+      const m = mediaMounted.get(it.iid);
+      if (m && m.preview) continue;
+      updateMedia(it, false);
+    }
   }
 
   // Nachrichten aus den Widget-Rahmen (SDK)
@@ -311,6 +495,10 @@
     else if (d.type === 'alert-layout') {
       applyAlertLayout(d.layout);
       if (current) current.alert.layout = d.layout;
+    } else if (d.type === 'widget-layout' && d.key && mediaMounted.has(d.key)) {
+      const mm = mediaMounted.get(d.key);
+      mm.it.layout = d.layout;
+      placeMedia(mm);
     } else if (d.type === 'widget-layout' && mounted.has(d.key || d.id)) {
       const m = mounted.get(d.key || d.id);
       m.item.layout = d.layout;
@@ -321,13 +509,24 @@
       // Einzelnes Widget (Tab Widgets)
       resetPreview(d.muted);
       [...mounted.keys()].forEach(unmountWidget);
+      [...mediaMounted.keys()].forEach((k) => unmountMedia(k, false));
       const w = d.widget;
       mountWidget(w.id, { ...w, runId: null }, { settings: w.settings, layout: w.layout, layer: w.layer, order: w.order }, true);
     } else if (d.type === 'overlay-preview' && Array.isArray(d.items)) {
-      // Ganzes Overlay (Tab Overlays): alle Instanzen
+      // Ganzes Overlay (Tab Overlays): alle Instanzen und Medien (auch „per Link“, damit man sie positionieren kann)
       resetPreview(d.muted);
       [...mounted.keys()].forEach(unmountWidget);
-      for (const it of d.items) mountWidget(it.key, { ...it.w, runId: null }, it.item, true);
+      [...mediaMounted.keys()].forEach((k) => unmountMedia(k, false));
+      for (const it of d.items) {
+        if (it.item && it.item.kind === 'media') mountMedia(it.item, true);
+        else mountWidget(it.key, { ...it.w, runId: null }, it.item, true);
+      }
+    } else if (d.type === 'overlay-item' && d.key && d.item && d.item.kind === 'media') {
+      updateMedia(d.item, true);
+    } else if (d.type === 'overlay-media-restart' && d.key && mediaMounted.has(d.key)) {
+      const it = mediaMounted.get(d.key).it;
+      unmountMedia(d.key, false);
+      mountMedia(it, true);
     } else if (d.type === 'overlay-item' && d.key) {
       // Instanz geändert (Ebene/Reihenfolge/Einstellungen) – bei anderer Ebene neu einbinden
       const m = mounted.get(d.key);
@@ -338,8 +537,10 @@
       else if (!m && d.item && d.w) mountWidget(d.key, { ...d.w, runId: null }, d.item, true);
     } else if (d.type === 'overlay-item-remove' && d.key) {
       unmountWidget(d.key);
+      unmountMedia(d.key, false);
     } else if (d.type === 'widget-stop') {
       [...mounted.keys()].forEach(unmountWidget);
+      [...mediaMounted.keys()].forEach((k) => unmountMedia(k, false));
     } else if (d.type === 'widget-event' && d.event) {
       broadcastToWidgets({ type: 'event', event: d.event });
     } else if (d.type === 'widget-settings' && mounted.has(d.key || d.id)) {
@@ -479,6 +680,7 @@
       let doc = null;
       try { doc = frame.contentDocument; } catch (_) { /* fremde Herkunft */ }
       watchDoc(doc);
+      sendPv(frame);
       if (doc && a.mediaMuted) {
         // Originalton stumm: alle Videos/Töne im HTML-Alert
         const silence = (el) => { el.dataset.silent = '1'; el.muted = true; };
@@ -540,7 +742,7 @@
       }, 500));
     });
     token.timers.push(setTimeout(() => { if (!box.classList.contains('visible') && !hold) abort(); }, LOAD_TIMEOUT_MS));
-    frame.src = a.src;
+    frame.src = LOCAL ? a.src + (a.src.includes('?') ? '&' : '?') + 'pv=1' : a.src;
     mediaBox.appendChild(frame);
   }
 
@@ -688,6 +890,7 @@
     syncWidgets();
   });
   es.addEventListener('overlays', (e) => applyOverlays(JSON.parse(e.data).overlays || {}));
+  es.addEventListener('media-state', (e) => { mediaRun = JSON.parse(e.data).running || {}; syncMedia(); });
   es.addEventListener('event', (e) => broadcastToWidgets({ type: 'event', event: JSON.parse(e.data) }));
   es.addEventListener('session-reset', () => broadcastToWidgets({ type: 'session-reset' }));
   es.addEventListener('chat', (e) => broadcastToWidgets({ type: 'chat', message: JSON.parse(e.data) }));

@@ -20,7 +20,8 @@ function init(broadcastFn, isActive) {
   broadcast = broadcastFn || broadcast;
   active = isActive || active;
   const d = readJson(FILE, null);
-  if (d && Array.isArray(d.entries)) data = { entries: d.entries.slice(-MAX), stats: { ...data.stats, ...(d.stats || {}) } };
+  if (d && Array.isArray(d.entries)) data = { entries: d.entries, stats: { ...data.stats, ...(d.stats || {}) } };
+  trim();
   saver = debouncedSaver(FILE, () => data, 3000);
 }
 
@@ -49,7 +50,7 @@ const msgText = (d) => String(first(typeof d.message === 'string' ? d.message : 
 function add(type, text, extra = {}) {
   const e = { id: crypto.randomBytes(5).toString('hex'), at: Date.now(), type, text, ...extra };
   data.entries.push(e);
-  if (data.entries.length > MAX) data.entries.splice(0, data.entries.length - MAX);
+  trim();
   saver.later();
   broadcast('feed', e);
   return e;
@@ -143,4 +144,19 @@ const flush = () => saver && saver.flush();
 const SB_EVENTS = ['Follow', 'Cheer', 'Sub', 'ReSub', 'GiftSub', 'GiftBomb', 'Raid', 'FirstWord',
   'HypeTrainStart', 'HypeTrainLevelUp', 'HypeTrainEnd', 'ViewerCountUpdate', 'StreamOnline', 'StreamOffline'];
 
-module.exports = { init, onStreamerbot, onAlert, snapshot, flush, SB_EVENTS, FILE };
+let limit = () => MAX; // aus „Verlauf und Archiv“ (0 = unbegrenzt)
+function trim() {
+  const max = limit();
+  if (max > 0 && data.entries.length > max) data.entries.splice(0, data.entries.length - max);
+}
+function setLimit(fn) { limit = fn; trim(); }
+/** Nach dem Archivieren: Ereignisliste und Zähler leeren (Live-Status und Zuschauerzahl bleiben) */
+function clearAll() {
+  data.entries = [];
+  data.stats = { ...data.stats, follows: 0, subs: 0, bits: 0 };
+  saver.now();
+  broadcast('stats', data.stats);
+}
+const all = () => ({ entries: data.entries.slice(), stats: { ...data.stats } });
+const count = () => data.entries.length;
+module.exports = { setLimit, clearAll, all, count, init, onStreamerbot, onAlert, snapshot, flush, SB_EVENTS, FILE };

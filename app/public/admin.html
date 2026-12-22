@@ -16,6 +16,7 @@
     <a id="queuePill" class="pill pill-link" href="#queue" title="Warteschlange &amp; Verlauf öffnen">…</a>
     <button id="warnPill" class="pill pill-warn" hidden>⚠ Warnungen</button>
     <button id="infoPill" class="pill pill-info" hidden>ℹ Ereignis-Infos</button>
+    <a id="unknownPill" class="pill pill-link pill-info" href="#alerts" hidden title="Neue Ereignisse ohne Alert – zur Liste">ℹ️ neue Ereignisse</a>
     <a id="sendersPill" class="pill pill-link pill-hint" href="#senders" hidden>🔓 Freigaben: Sperre aus</a>
   </div>
   <div class="top-actions">
@@ -74,9 +75,14 @@
           <button id="newAlertBtn" class="btn small">+ Neu</button>
         </div>
         <ul id="alertList" class="alert-list"></ul>
+        <div id="unknownWsBox" class="unknown" hidden>
+          <h3>Neu von Streamer.bot</h3>
+          <p class="hint">Über den WebSocket empfangen, aber noch von nichts verwendet. „Alert anlegen“ übernimmt Ereignis und Variablen; „Bestätigen“ = nicht mehr vorschlagen.</p>
+          <ul id="unknownWsList"></ul>
+        </div>
         <div id="unknownBox" class="unknown" hidden>
           <h3>Empfangen, aber nicht angelegt</h3>
-          <p class="hint">Streamer.bot hat diese Namen gesendet. Mit „Anlegen“ werden die Variablen gleich übernommen.</p>
+          <p class="hint">Über das C#-Skript bzw. einen Link gesendete Namen ohne Alert. Mit „Anlegen“ werden die Variablen gleich übernommen.</p>
           <ul id="unknownList"></ul>
         </div>
       </aside>
@@ -93,6 +99,9 @@
             <label>Name <small>= <code>alertName</code> in Streamer.bot</small>
               <input id="fName" required placeholder="z.B. follow">
             </label>
+            <label id="fTemplateRow" hidden>Vorlage <small>Aussehen und Ablauf eines anderen Alerts übernehmen</small>
+              <select id="fTemplate"></select>
+            </label>
             <label>Style <small>CSS-Klasse, optional</small>
               <input id="fStyle" placeholder="z.B. sub">
             </label>
@@ -102,7 +111,8 @@
               <label>Auslöser <small>wie kommt der Alert?</small>
                 <select id="fSource"><option value="link">Link / C#-Skript</option><option value="ws">Streamer.bot-WebSocket</option><option value="beide">beides</option></select></label>
               <label id="fWsEventRow">Streamer.bot-Ereignis <small>z.B. Twitch.Cheer</small>
-                <input id="fWsEvent" list="fWsEventList" placeholder="Ereignis wählen …" spellcheck="false"><datalist id="fWsEventList"></datalist></label>
+                <input id="fWsEvent" list="fWsEventList" placeholder="Ereignis wählen …" spellcheck="false"><datalist id="fWsEventList"></datalist>
+                <span id="fWsGuess" class="field-desc warn-text" hidden>automatisch gewählt – bitte prüfen</span></label>
               <div id="fWsTestRow" class="field" style="align-self:end"><button type="button" class="btn small sec" id="fWsTest">▶ Mit Beispiel testen</button></div>
             </div>
             <div id="fFilterBox">
@@ -273,12 +283,16 @@
           <label class="switch-row"><input type="checkbox" id="ovAlerts"> Alerts in diesem Overlay anzeigen <small class="hint">(Warteschlange, Position pro Alert)</small></label>
 
           <div class="sub-box">
-            <h3>Widgets in diesem Overlay <small>anklicken zum Bearbeiten – auch in der Vorschau</small></h3>
+            <h3>Widgets und Medien in diesem Overlay <small>anklicken zum Bearbeiten – auch in der Vorschau</small></h3>
             <ul id="ovItems" class="ov-items"></ul>
             <p id="ovItemsEmpty" class="hint">Noch keine Widgets – unten hinzufügen.</p>
             <div class="profile-row">
               <select id="ovAddSel"></select>
               <button id="ovAdd" class="btn small">+ Hinzufügen</button>
+            </div>
+            <div class="profile-row">
+              <select id="ovAddMediaSel" title="Bild, Video oder Ton aus den Medien"></select>
+              <button id="ovAddMedia" class="btn small sec">+ Medium</button>
             </div>
           </div>
 
@@ -312,6 +326,33 @@
               <div id="ovFields"></div>
             </details>
             <p id="ovNoFields" class="hint" hidden>Dieses Widget hat keine Einstellungen.</p>
+            <!-- Medium im Overlay (Bild, Video, Ton) -->
+            <div id="ovMediaBox" class="ov-media" hidden>
+              <div class="grid2">
+                <label>Datei <select id="omFile"></select></label>
+                <label>Name für Links <small>a–z, 0–9, -</small> <input id="omName" spellcheck="false"></label>
+                <label>Start
+                  <select id="omStart"><option value="immer">Immer – sobald das Overlay geladen ist</option><option value="link">Per Link – z.B. aus Streamer.bot</option></select></label>
+                <label>Abspielen <select id="omMode"></select></label>
+                <label data-om="count">Anzahl <input id="omCount" type="number" min="1" max="1000" step="1"></label>
+                <label data-om="pause">Pause dazwischen (s) <input id="omPause" type="number" min="0" step="0.5"></label>
+                <label data-om="duration">Anzeigedauer (s) <input id="omDuration" type="number" min="0.5" step="0.5"></label>
+                <label>Einblenden (s) <input id="omFadeIn" type="number" min="0" max="60" step="0.1"></label>
+                <label>Ausblenden (s) <input id="omFadeOut" type="number" min="0" max="60" step="0.1"></label>
+                <label data-om="end">Nach dem letzten Durchlauf
+                  <select id="omEnd"><option value="ausblenden">ausblenden</option><option value="stehen">letztes Bild stehen lassen</option></select></label>
+                <label data-om="sound" class="switch-row"><input type="checkbox" id="omSound"> Ton an <small class="hint">(Video ist sonst stumm)</small></label>
+                <label data-om="volume">Lautstärke <b id="omVolOut"></b> % <input id="omVolume" type="range" min="0" max="100" step="1"></label>
+                <label>Deckkraft <b id="omOpOut"></b> % <input id="omOpacity" type="range" min="0" max="100" step="1"></label>
+              </div>
+              <div id="omLinks"></div>
+              <div class="btn-row">
+                <button type="button" id="omRestart" class="btn small sec" title="Abspielen in der Vorschau von vorn beginnen">↻ In der Vorschau neu starten</button>
+                <button type="button" id="omLiveStart" class="btn small">▶ Live starten</button>
+                <button type="button" id="omLiveStop" class="btn small sec">■ Live stoppen</button>
+                <span id="omLiveState" class="hint"></span>
+              </div>
+            </div>
           </div>
 
           <div class="sub-box">
@@ -459,16 +500,17 @@
       </div>
     </div>
     <div class="panel">
-      <div class="panel-head"><h2>Verlauf</h2><button id="clearHistoryBtn" class="btn small sec">Verlauf leeren</button></div>
+      <div class="panel-head"><h2>Verlauf <small class="hint" id="historyInfo"></small></h2><div class="btn-row"><select id="historySrc" class="small-input vl-src" hidden title="Aktuelle Liste oder geladenes Archiv"><option value="aktuell">Aktuell</option><option value="geladen">Geladen</option></select><button id="clearHistoryBtn" class="btn small sec">Verlauf leeren</button></div></div>
       <table class="table history">
         <thead><tr><th>Zeit</th><th>Alert</th><th>Text</th><th>Medium</th><th>Status</th><th></th></tr></thead>
         <tbody id="historyTable"></tbody>
       </table>
+      <button type="button" class="btn small sec vl-more" id="historyMore" hidden>mehr laden</button>
     </div>
     <div class="panel">
       <div class="panel-head">
         <h2>Stream-Protokoll <span id="sessionSince" class="hint"></span></h2>
-        <button id="sessionResetBtn" class="btn small danger">Zurücksetzen (neuer Stream)</button>
+        <div class="btn-row"><select id="sessionSrc" class="small-input vl-src" hidden title="Aktuelle Liste oder geladenes Archiv"><option value="aktuell">Aktuell</option><option value="geladen">Geladen</option></select><button id="sessionResetBtn" class="btn small danger">Zurücksetzen (neuer Stream)</button></div>
       </div>
       <p class="hint">Alle Alerts und Ereignisse seit dem letzten Zurücksetzen. Widgets (z.B. ein Abspann) können sie abfragen.
         Zurücksetzen auch ohne Passwort über <code>/session/reset</code> – z.B. von Streamer.bot beim Stream-Start.</p>
@@ -477,6 +519,7 @@
         <thead><tr><th>Zeit</th><th>Art</th><th>Typ</th><th>Daten</th></tr></thead>
         <tbody id="sessionTable"></tbody>
       </table>
+      <button type="button" class="btn small sec vl-more" id="sessionMore" hidden>mehr laden</button>
     </div>
   </section>
 
@@ -704,17 +747,25 @@
         <h3>Quellen <small>nur angehakte Plattformen, Programme und Integrationen werden verarbeitet – alles andere ignoriert der Server vollständig</small></h3>
         <div id="sbSources" class="sb-ev-grid"></div>
       </div>
+      <div class="btn-row" style="margin:6px 0 10px"><button type="button" class="btn small sec" id="sbSelectTypical" title="Follow, Cheer, Sub, ReSub, GiftSub, GiftBomb, Raid, Belohnung, Hype-Train, Shoutout … der erlaubten Quellen">✓ Typische Alert-Ereignisse anhaken</button>
+        <span class="hint">Angehakte, aber unbenutzte Ereignisse erscheinen im Alerts-Tab unter „Neu von Streamer.bot“ (ohne Chat, Zuschauerzahlen, Commands).</span></div>
       <div id="sbEvents" class="sb-events"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>Bestätigte Ereignisse <small class="hint">werden nicht mehr als neu vorgeschlagen – „Entfernen“ = beim nächsten Empfang wieder neu</small></h2></div>
+      <div id="sbConfirmed"></div>
     </div>
 
     <div class="mcp-layout">
       <div class="panel">
         <div class="panel-head">
-          <h2>Ereignisspeicher <small class="hint">letzte 2000</small></h2>
-          <div class="btn-row"><select id="sbStoreType" class="small-input"><option value="">alle Arten</option></select>
+          <h2>Ereignisspeicher <small class="hint" id="sbStoreInfo"></small></h2>
+          <div class="btn-row"><select id="sbStoreSrc" class="small-input vl-src" hidden title="Aktuelle Liste oder geladenes Archiv"><option value="aktuell">Aktuell</option><option value="geladen">Geladen</option></select><select id="sbStoreType" class="small-input"><option value="">alle Arten</option></select>
             <button class="btn small sec" id="sbStoreRefresh">Aktualisieren</button><button class="btn small sec" id="sbStoreClear">Leeren</button></div>
         </div>
         <div id="sbStore" class="chat-raw"></div>
+        <button type="button" class="btn small sec vl-more" id="sbStoreMore" hidden>mehr laden</button>
       </div>
       <div class="panel">
         <div class="panel-head"><h2>Ereignisbibliothek <small class="hint">je Art der Aufbau mit Variablen statt Werten</small></h2>
@@ -882,6 +933,37 @@
       <div id="bkList"></div>
     </div>
 
+    <!-- Verlauf und Archiv -->
+    <div class="panel" id="vlPanel">
+      <div class="panel-head"><h2>Verlauf und Archiv <small class="hint">nach jedem Stream werden die Verlaufslisten in eine ZIP-Datei archiviert und geleert</small></h2>
+        <button type="button" class="btn small" id="vlArchiveNow">🗄 Jetzt archivieren</button></div>
+      <div class="bk-grid">
+        <div>
+          <h3>Obergrenzen <small class="hint">0 bzw. „unbegrenzt“ = alles behalten</small></h3>
+          <table class="dev-table vl-limits">
+            <tr><td>Ereignisspeicher (Streamer.bot)</td><td><input type="number" min="1" class="small-input" data-vl="sbevents"></td><td><label class="check inline"><input type="checkbox" data-vlu="sbevents"> unbegrenzt</label></td><td class="hint" data-vlc="sbevents"></td></tr>
+            <tr><td>Stream-Protokoll</td><td><input type="number" min="1" class="small-input" data-vl="session"></td><td><label class="check inline"><input type="checkbox" data-vlu="session"> unbegrenzt</label></td><td class="hint" data-vlc="session"></td></tr>
+            <tr><td>Alert-Verlauf</td><td><input type="number" min="1" class="small-input" data-vl="history"></td><td><label class="check inline"><input type="checkbox" data-vlu="history"> unbegrenzt</label></td><td class="hint" data-vlc="history"></td></tr>
+            <tr><td>Webansichten (Ereignisliste)</td><td><input type="number" min="1" class="small-input" data-vl="feed"></td><td><label class="check inline"><input type="checkbox" data-vlu="feed"> unbegrenzt</label></td><td class="hint" data-vlc="feed"></td></tr>
+          </table>
+          <label style="margin-top:10px">Archive behalten <small>(1–21)</small> <input type="number" id="vlKeep" class="small-input" min="1" max="21" style="width:80px"></label>
+        </div>
+        <div>
+          <h3>Automatisch archivieren</h3>
+          <ul class="hint vl-rules">
+            <li>30 Minuten nach „Stream offline“ (geht der Stream vorher wieder online, passiert nichts)</li>
+            <li>wenn Streamer.bot seit 1 Stunde nicht verbunden ist</li>
+            <li>wenn seit 1 Stunde keine Ereignisse kamen – nicht, solange der Stream online ist</li>
+          </ul>
+          <p class="hint">Archiviert werden Ereignisspeicher, Stream-Protokoll, Alert-Verlauf und die Ereignisliste der Webansichten (je JSON + CSV), danach werden sie geleert – der Chat-Verlauf wird nur geleert. Neue/bestätigte Ereignisse, Ereignisbibliothek und Einstellungen bleiben.</p>
+          <p id="vlStatus" class="hint"></p>
+        </div>
+      </div>
+      <div id="vlLoaded"></div>
+      <div id="vlLoadBox" class="bk-restore" hidden></div>
+      <div id="vlList"></div>
+    </div>
+
     <div class="panel prose">
       <p class="banner-inline">⚠️ <b>Nur im lokalen Netz betreiben.</b> Port nicht im Router freigeben und den Container nicht öffentlich bereitstellen – <code>/alert</code> und <code>/overlay</code> sind absichtlich ohne Passwort erreichbar, die Verbindung ist unverschlüsselt.</p>
       <h2>Adresse dieses Servers</h2>
@@ -899,7 +981,16 @@
         <li>Die <b>Szene</b> „Alerts“ in allen anderen Szenen als Quelle einfügen (ganz oben). Die Browserquelle nicht duplizieren!</li>
       </ol>
 
-      <h2>2. Streamer.bot (einmalig)</h2>
+      <h2>2. Streamer.bot – empfohlen: WebSocket (ohne Skript)</h2>
+      <ol>
+        <li>In Streamer.bot: <i>Servers/Clients → WebSocket Server</i> → Address <code>0.0.0.0</code>, Port <code>8080</code>, <i>Auto Start</i>, <i>Start Server</i>.</li>
+        <li>Hier unter <a href="#streamerbot">Verwaltung → Streamer.bot</a> verbinden und „✓ Typische Alert-Ereignisse anhaken“.</li>
+        <li>Ereignisse auslösen (in Streamer.bot per <i>Test</i>) – sie erscheinen im Alerts-Tab unter <b>„Neu von Streamer.bot“</b>.
+          „Alert anlegen“ übernimmt Ereignis und Variablen; Bedingungen (z.B. <code>bits ≥ 500</code>) direkt im Alert.</li>
+      </ol>
+      <h2>2b. Alternative: C#-Skript</h2>
+      <p class="hint">Für Auslöser ohne WebSocket-Ereignis (z.B. zeitgesteuerte Aktionen) oder wenn du in Streamer.bot selbst filtern willst (If/Else, eigene Alert-Namen).
+        Kommt dasselbe Ereignis über beide Wege, erscheint ein Hinweis, einen davon abzuschalten.</p>
       <ol>
         <li>Neue Aktion <b>„Alert senden“</b> (ohne Trigger) → Sub-Action <i>Core → C# → Execute C# Code</i>.</li>
         <li>Code einfügen: <a class="btn small" href="/api/streamerbot.cs">⬇ SendAlert.cs herunterladen</a> – die Adresse dieses Servers ist bereits eingetragen:

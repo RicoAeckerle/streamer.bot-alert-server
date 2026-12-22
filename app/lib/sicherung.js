@@ -27,8 +27,8 @@ const PARTS = ['settings', 'media', 'widgets', 'events'];
 const PART_LABEL = { settings: 'Einstellungen', media: 'Medien', widgets: 'Eigene Widgets', events: 'Ereignisspeicher' };
 // Einstellungen (config/): Alerts, Overlays, Widget-Konfiguration, Chat/Streamer.bot, Aussehen, Webansichten, Freigaben, Bibliothek, Einrichtung …
 const SETTINGS_FILES = ['alerts.json', 'overlays.json', 'widgets.json', 'chat.json', 'custom.css', 'views.json', 'senders.json',
-  'sblibrary.json', 'server.json', 'notices.json', 'mcp.json', 'sicherung.json'];
-const EVENT_FILES = ['sbevents.json', 'feed.json'];
+  'sblibrary.json', 'server.json', 'notices.json', 'mcp.json', 'sicherung.json', 'unknown.json', 'verlauf.json'];
+const EVENT_FILES = ['sbevents.jsonl', 'sbevents.json', 'feed.json']; // sbevents.json: Sicherungen bis 0.6.3
 const KINDS = { auto: 'Automatisch', manuell: 'Manuell', 'vor-wiederherstellung': 'Vor dem Zurückspielen' };
 const KEEP_SAFETY = 5;
 
@@ -119,6 +119,7 @@ function countsFrom(read) {
   if (v) c.views = (v.views || []).length;
   const e = j('config/sbevents.json');
   if (e) c.events = (e.events || []).length;
+  try { const t = read('config/sbevents.jsonl'); c.events = (c.events || 0) + String(t).split('\n').filter((l) => l.trim()).length; } catch { /* keine Datei */ }
   return c;
 }
 function currentCounts() {
@@ -461,6 +462,8 @@ const MERGE = {
   }),
   'chat.json': (cur, b) => ({ ...cur, ...b, selected: union(cur.selected, b.selected), sources: b.sources === null || cur.sources === null ? null : union(cur.sources, b.sources) }),
   'notices.json': (cur) => cur,
+  'unknown.json': (cur, b) => ({ ...cur, confirmed: { ...(cur.confirmed || {}), ...(b.confirmed || {}) } }),
+  'verlauf.json': (cur, b) => ({ ...cur, limits: b.limits || cur.limits, keep: b.keep || cur.keep }),
   'sbevents.json': (cur, b) => {
     const seen = new Set();
     const events = [...(cur.events || []), ...(b.events || [])]

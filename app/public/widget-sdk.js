@@ -14,11 +14,134 @@
   // Ohne Widget-Ordner im Pfad: HTML-Alert aus den Medien (/media/…)
   var IS_ALERT = !ID;
   var urlVars = {};
-  params.forEach(function (v, k) { urlVars[k] = v; });
+  params.forEach(function (v, k) { if (k !== 'pv') urlVars[k] = v; });
   var ctx = null;
   var readyCbs = [];
   var handlers = {};
   var previewStore = {};
+
+  // ================================================================ Vorschau-Steuerung (Pause / Ton aus)
+  // Nur in den Vorschauen der Verwaltung (Adresse enthält pv=1) – in OBS wird hier nichts verändert.
+  // Hält auch Widgets an, die per requestAnimationFrame/Zeitrechnung animieren oder Musik mit new Audio() bzw.
+  // Web Audio abspielen: Medien und AudioContexte werden gemerkt, die Zeit (performance.now, Date.now, rAF-Zeitstempel)
+  // steht während der Pause still, fällige Timer laufen erst nach „Weiter“.
+  var PV = params.get('pv') === '1';
+  var pv = { paused: false, muted: false, offset: 0, pausedAt: 0 };
+  var pvApply = function () {};
+  if (PV) (function () {
+    var media = [];        // WeakRefs auf alle Medien, die abgespielt wurden (auch ohne DOM)
+    var ctxs = [];         // AudioContexte
+    var heldMedia = [];    // während der Pause angehaltene Medien
+    var queue = [];        // während der Pause fällige Timer/Frames
+    var realPerfNow = performance.now.bind(performance);
+    var realDateNow = Date.now;
+    var realRAF = window.requestAnimationFrame.bind(window);
+    var realCAF = window.cancelAnimationFrame.bind(window);
+    var realST = window.setTimeout.bind(window);
+    var realSI = window.setInterval.bind(window);
+    var ref = function (o) { return typeof WeakRef === 'function' ? new WeakRef(o) : { deref: function () { return o; } }; };
+    var alive = function (list) { return list.map(function (r) { return r.deref(); }).filter(Boolean); };
+    var frozen = function () { return pv.paused ? pv.pausedAt : realPerfNow(); };
+    // Zeit
+    performance.now = function () { return frozen() - pv.offset; };
+    var dateBase = realDateNow() - realPerfNow();
+    Date.now = function () { return Math.round(dateBase + frozen() - pv.offset); };
+    // requestAnimationFrame: während der Pause zurückhalten, Zeitstempel ohne Pausenzeit
+    var rafSeq = 0;
+    var rafMap = {};
+    window.requestAnimationFrame = function (cb) {
+      var id = ++rafSeq;
+      var run = function (t) {
+        if (!rafMap[id]) return;
+        if (pv.paused) { queue.push(function () { rafMap[id] = realRAF(run); }); return; }
+        delete rafMap[id];
+        cb(t - pv.offset);
+      };
+      rafMap[id] = realRAF(run);
+      return id;
+    };
+    window.cancelAnimationFrame = function (id) { if (rafMap[id]) { realCAF(rafMap[id]); delete rafMap[id]; } };
+    // Timer: zählen in der Zeit des Widgets – während der Pause fällige laufen erst nach „Weiter“ (mit Restzeit)
+    var realCT = window.clearTimeout.bind(window);
+    var tSeq = 1e6;
+    var tMap = {};
+    window.setTimeout = function (fn, ms) {
+      var args = Array.prototype.slice.call(arguments, 2);
+      if (typeof fn !== 'function') return realST(fn, ms);
+      var self = this;
+      var id = ++tSeq;
+      var due = performance.now() + Math.max(0, Number(ms) || 0);
+      var check = function () {
+        if (!tMap[id]) return;
+        if (pv.paused) { queue.push(check); return; }
+        var rest = due - performance.now();
+        if (rest > 1) { tMap[id] = realST(check, rest); return; }
+        delete tMap[id];
+        fn.apply(self, args);
+      };
+      tMap[id] = realST(check, Math.max(0, Number(ms) || 0));
+      return id;
+    };
+    window.clearTimeout = function (id) {
+      if (tMap[id]) { realCT(tMap[id]); delete tMap[id]; } else realCT(id);
+    };
+    window.setInterval = function (fn, ms) {
+      var args = Array.prototype.slice.call(arguments, 2);
+      if (typeof fn !== 'function') return realSI(fn, ms);
+      var self = this;
+      var waiting = false;
+      return realSI(function () {
+        if (pv.paused) { if (!waiting) { waiting = true; queue.push(function () { waiting = false; fn.apply(self, args); }); } return; }
+        fn.apply(self, args);
+      }, ms);
+    };
+    // Medien (auch new Audio() ohne DOM) merken
+    var realPlay = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      if (media.every(function (r) { return r.deref() !== this; }, this)) media.push(ref(this));
+      if (pv.muted && !this.__pvMuted) { this.__pvMuted = true; this.__pvWasMuted = this.muted; this.muted = true; }
+      if (pv.paused) { if (heldMedia.indexOf(this) < 0) heldMedia.push(this); return Promise.resolve(); }
+      return realPlay.apply(this, arguments);
+    };
+    // Web Audio
+    ['AudioContext', 'webkitAudioContext'].forEach(function (name) {
+      var AC = window[name];
+      if (typeof AC !== 'function') return;
+      var Wrapped = function (opts) {
+        var c = opts !== undefined ? new AC(opts) : new AC();
+        ctxs.push(ref(c));
+        if (pv.paused || pv.muted) { try { c.suspend(); } catch (_) { /* egal */ } }
+        return c;
+      };
+      Wrapped.prototype = AC.prototype;
+      window[name] = Wrapped;
+    });
+    pvApply = function (paused, muted) {
+      var wasPaused = pv.paused;
+      var wasMuted = pv.muted;
+      if (paused && !wasPaused) {
+        pv.pausedAt = realPerfNow();
+        pv.paused = true;
+        alive(media).forEach(function (el) { if (!el.paused) { el.pause(); if (heldMedia.indexOf(el) < 0) heldMedia.push(el); } });
+      } else if (!paused && wasPaused) {
+        pv.offset += realPerfNow() - pv.pausedAt;
+        pv.paused = false;
+        heldMedia.splice(0).forEach(function (el) { try { var r = realPlay.call(el); if (r && r.catch) r.catch(function () {}); } catch (_) { /* egal */ } });
+        queue.splice(0).forEach(function (fn) { try { fn(); } catch (e) { console.error('[widget]', e); } });
+      }
+      pv.muted = !!muted;
+      if (pv.muted !== wasMuted) {
+        alive(media).forEach(function (el) {
+          if (pv.muted && !el.__pvMuted) { el.__pvMuted = true; el.__pvWasMuted = el.muted; el.muted = true; }
+          if (!pv.muted && el.__pvMuted) { el.__pvMuted = false; el.muted = !!el.__pvWasMuted; }
+        });
+      }
+      alive(ctxs).forEach(function (c) {
+        try { if (pv.paused || pv.muted) c.suspend(); else c.resume(); } catch (_) { /* egal */ }
+      });
+      if (paused !== wasPaused || pv.muted !== wasMuted) emit('preview', { paused: pv.paused, muted: pv.muted });
+    };
+  })();
 
   function emit(ev, data) {
     (handlers[ev] || []).slice().forEach(function (fn) {
@@ -62,6 +185,7 @@
       case 'chat-delete': emit('chat-delete', msg.what || {}); break;
       case 'streamerbot': emit('streamerbot', msg.event); break;
       case 'stop': emit('stop', {}); break;
+      case 'preview': pvApply(!!msg.paused, !!msg.muted); break;
     }
   }
 
@@ -128,6 +252,9 @@
     /** HTML-Alert: Variablen aus Streamer.bot (z.B. vars.user) */
     get vars() { return ctx ? ctx.vars || {} : urlVars; },
     get preview() { return isPreview(); },
+    /** Vorschau der Verwaltung: angehalten bzw. stumm (Ereignis 'preview' bei Änderung) */
+    get paused() { return pv.paused; },
+    get muted() { return pv.muted; },
 
     /** Aufruf, sobald das Widget seine Startdaten hat */
     ready: function (cb) { if (ctx) cb(ctx); else readyCbs.push(cb); },

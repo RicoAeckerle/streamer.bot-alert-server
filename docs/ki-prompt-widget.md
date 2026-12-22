@@ -72,6 +72,9 @@ Das SDK stellt window.AlertServer bereit:
   AlertServer.startData            Startdaten dieses Laufs (Objekt; Werte aus URL-Parametern sind STRINGS,
                                    also mit Number(...) umwandeln und Standardwerte vorsehen)
   AlertServer.preview              true in der Vorschau der Verwaltung
+  AlertServer.paused / .muted      Vorschau angehalten bzw. stumm (Ereignis 'preview' ({ paused, muted })) – Pause/Ton aus
+                                   wirken automatisch auch auf requestAnimationFrame, performance.now(), Date.now(), Timer
+                                   und new Audio(); dafür diese Funktionen direkt aufrufen, nicht vorher in Variablen kopieren
   AlertServer.media(name)          URL einer Datei aus der Medienverwaltung (für Felder vom Typ "media")
   AlertServer.asset(pfad)          URL einer Datei im eigenen Widget-Ordner
   AlertServer.storage.get(key?)    Promise -> gespeicherter Wert (ohne key: ganzes Objekt, sonst undefined)

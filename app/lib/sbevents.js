@@ -11,7 +11,10 @@ const cfg = require('./config');
 const notices = require('./notices');
 const { readJson, debouncedSaver } = require('./util');
 
-const STORE_FILE = path.join(cfg.CONFIG_DIR, 'sbevents.json');
+const STORE_FILE = path.join(cfg.CONFIG_DIR, 'sbevents.json'); // bis 0.6.3 (wird beim Start übernommen)
+const STORE_JSONL = path.join(cfg.CONFIG_DIR, 'sbevents.jsonl');
+const { JsonlStore } = require('./jsonl');
+const fs = require('fs');
 const LIB_FILE = path.join(cfg.CONFIG_DIR, 'sblibrary.json');
 const STORE_MAX = 2000;
 const MAX_VARS = 250;
@@ -20,7 +23,8 @@ try { docs = require('./sbdocs.json'); } catch { /* ohne Doku */ }
 
 let store = [];
 let lib = { version: 1, baseline: false, known: [], docVars: {}, types: {} };
-let storeSaver = null;
+let storeFile = null;
+let storeLimit = () => STORE_MAX; // aus „Verlauf und Archiv“ (0 = unbegrenzt)
 let libSaver = null;
 let affectedAlerts = () => [];
 let relevant = () => true;
@@ -67,11 +71,19 @@ function init(opts = {}) {
   affectedAlerts = opts.affectedAlerts || affectedAlerts;
   relevant = opts.relevant || relevant;
   sourceOn = opts.sourceEnabled || sourceOn;
+  // Ereignisspeicher: JSON-Zeilen (nur anhängen); alte bzw. aus einer Sicherung zurückgespielte sbevents.json übernehmen
+  storeFile = new JsonlStore(STORE_JSONL);
+  store = storeFile.load();
   const s = readJson(STORE_FILE, null);
-  if (s && Array.isArray(s.events)) store = s.events.slice(-STORE_MAX);
+  if (s && Array.isArray(s.events)) {
+    const ids = new Set(store.map((e) => e.id));
+    store = [...store, ...s.events.filter((e) => e && !ids.has(e.id))].sort((a, b) => (a.at || 0) - (b.at || 0));
+    try { fs.unlinkSync(STORE_FILE); } catch { /* egal */ }
+    trimStore(true);
+    storeFile.rewrite(store);
+  } else trimStore(false);
   const l = readJson(LIB_FILE, null);
   if (l && l.types) lib = { version: 1, baseline: !!l.baseline, known: l.known || [], docVars: l.docVars || {}, types: l.types };
-  storeSaver = debouncedSaver(STORE_FILE, () => ({ version: 1, events: store }), 10000);
   libSaver = debouncedSaver(LIB_FILE, () => lib, 2000);
   // syncDocs() ruft der Server auf, sobald die erlaubten Quellen feststehen
 }
@@ -94,7 +106,7 @@ function syncDocs() {
     if (!known.has(t)) {
       lib.known.push(t);
       if (!knownSources.has(srcOf(t))) newSources[srcOf(t)] = (newSources[srcOf(t)] || 0) + 1;
-      else if (sourceOn(srcOf(t))) notices.info(t, 'neu', { source: 'Doku', alerts: [] });
+      // neue Ereignisart: keine Info mehr – neue, unbenutzte Ereignisse meldet die Liste „Neu von Streamer.bot“
     } else if (sourceOn(srcOf(t))) {
       const before = lib.docVars[t] || [];
       const added = now.filter((v) => !before.includes(v));
@@ -126,7 +138,7 @@ function syncAvailable(available) {
     fresh.forEach((e) => { lib.known.push(`${src}.${e}`); known.add(`${src}.${e}`); });
     // Ganz neue Quelle: eine Info für alle; neue Ereignisse einer erlaubten Quelle: je eine Info; sonst still
     if (!knownSources.has(src)) notices.info(src, 'quelle', { source: 'Streamer.bot', count: fresh.length });
-    else if (sourceOn(src)) fresh.forEach((e) => notices.info(`${src}.${e}`, 'neu', { source: 'Streamer.bot' }));
+
   }
   libSaver.later();
 }
@@ -135,9 +147,10 @@ function syncAvailable(available) {
 function record(type, data) {
   const flat = flatten(data);
   const json = JSON.stringify(data);
-  store.push({ id: crypto.randomBytes(5).toString('hex'), at: Date.now(), type, data: json.length > 12000 ? { _gekuerzt: json.slice(0, 12000) } : data });
-  if (store.length > STORE_MAX) store.splice(0, store.length - STORE_MAX);
-  storeSaver.later();
+  const entry = { id: crypto.randomBytes(5).toString('hex'), at: Date.now(), type, data: json.length > 12000 ? { _gekuerzt: json.slice(0, 12000) } : data };
+  store.push(entry);
+  storeFile.append(entry);
+  trimStore(false);
 
   let t = lib.types[type];
   const first = !t;
@@ -145,7 +158,7 @@ function record(type, data) {
     t = lib.types[type] = { firstSeen: Date.now(), lastSeen: Date.now(), count: 0, vars: {} };
     if (!lib.known.includes(type)) {
       lib.known.push(type);
-      notices.info(type, 'neu', { source: 'empfangen' });
+
     }
   }
   t.count++;
@@ -210,16 +223,28 @@ function example(type) {
   for (const v of varsOf(type)) out[v.path] = v.example !== undefined ? v.example : '';
   return out;
 }
-const events = ({ type = '', limit = 100, types = null } = {}) => store
-  .filter((e) => sourceOn(srcOf(e.type)) && (!type || e.type === type) && (!types || types.includes(e.type)))
-  .slice(-Math.min(500, limit)).reverse();
-function clear() { store = []; storeSaver.now(); }
+/** Neueste zuerst; offset = so viele neueste überspringen („mehr laden“) */
+const events = ({ type = '', limit = 100, types = null, offset = 0 } = {}) => {
+  const list = store.filter((e) => sourceOn(srcOf(e.type)) && (!type || e.type === type) && (!types || types.includes(e.type)));
+  const end = list.length - Math.max(0, offset);
+  return list.slice(Math.max(0, end - Math.min(5000, limit)), Math.max(0, end)).reverse();
+};
+/** Obergrenze (0 = unbegrenzt) einhalten; Datei gelegentlich verdichten */
+function trimStore(rewriteNow) {
+  const max = storeLimit();
+  if (max > 0 && store.length > max) store.splice(0, store.length - max);
+  if (!rewriteNow && storeFile) storeFile.maybeCompact(store);
+}
+function setLimit(fn) { storeLimit = fn; trimStore(false); }
+const storeAll = () => store.slice();
+const storeCount = () => store.length;
+function clear() { store = []; storeFile.rewrite([]); }
 const docsInfo = () => ({ generatedAt: docs.generatedAt, clientVersion: docs.clientVersion, docsCommit: docs.docsCommit, events: Object.keys(docs.events).length });
-const flush = () => { if (storeSaver) storeSaver.flush(); if (libSaver) libSaver.flush(); };
+const flush = () => { if (storeFile) storeFile.flush(); if (libSaver) libSaver.flush(); };
 
 /** Bekannte Ereignisarten: Bibliothek (gesehen / von Streamer.bot gemeldet) + Doku */
 function knownTypes() {
   return new Set([...lib.known, ...Object.keys(lib.types), ...Object.keys(docs.events)]);
 }
 
-module.exports = { knownTypes, init, syncDocs, record, flatten, syncAvailable, varsOf, library, libraryEntry, latest, example, events, clear, docsInfo, flush, allDocTypes };
+module.exports = { setLimit, storeAll, storeCount, STORE_JSONL, knownTypes, init, syncDocs, record, flatten, syncAvailable, varsOf, library, libraryEntry, latest, example, events, clear, docsInfo, flush, allDocTypes };

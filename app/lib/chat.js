@@ -39,7 +39,7 @@ let settings = {
 const CHAT_EVENTS = WANTED.Twitch.map((e) => `Twitch.${e}`);
 // Verbraucher (Webansichten, Alerts per WebSocket …): name -> { events: [...], handler(type, data, flat) }
 const consumers = new Map();
-let hooks = { record: () => ({}), available: () => {} };
+let hooks = { record: () => ({}), available: () => {}, unused: () => {}, seen: () => {} };
 let broadcast = () => {};
 let ws = null;
 let reconnectTimer = null;
@@ -68,6 +68,16 @@ function publicSettings() {
   return { ...rest, hasPassword: !!password };
 }
 /** Wer braucht welches Ereignis? { "Twitch.ChatMessage": ["Chat"], … } */
+/** Wird diese Ereignisart von einem Alert, Widget oder Overlay verwendet? */
+const activeUse = (type) => ['alerts', 'widgets'].some((n) => consumers.has(n) && consumers.get(n).events.includes(type));
+/** Ereignisse zur Auswahl hinzufügen (z.B. „Typische Alert-Ereignisse anhaken“) */
+function selectTypes(types) {
+  const add = (Array.isArray(types) ? types : []).map(String).filter((t) => /^[A-Za-z0-9]+\.[A-Za-z0-9]+$/.test(t));
+  const before = settings.selected.length;
+  settings.selected = [...new Set([...settings.selected, ...add])];
+  if (settings.selected.length !== before) { writeJsonAtomic(FILE, settings); resubscribe(); }
+  return settings.selected;
+}
 function requiredBy() {
   const out = {};
   const add = (t, who) => { (out[t] = out[t] || []).push(who); };
@@ -338,6 +348,12 @@ function onEvent(msg) {
   for (const [name, c] of consumers) {
     if (!c.events.includes(type)) continue;
     try { c.handler(type, d, flat); } catch (e) { log(`Ereignis ${type} (${name}): ${e.message}`); }
+  }
+  try { hooks.seen(type); } catch (_) { /* egal */ }
+  // Kein Alert, kein Widget und kein Overlay verwendet es -> „Neu von Streamer.bot“
+  // (Chat und Ereignisliste der Webansichten zeigen es nur an – das zählt nicht als Zuordnung)
+  if (!activeUse(type)) {
+    try { hooks.unused(type, flat); } catch (e) { log(`Ereignis ${type} (neu): ${e.message}`); }
   }
   if (!settings.chatEnabled || !CHAT_EVENTS.includes(type)) return;
   if (type === 'Twitch.ChatMessage') {
@@ -830,5 +846,6 @@ const clearHistory = () => remove({ all: true });
 module.exports = {
   init, adminState, saveSettings, testMessage, getHistory, clearHistory, normalize, buildEvent, loadThirdPartyEmotes, TEST_EVENTS,
   setConsumer, getActions, doAction, getSelected: () => settings.selected, sourceEnabled, initSources, sbRequest, credits, creditsForWidgets, CHAT_EVENTS,
+  requiredBy, selectTypes, activeUse,
   get status() { return { ...status }; },
 };

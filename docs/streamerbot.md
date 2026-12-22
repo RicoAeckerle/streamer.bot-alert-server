@@ -19,6 +19,29 @@ nicht im Alert-Editor. Quellen, die gebraucht werden (z. B. Twitch für den Chat
 abwählen. Bietet Streamer.bot eine ganz neue Quelle an, kommt **eine** Ereignis-Info „Neue Quelle verfügbar“ – die
 Quelle bleibt aus, bis du sie anhakst. Daten abgewählter Quellen bleiben erhalten, werden aber ausgeblendet.
 
+## Empfohlener Weg: neue Ereignisse direkt als Alert
+
+1. Unter **Ereignisse** „✓ Typische Alert-Ereignisse anhaken“ (Follow, Cheer, Sub, ReSub, GiftSub, GiftBomb, Raid,
+   Belohnung, Hype-Train, Shoutout … der erlaubten Quellen – ohne Chat, Zuschauerzahlen und Commands).
+2. Kommt ein angehaktes Ereignis an, das **kein Alert, Widget oder Overlay** verwendet, erscheint es im Alerts-Tab
+   unter **„Neu von Streamer.bot“** (mit letzten Daten, Anzahl, Zeitpunkt) und oben als Knopf „ℹ️ … neue Ereignisse“.
+   Auf den Webansichten: 5 Sekunden gut sichtbar (nur beim ersten Empfang), danach ein kleines ℹ️-Symbol mit Anzahl,
+   bis alles erledigt ist. Chat und die Ereignisliste der Webansichten zählen dabei nicht als „verwendet“ – sie
+   zeigen das Ereignis nur an.
+3. **„Alert anlegen“**: Quelle WebSocket, Ereignis gewählt, Variablen als Testwerte, Name aus dem Ereignis
+   (`follow`, ist er vergeben `twitch-follow`). Über **„Vorlage“** übernimmst du Aussehen und Ablauf eines anderen
+   Alerts (Medien, Sound, Text, Stil, Position, Dauer, Lautstärke, Ende-Regel) – Name, Variablen und Auslöser bleiben
+   vom Ereignis. Bedingung hinzufügen → beim Wählen der Variable wird ihr Wert eingetragen.
+4. **„✓ Bestätigen“**: kommt nicht wieder. Liste unter **Streamer.bot → Bestätigte Ereignisse** (dort „Alert anlegen“
+   oder „Entfernen“ – dann ist es beim nächsten Empfang wieder neu). Die Daten bestätigter Ereignisse werden höchstens
+   alle 24 Stunden aufgefrischt.
+
+Dasselbe gilt für **„Empfangen, aber nicht angelegt“** (Alert-Namen vom C#-Skript bzw. Link). Stellst du dort einen
+Alert auf „WebSocket“ um, wählt der Editor das passende Ereignis aus `__source`/`triggerName` bzw. dem Namen
+(„automatisch gewählt – bitte prüfen“). Kommt dasselbe Ereignis über C# **und** WebSocket (innerhalb von 5 s), erscheint
+eine Warnung: entweder den Trigger aus der Aktion „Alert senden“ entfernen oder das Abo abwählen – Letzteres, wenn in
+Streamer.bot noch gefiltert wird.
+
 ## Ereignisse auswählen
 
 Die Liste zeigt alle Ereignisse, die dein Streamer.bot anbietet – nach Plattform gruppiert (Twitch, YouTube, Kick,
@@ -70,8 +93,7 @@ Oben in der Verwaltung erscheint ein Knopf, bis die Meldung bestätigt ist:
   - im Betrieb: ein Ereignis traf mehrere Alerts (alle werden gespielt) oder derselbe Alert kam innerhalb von
     5 Sekunden per Link **und** per WebSocket (doppelt verknüpft)
 - **ℹ Ereignis-Infos** (nicht auf den Webansichten):
-  - **neues Ereignis** (Streamer.bot bietet es neu an, es kam erstmals an oder steht neu in der Doku) →
-    „Alert dafür anlegen“ öffnet einen neuen Alert mit Quelle WebSocket und dem Ereignis
+  - neue Ereignisarten erscheinen seit 0.6.4 nicht mehr hier, sondern unter „Neu von Streamer.bot“ (siehe oben)
   - **geändertes Ereignis** (Variablen neu / weggefallen / umbenannt) → „Alert … anpassen“ öffnet jeden betroffenen
     Alert: umbenannte Variablen sind in Vorlage und Filter ersetzt, neue und weggefallene markiert.
     **Speichern bestätigt** die Info (bei mehreren Alerts nach dem letzten), Verwerfen lässt sie offen.

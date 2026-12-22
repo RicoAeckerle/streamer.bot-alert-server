@@ -88,7 +88,8 @@ function historyAdd(item) {
     play: item.play,
     status: 'wartet',
   });
-  state.history.length = Math.min(state.history.length, cfg.HISTORY_MAX);
+  const max = historyLimit();
+  if (max > 0) state.history.length = Math.min(state.history.length, max);
   saver.later();
 }
 function historyStatus(id, status) {
@@ -219,7 +220,8 @@ function snapshot() {
     paused: state.paused,
     current: summary(current),
     queue: queue.map(summary),
-    history: state.history.map(({ play, ...h }) => h),
+    history: state.history.slice(0, 500).map(({ play, ...h }) => h),
+    historyTotal: state.history.length,
   };
 }
 
@@ -237,7 +239,17 @@ function onConnect(fn) {
   connectHook = fn;
 }
 
+let historyLimit = () => cfg.HISTORY_MAX; // aus „Verlauf und Archiv“ (0 = unbegrenzt)
+function setHistoryLimit(fn) {
+  historyLimit = fn;
+  const max = historyLimit();
+  if (max > 0 && state.history.length > max) { state.history.length = max; saver.later(); }
+}
+/** Verlauf ohne Abspiel-Daten, neueste zuerst (offset/limit für „mehr laden“) */
+const historyList = (offset = 0, limit = 500) => state.history.slice(offset, offset + limit).map(({ play, ...h }) => h);
+const historyCount = () => state.history.length;
 module.exports = {
+  setHistoryLimit, historyList, historyCount,
   init, addClient, onConnect, broadcast, enqueue, finish, skip, clear, removeQueued, setPaused, replay, clearHistory,
   snapshot, reloadCss, shutdown, overlayCount, onState, publicState,
 };

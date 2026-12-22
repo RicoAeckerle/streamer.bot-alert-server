@@ -77,8 +77,14 @@ function alertDone(infoId, alertName, affected) {
   if (!affected.length || affected.every((a) => i.doneAlerts.includes(a))) { i.confirmed = true; i.confirmedAt = Date.now(); }
   saver.now();
 }
+/** Alte Infos einer Art entfernen (z.B. "neu" ab 0.6.4) */
+function dropKind(kind) {
+  const before = data.infos.length;
+  data.infos = data.infos.filter((i) => i.kind !== kind);
+  if (data.infos.length !== before) saver.now();
+}
 const counts = () => ({ warnings: data.warnings.filter((w) => !w.confirmed).length, infos: data.infos.filter((i) => !i.confirmed).length });
 const list = () => ({ warnings: data.warnings.slice().reverse(), infos: data.infos.slice().reverse() });
 const flush = () => saver && saver.flush();
 
-module.exports = { init, warn, info, confirm, confirmAll, alertDone, counts, list, flush, FILE };
+module.exports = { init, warn, info, confirm, confirmAll, alertDone, counts, list, flush, dropKind, FILE };

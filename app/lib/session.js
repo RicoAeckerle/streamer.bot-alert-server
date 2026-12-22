@@ -2,44 +2,64 @@
 /*
  * Stream-Protokoll: alle Alerts und Ereignisse seit dem letzten Zurücksetzen.
  * Gedacht für Widgets wie einen Abspann (Chatter, Follower, Subs, ...).
+ * Einträge als JSON-Zeilen (session.jsonl, nur anhängen), Beginn in session.json. Obergrenze einstellbar (0 = unbegrenzt).
  */
 const path = require('path');
+const fs = require('fs');
 const crypto = require('crypto');
 const cfg = require('./config');
-const { log, readJson, debouncedSaver } = require('./util');
+const { log, readJson, writeJsonAtomic } = require('./util');
+const { JsonlStore } = require('./jsonl');
 
 const FILE = path.join(cfg.CONFIG_DIR, 'session.json');
-const FORMAT = 1;
+const JSONL = path.join(cfg.CONFIG_DIR, 'session.jsonl');
+const FORMAT = 2;
 let data = { version: FORMAT, startedAt: Date.now(), events: [] };
-let saver = null;
+let store = null;
+let limit = () => cfg.SESSION_MAX_EVENTS;
 
 function init() {
-  data = readJson(FILE, { version: FORMAT, startedAt: Date.now(), events: [] });
-  if (!Array.isArray(data.events)) data.events = [];
-  if (!data.startedAt) data.startedAt = Date.now();
-  data.version = FORMAT;
-  saver = debouncedSaver(FILE, () => data, 2000);
+  const meta = readJson(FILE, {}) || {};
+  store = new JsonlStore(JSONL);
+  let events = store.load();
+  // bis 0.6.3: alle Einträge in session.json
+  if (Array.isArray(meta.events) && meta.events.length) {
+    const ids = new Set(events.map((e) => e.id));
+    events = [...events, ...meta.events.filter((e) => e && !ids.has(e.id))].sort((a, b) => (a.at || 0) - (b.at || 0));
+    store.rewrite(events);
+  }
+  data = { version: FORMAT, startedAt: meta.startedAt || Date.now(), events };
+  saveMeta();
+  trim();
 }
+function saveMeta() { writeJsonAtomic(FILE, { version: FORMAT, startedAt: data.startedAt }); }
+function trim() {
+  const max = limit();
+  if (max > 0 && data.events.length > max) data.events.splice(0, data.events.length - max);
+  store.maybeCompact(data.events);
+}
+function setLimit(fn) { limit = fn; trim(); }
 
 /** kind: 'alert' | 'event', type: Alert-Name bzw. Ereignistyp */
 function add(kind, type, vars) {
   const entry = { id: crypto.randomBytes(5).toString('hex'), at: Date.now(), kind, type: String(type || ''), data: vars || {} };
   data.events.push(entry);
-  if (data.events.length > cfg.SESSION_MAX_EVENTS) data.events.splice(0, data.events.length - cfg.SESSION_MAX_EVENTS);
-  saver.later();
+  store.append(entry);
+  trim();
   return entry;
 }
 
 function reset() {
   const n = data.events.length;
   data = { version: FORMAT, startedAt: Date.now(), events: [] };
-  saver.now();
+  store.rewrite([]);
+  saveMeta();
   log(`Stream-Protokoll zurückgesetzt (${n} Einträge entfernt)`);
   return n;
 }
 
 /** Filter: kind, type (kommagetrennt), since (Zeitstempel), limit */
-function query({ kind, type, since, limit } = {}) {
+function query({ kind, type, since, limit: lim0 } = {}) {
   let ev = data.events;
   if (kind) ev = ev.filter((e) => e.kind === kind);
   if (type) {
@@ -47,20 +67,23 @@ function query({ kind, type, since, limit } = {}) {
     ev = ev.filter((e) => types.has(e.type.toLowerCase()));
   }
   if (since) ev = ev.filter((e) => e.at > Number(since));
-  const lim = parseInt(limit, 10);
+  const lim = parseInt(lim0, 10);
   if (lim > 0) ev = ev.slice(-lim);
   return { startedAt: data.startedAt, count: ev.length, events: ev };
 }
 
-function summary() {
+/** Übersicht für die Verwaltung: neueste zuerst, offset/limit für „mehr laden“ */
+function summary({ offset = 0, limit: lim = 500 } = {}) {
   const types = {};
   for (const e of data.events) {
     const k = `${e.kind}:${e.type}`;
     types[k] = (types[k] || 0) + 1;
   }
-  return { startedAt: data.startedAt, total: data.events.length, types, last: data.events.slice(-30).reverse() };
+  const end = data.events.length - Math.max(0, offset);
+  return { startedAt: data.startedAt, total: data.events.length, types, last: data.events.slice(Math.max(0, end - lim), Math.max(0, end)).reverse() };
 }
+const all = () => ({ startedAt: data.startedAt, events: data.events.slice() });
+const count = () => data.events.length;
+const flush = () => store && store.flush();
 
-const flush = () => saver && saver.flush();
-
-module.exports = { init, add, reset, query, summary, flush };
+module.exports = { init, add, reset, query, summary, all, count, setLimit, flush, FILE, JSONL };

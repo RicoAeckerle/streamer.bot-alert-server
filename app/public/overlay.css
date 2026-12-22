@@ -27,6 +27,9 @@ html, body {
 #layer-background { z-index: 1; }
 #layer-persistent { z-index: 2; }
 #layer-alerts { z-index: 3; }
+.media-item { position: absolute; transform-origin: 50% 50%; opacity: 0; line-height: 0; }
+.media-item > img, .media-item > video { display: block; max-width: none; }
+.media-audio { display: none; }
 .widget-frame {
   position: absolute;
   inset: 0;

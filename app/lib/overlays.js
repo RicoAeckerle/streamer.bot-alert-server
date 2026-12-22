@@ -11,11 +11,15 @@
  * überschriebene Felder ("overrides"). Wirksam = Standard des Widgets + overrides.
  * Starten/Stoppen bleibt pro Widget: eine Instanz ist sichtbar, wenn ihr Widget läuft.
  * "alerts" schaltet die Alert-Ebene (Warteschlange) für dieses Overlay ein oder aus.
+ *
+ * Medien (kind: "media"): eine Datei aus den Medien (Bild, Video, Ton) direkt im Overlay, ohne Widget –
+ * mit Position, Ebene, Reihenfolge, Start (immer / per Link /medium/<name>/start) und Abspiel-Modus.
  */
 const path = require('path');
 const crypto = require('crypto');
 const cfg = require('./config');
 const { HttpError, log, slugName, clampInt, readJson, writeJsonAtomic } = require('./util');
+const media = require('./media');
 
 const FILE = path.join(cfg.CONFIG_DIR, 'overlays.json');
 const FORMAT = 1;
@@ -88,7 +92,48 @@ function overridesOf(widget, w, raw) {
   }
   return out;
 }
+// ------------------------------------------------------------ Medien im Overlay
+const MEDIA_MODES = ['immer', 'endlos', 'endlos-pause', 'anzahl', 'anzahl-pause'];
+const numIn = (v, min, max, def) => (Number.isFinite(Number(v)) ? Math.min(max, Math.max(min, Math.round(Number(v) * 10) / 10)) : def);
+/** Abspiel-Einstellungen eines Mediums (Standard je Art: Bild dauerhaft, Video/Ton endlos) */
+function normalizeMediaOpts(o, kind) {
+  o = o && typeof o === 'object' ? o : {};
+  let mode = MEDIA_MODES.includes(o.mode) ? o.mode : (kind === 'image' ? 'immer' : 'endlos');
+  if (mode === 'immer' && kind !== 'image') mode = 'endlos';
+  return {
+    start: o.start === 'link' ? 'link' : 'immer',
+    mode,
+    count: clampInt(o.count, 1, 1000, 3),
+    pause: numIn(o.pause, 0, 86400, 10),
+    fadeIn: numIn(o.fadeIn, 0, 60, 0.5),
+    fadeOut: numIn(o.fadeOut, 0, 60, 0.5),
+    duration: numIn(o.duration, 0.5, 86400, 10), // Anzeigedauer für Bilder in den Modi mit Wiederholung
+    end: o.end === 'stehen' ? 'stehen' : 'ausblenden',
+    sound: o.sound === true, // Video: Ton an (Standard stumm)
+    volume: clampInt(o.volume, 0, 100, 100),
+    opacity: clampInt(o.opacity, 0, 100, 100),
+  };
+}
+function normalizeMediaItem(raw) {
+  const file = String(raw.file || '').replace(/\\/g, '/').replace(/^\/+/, '').slice(0, 200);
+  if (!file || file.split('/').some((seg) => seg === '..')) return null;
+  const kind = media.kindOf(file);
+  if (!kind || kind === 'css' || kind === 'html') return null;
+  return {
+    iid: /^[a-f0-9]{4,16}$/.test(String(raw.iid || '')) ? String(raw.iid) : iid(),
+    kind: 'media',
+    file,
+    mkind: kind,
+    name: slugName(raw.name || file.replace(/\.[^.]+$/, '')).slice(0, 40) || 'medium',
+    layout: widgets.normalizeLayout(raw.layout, { x: 960, y: 540, scale: 100 }),
+    layer: widgets.LAYERS.includes(raw.layer) ? raw.layer : 'persistent',
+    order: clampInt(raw.order, -1000, 1000, 0),
+    opts: normalizeMediaOpts(raw.opts, kind),
+  };
+}
+
 function normalizeItem(raw) {
+  if (raw && raw.kind === 'media') return normalizeMediaItem(raw);
   const widget = slugName(raw && raw.widget);
   if (!widget || !widgets.exists(widget)) return null;
   const w = widgets.describe(widget);
@@ -107,7 +152,7 @@ function normalizeItem(raw) {
 function toStored(raw) {
   const it = normalizeItem(raw);
   if (!it) return null;
-  const { settings, ...rest } = it;
+  const { settings, mkind, ...rest } = it;
   return rest;
 }
 /** Overlay mit vollständigen Einstellungen (Standardwerte ergänzt, nicht mehr vorhandene Widgets entfernt) */
@@ -237,21 +282,68 @@ function removeWidget(widgetId) {
   let n = 0;
   for (const o of Object.values(data.overlays)) {
     const before = (o.items || []).length;
-    o.items = (o.items || []).filter((i) => i.widget !== widgetId);
+    o.items = (o.items || []).filter((i) => i.kind === 'media' || i.widget !== widgetId);
     n += before - o.items.length;
   }
   if (n) changed();
 }
-/** Medien umbenannt: Verweise in überschriebenen Widget-Einstellungen mitziehen */
+/** Medien umbenannt: Verweise in überschriebenen Widget-Einstellungen und Medien im Overlay mitziehen */
 function renameMediaRefs(from, to) {
   let n = 0;
   for (const o of Object.values(data.overlays)) {
     for (const it of o.items || []) {
+      if (it && it.kind === 'media') { if (it.file === from) { it.file = to; n++; } continue; }
       if (it && it.overrides && widgets.exists(it.widget) && widgets.renameMediaIn(it.widget, it.overrides, from, to)) n++;
     }
   }
   if (n) changed();
   return n;
+}
+/** Datei gelöscht: Medien-Elemente mit dieser Datei aus allen Overlays entfernen */
+function removeMediaFile(file) {
+  let n = 0;
+  for (const o of Object.values(data.overlays)) {
+    const before = (o.items || []).length;
+    o.items = (o.items || []).filter((i) => !(i.kind === 'media' && i.file === file));
+    n += before - o.items.length;
+  }
+  if (n) changed();
+  return n;
+}
+/** Medien im Overlay: Datei -> [Fundstellen] */
+function mediaItemUsage() {
+  const map = {};
+  for (const [name, o] of Object.entries(data.overlays)) {
+    for (const it of o.items || []) {
+      if (it && it.kind === 'media') (map[it.file] = map[it.file] || []).push(`Overlay ${name} → Medium „${it.name}“`);
+    }
+  }
+  return map;
+}
+/** Alle Medien-Elemente mit diesem Namen (für /medium/<name>/start) */
+function mediaNames() {
+  const out = new Set();
+  for (const o of Object.values(data.overlays)) for (const it of o.items || []) if (it && it.kind === 'media') out.add(it.name);
+  return out;
+}
+/** Medium als neues Element einfügen (KI-Schnittstelle) */
+function addMedia(name, file, opts = {}) {
+  const o = need(name);
+  const it = normalizeMediaItem({ kind: 'media', file, name: opts.name, layout: opts.layout, layer: opts.layer, order: opts.order, opts: opts.opts });
+  if (!it) throw new HttpError(400, 'Ungültige Datei – erlaubt sind Bilder, Videos und Töne aus den Medien');
+  return { overlay: put(o.name, { alerts: o.alerts, items: [...o.items, it] }), iid: it.iid };
+}
+/** Medium-Element ändern: file, name, layout, layer, order, opts (zusammengeführt) */
+function updateMedia(name, itemId, ch = {}) {
+  const o = need(name);
+  const idx = o.items.findIndex((i) => i.iid === itemId && i.kind === 'media');
+  if (idx < 0) throw new HttpError(404, `Medium „${itemId}“ nicht in Overlay „${o.name}“`);
+  const cur = o.items[idx];
+  o.items[idx] = {
+    ...cur, file: ch.file || cur.file, name: ch.name || cur.name, layout: { ...cur.layout, ...(ch.layout || {}) },
+    layer: ch.layer || cur.layer, order: ch.order ?? cur.order, opts: { ...cur.opts, ...(ch.opts || {}) },
+  };
+  return put(o.name, o);
 }
 /** Nach dem Wiederherstellen einer Sicherung */
 function reload() {
@@ -263,5 +355,5 @@ function reload() {
 
 module.exports = {
   init, get, list, publicList, alertsEnabled, usage, create, rename, remove, put, addItem, updateItem, removeItem,
-  setAlerts, removeWidget, reload, renameMediaRefs, FILE, STANDARD,
+  setAlerts, removeWidget, reload, renameMediaRefs, removeMediaFile, mediaItemUsage, mediaNames, addMedia, updateMedia, MEDIA_MODES, FILE, STANDARD,
 };
