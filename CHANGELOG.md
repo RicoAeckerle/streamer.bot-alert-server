@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.7.3 – 2026-12-23 (dev)
+## 0.7.3 – 2026-12-23 (beta)
 
 - **`latest` ist überall der Standard-Kanal:** Windows-Installer (Neuinstallation), Starter, Update-Prüfung unter
   Windows und Docker/Unraid, Doku. Bestehende Windows-Installationen behalten ihren gewählten Kanal
