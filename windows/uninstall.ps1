@@ -14,7 +14,7 @@ $delData = Read-Host "Auch die Daten löschen (Videos, Alerts, Einstellungen in 
 $delData = $delData -and $delData.Trim().ToLower().StartsWith('j')
 
 Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-if (Test-Path "$HomeDir\server.pid") { $p = (Get-Content "$HomeDir\server.pid" -Raw).Trim(); if ($p) { & taskkill /PID $p /T /F 2>$null | Out-Null } }
+if (Test-Path "$HomeDir\server.pid") { $p = (Get-Content "$HomeDir\server.pid" -Raw).Trim(); if ($p -and (Get-Process -Id $p -ErrorAction SilentlyContinue)) { cmd /c "taskkill /PID $p /T /F >nul 2>&1" } }
 Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue
 Get-NetFirewallRule -DisplayName 'Alert-Server*' -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue
 Remove-Item (Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\Alert-Server') -Recurse -Force -ErrorAction SilentlyContinue

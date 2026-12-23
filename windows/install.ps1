@@ -20,6 +20,13 @@ $MinVersion = [version]'0.7.0'
 $TaskName = 'Alert-Server'
 
 function Say($Text, $Color = 'Gray') { Write-Host $Text -ForegroundColor $Color }
+# Externe Programme (taskkill …) ohne Abbruch: Mit $ErrorActionPreference = 'Stop' bricht Windows PowerShell 5.1 sonst
+# schon ab, wenn das Programm etwas nach stderr schreibt (z. B. »Prozess nicht gefunden«)
+function Invoke-Quiet([scriptblock]$Block) {
+  $eap = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try { & $Block 2>&1 | Out-Null } catch { } finally { $ErrorActionPreference = $eap }
+}
 function Ask($Question, $Default) {
   $a = Read-Host "$Question [$Default]"
   if ([string]::IsNullOrWhiteSpace($a)) { return $Default }
@@ -109,7 +116,7 @@ if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
   Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
   if (Test-Path "$HomeDir\server.pid") {
     $oldPid = (Get-Content "$HomeDir\server.pid" -Raw).Trim()
-    if ($oldPid) { & taskkill /PID $oldPid /T /F 2>$null | Out-Null }
+    if ($oldPid -and (Get-Process -Id $oldPid -ErrorAction SilentlyContinue)) { Invoke-Quiet { taskkill /PID $oldPid /T /F } }
   }
   Start-Sleep -Seconds 2
 }
