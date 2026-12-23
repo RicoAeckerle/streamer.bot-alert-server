@@ -2,6 +2,7 @@
 /*
  * Updates: prüft regelmäßig, ob es im Kanal eine neuere Version gibt.
  *   Kanal latest / beta = gleichnamiger Branch auf GitHub (wird beim Freigeben gesetzt), dev = neuester Build (release).
+ *   Standard ist latest; solange es noch keine latest-Freigabe gibt, wird beta verwendet (Hinweis in der Verwaltung).
  * Windows-Installation: Einstellung aus / anzeigen und fragen / automatisch, wenn kein Stream läuft.
  *   Das Update selbst macht der Starter (windows/starter.js): Der Server legt eine Anfrage ab und beendet sich mit
  *   Code 76; der Starter lädt die Version, entpackt sie neben die alte, startet sie und geht bei Fehlern zurück.
@@ -31,14 +32,14 @@ function cmpVersion(a, b) {
   for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
   return 0;
 }
-/** Kanal: unter Windows aus der Installation (alertserver.json), sonst Einstellung (Standard beta) */
+/** Kanal: unter Windows aus der Installation (alertserver.json), sonst Einstellung (Standard latest) */
 function homeConfigFile() { return path.join(cfg.HOME_DIR, 'alertserver.json'); }
 function channel() {
   if (isWindows()) {
     const c = readJson(homeConfigFile(), {}) || {};
-    return BRANCH[c.channel] ? c.channel : (BRANCH[cfg.CHANNEL] ? cfg.CHANNEL : 'beta');
+    return BRANCH[c.channel] ? c.channel : (BRANCH[cfg.CHANNEL] ? cfg.CHANNEL : 'latest');
   }
-  return BRANCH[settings.channel] ? settings.channel : 'beta';
+  return BRANCH[settings.channel] ? settings.channel : (BRANCH[cfg.CHANNEL] ? cfg.CHANNEL : 'latest');
 }
 function save() {
   const tmp = `${FILE}.tmp`;
@@ -60,12 +61,22 @@ function getText(url, timeout = 15000) {
   });
 }
 
+const channelVersion = async (ch) => String(JSON.parse(await getText(`https://raw.githubusercontent.com/${REPO}/${BRANCH[ch]}/package.json`)).version || '');
 async function check() {
   const ch = channel();
   try {
-    const pkg = JSON.parse(await getText(`https://raw.githubusercontent.com/${REPO}/${BRANCH[ch]}/package.json`));
-    st = { latest: String(pkg.version || ''), channel: ch, checkedAt: Date.now(), error: null };
-    if (available()) log(`Update verfügbar: ${st.latest} (Kanal ${ch}, installiert ${cfg.VERSION})`);
+    let used = ch;
+    let v;
+    try {
+      v = await channelVersion(ch);
+    } catch (e) {
+      // latest gibt es erst nach der ersten Freigabe – bis dahin beta
+      if (ch !== 'latest' || !/noch keine Version/.test(e.message)) throw e;
+      used = 'beta';
+      v = await channelVersion('beta');
+    }
+    st = { latest: v, channel: used, checkedAt: Date.now(), error: null };
+    if (available()) log(`Update verfügbar: ${st.latest} (Kanal ${used}${used !== ch ? ` statt ${ch}` : ''}, installiert ${cfg.VERSION})`);
   } catch (e) {
     st = { latest: null, channel: ch, checkedAt: Date.now(), error: e.message };
   }
@@ -78,7 +89,8 @@ function state() {
   const win = isWindows();
   const avail = available();
   return {
-    mode: win ? 'windows' : 'docker', current: cfg.VERSION, channel: channel(), latest: st.latest, checkedAt: st.checkedAt, error: st.error,
+    mode: win ? 'windows' : 'docker', current: cfg.VERSION, channel: channel(), latest: st.latest,
+    usedChannel: st.channel || channel(), fallback: !!(st.channel && st.channel !== channel()), checkedAt: st.checkedAt, error: st.error,
     available: avail, setting: settings.mode, hint: settings.hint, laterUntil: laterUntil > Date.now() ? laterUntil : null,
     // Anzeigen? Windows: außer bei „aus“; Docker: Hinweis abschaltbar
     show: avail && (win ? settings.mode !== 'aus' : settings.hint),
@@ -111,7 +123,7 @@ function later() {
 function install(reason = 'von Hand') {
   if (!isWindows()) throw new HttpError(400, 'Selbst-Update gibt es nur bei der Windows-Installation – unter Docker/Unraid dort aktualisieren');
   if (!available()) throw new HttpError(400, 'Kein Update verfügbar');
-  const req = { version: st.latest, channel: channel(), from: cfg.VERSION, at: Date.now(), reason };
+  const req = { version: st.latest, channel: st.channel || channel(), from: cfg.VERSION, at: Date.now(), reason };
   fs.writeFileSync(path.join(cfg.HOME_DIR, 'update-request.json'), JSON.stringify(req, null, 2));
   log(`Update auf ${st.latest} angestoßen (${reason}) – Server beendet sich, der Starter installiert die neue Version`);
   setTimeout(() => deps.exit(UPDATE_CODE), 800);

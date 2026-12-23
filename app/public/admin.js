@@ -3383,14 +3383,15 @@
     $('#upMode').value = u.setting;
     $('#upHint').checked = !!u.hint;
     const parts = [`installiert ${u.current}`];
-    if (u.latest) parts.push(`im Kanal ${u.channel}: ${u.latest}`);
+    if (u.latest) parts.push(`im Kanal ${u.usedChannel || u.channel}: ${u.latest}`);
+    if (u.fallback) parts.push(`noch keine stabile Version (${u.channel}) – verwende ${u.usedChannel}, bis es eine Freigabe gibt`);
     if (u.error) parts.push(u.error);
     if (u.checkedAt) parts.push(`geprüft ${fmtAgo(u.checkedAt)}`);
     $('#upInfo').textContent = parts.join(' · ');
     $('#upExplain').innerHTML = win
       ? '„Automatisch“ aktualisiert nur, wenn der Stream nicht läuft, die Warteschlange leer ist und seit 30 Minuten kein Alert kam. Ist die Verwaltung offen, wird vorher gefragt. „Später“ erinnert nach 24 Stunden.'
         + (u.result && u.result.status === 'zurueck' ? `<br><span class="warn-text">⚠ Letztes Update auf ${esc(u.result.version)} ist nicht gestartet – zurück auf ${esc(u.result.active)}.</span>` : '')
-      : 'Docker/Unraid: Der Server aktualisiert sich nicht selbst – bei einer neuen Version erscheint oben ein Hinweis. Kanal = das Tag deines Containers (:latest oder :beta).';
+      : 'Docker/Unraid: Der Server aktualisiert sich nicht selbst – bei einer neuen Version erscheint oben ein Hinweis. Kanal = das Tag deines Containers (Standard :latest; solange es noch keine Freigabe gibt, :beta eintragen).';
   }
   const upSave = async (body) => {
     try { await api('POST', '/api/update', { act: 'settings', ...body }); toast('Gespeichert'); loadUpdate(); refreshState(); } catch (e) { fail(e); }

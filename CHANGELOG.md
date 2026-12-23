@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.3 – 2026-12-23 (dev)
+
+- **`latest` ist überall der Standard-Kanal:** Windows-Installer (Neuinstallation), Starter, Update-Prüfung unter
+  Windows und Docker/Unraid, Doku. Bestehende Windows-Installationen behalten ihren gewählten Kanal
+- **Rückfall auf beta, solange es noch keine latest-Freigabe gibt:** Installer, Starter (`AlertServer.cmd update`) und
+  Update-Prüfung nehmen dann automatisch `beta` und zeigen einen Hinweis („noch keine stabile Version“). Nach der
+  ersten Freigabe greift `latest` von selbst. Docker/Unraid: bis dahin `:beta` im Template eintragen
+- Doku-Abgleich vor dem Build: keine Änderungen (Streamer.bot-Doku dc78228, `@streamerbot/client` 2.0.2)
+
 ## 0.7.2 – 2026-12-23 (beta)
 
 - **Fehler behoben:** Die Standard-Position aus der widget.json (`"layout"`, ausgelegt auf 1920 × 1080) wird jetzt auf

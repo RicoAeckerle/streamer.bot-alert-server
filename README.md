@@ -85,14 +85,15 @@ Das Image ist öffentlich: `ghcr.io/ricoaeckerle/streamer.bot-alert-server` – 
 
 | Tag | Inhalt | Für wen |
 |---|---|---|
-| `latest` | ausdrücklich freigegebene Version | alle (Standard im Unraid-Template) |
+| `latest` | ausdrücklich freigegebene Version | alle (**Standard** überall: Unraid-Template, Compose, Windows-Installer, Update-Prüfung) |
 | `beta` | zuletzt als nutzbar bestätigte Version | wer neue Funktionen früher möchte |
 | `dev` | immer der neueste Build, ungetestet | Entwicklung und Tests |
 | `0.1.0` … | eine feste Version | wer nichts automatisch aktualisieren will |
 
 > [!NOTE]
 > Solange es noch keine freigegebene Version gibt, existiert `latest` noch nicht. Dann im Template oder in der
-> Compose-Datei `:dev` bzw. `:beta` eintragen.
+> Compose-Datei `:beta` (bzw. `:dev`) eintragen. Der Windows-Installer und die Update-Prüfung nehmen in diesem Fall
+> von selbst `beta` und wechseln nach der ersten Freigabe automatisch auf `latest`.
 
 ## Installation auf Unraid
 
@@ -175,7 +176,7 @@ Für einen Windows-PC ohne Server – z. B. direkt auf dem Stream-PC:
 1. **[`AlertServer-Installieren.cmd`](windows/AlertServer-Installieren.cmd)** herunterladen (hängt auch an jedem
    Release) und doppelklicken. Windows fragt nach Administratorrechten; beim ersten Mal kommt die SmartScreen-Warnung
    „Unbekannter Herausgeber“ → *Weitere Informationen → Trotzdem ausführen* (das Skript ist nicht signiert).
-2. Der Installer lädt das aktuelle Installationsskript von GitHub und fragt **Kanal** (`latest`, `beta` oder `dev`),
+2. Der Installer lädt das aktuelle Installationsskript von GitHub und fragt **Kanal** (`latest` = Standard, `beta` oder `dev`; ohne latest-Freigabe wird vorerst `beta` installiert),
    **Port** (8787), **Datenordner** (`C:\AlertServer\daten`) und das **Admin-Passwort** (leer = eines erzeugen).
 3. Er installiert ein **portables Node.js 22** (kein Docker, kein WSL), die Version des Kanals, eine **Windows-Aufgabe**
    (startet beim Systemstart, schon vor der Anmeldung, Neustart bei Absturz), auf Wunsch eine **Firewall-Regel nur

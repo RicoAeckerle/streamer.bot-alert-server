@@ -68,8 +68,16 @@ function download(url, max = 200 * 1048576) {
   });
 }
 async function channelVersion(channel) {
-  const b = BRANCH[channel] || 'beta';
-  const pkg = JSON.parse((await download(`https://raw.githubusercontent.com/${REPO}/${b}/package.json`, 1e6)).toString('utf8'));
+  const b = BRANCH[channel] || 'latest';
+  let pkg;
+  try {
+    pkg = JSON.parse((await download(`https://raw.githubusercontent.com/${REPO}/${b}/package.json`, 1e6)).toString('utf8'));
+  } catch (e) {
+    // latest gibt es erst nach der ersten Freigabe – bis dahin beta
+    if (b !== 'latest' || !/HTTP 404/.test(e.message)) throw e;
+    console.log('Kanal latest: noch keine stabile Version – verwende beta');
+    pkg = JSON.parse((await download(`https://raw.githubusercontent.com/${REPO}/beta/package.json`, 1e6)).toString('utf8'));
+  }
   return String(pkg.version || '');
 }
 /** Version laden und nach app\<version> entpacken (nur, wenn noch nicht vorhanden) */
@@ -174,7 +182,7 @@ async function run() {
     if (!c.active || !fs.existsSync(path.join(appDir(c.active), 'app', 'server.js'))) { log('Keine installierte Version gefunden – bitte den Installer erneut ausführen'); await sleep(60000); continue; }
     const env = {
       ...process.env, DATA_DIR: c.dataDir, PORT: String(c.port || 8787), ALERT_SERVER_MODE: 'windows', ALERT_SERVER_HOME: HOME,
-      ALERT_SERVER_CHANNEL: c.channel || 'beta', ALERT_SERVER_PARENT_PID: String(process.pid),
+      ALERT_SERVER_CHANNEL: c.channel || 'latest', ALERT_SERVER_PARENT_PID: String(process.pid),
     };
     delete env.ALERT_SERVER_CHILD;
     log(`Starte Alert-Server ${c.active} (Port ${c.port || 8787}, Daten ${c.dataDir})`);
@@ -232,7 +240,7 @@ function stopAll() {
 }
 async function cmdUpdate() {
   const c = conf();
-  const v = await channelVersion(c.channel || 'beta');
+  const v = await channelVersion(c.channel || 'latest');
   console.log(`Installiert: ${c.active} · Kanal ${c.channel}: ${v}`);
   if (!v || cmpVersion(v, c.active) <= 0) { console.log('Alles aktuell.'); return; }
   await installVersion(v);

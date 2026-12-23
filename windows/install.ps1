@@ -57,7 +57,7 @@ if (Test-Path "$HomeDir\alertserver.json") {
   Say "Vorhandene Installation gefunden (Version $($existing.active), Kanal $($existing.channel)) – wird repariert/aktualisiert, Daten bleiben." Green
   Say ''
 }
-$defChannel = if ($existing) { $existing.channel } else { 'beta' }
+$defChannel = if ($existing -and $existing.channel) { $existing.channel } else { 'latest' }
 $defPort = if ($existing) { [string]$existing.port } else { '8787' }
 $defData = if ($existing) { $existing.dataDir } else { "$HomeDir\daten" }
 
@@ -65,6 +65,11 @@ do {
   $channel = (Ask 'Kanal (latest = stabil, beta, dev = neuester Build zum Testen)' $defChannel).ToLower()
   if (-not $Branch.ContainsKey($channel)) { Say 'Bitte latest, beta oder dev eingeben.' Red; continue }
   $version = Get-ChannelVersion $channel
+  # latest gibt es erst nach der ersten Freigabe – bis dahin beta (der Kanal bleibt latest und greift später von selbst)
+  if ($channel -eq 'latest' -and (-not $version -or [version]($version -replace '-.*$', '') -lt $MinVersion)) {
+    $beta = Get-ChannelVersion 'beta'
+    if ($beta) { Say 'Noch keine stabile Version (latest) – verwende beta, bis es eine Freigabe gibt.' Yellow; $version = $beta }
+  }
   if (-not $version) { Say "Im Kanal „$channel“ gibt es noch keine Version – bitte einen anderen wählen." Red; $channel = $null; continue }
   if ([version]($version -replace '-.*$', '') -lt $MinVersion) {
     Say "Kanal „$channel“ hat Version $version – die Windows-Installation braucht mindestens $MinVersion. Bitte „dev“ wählen oder später erneut versuchen." Red
