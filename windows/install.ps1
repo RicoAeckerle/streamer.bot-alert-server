@@ -1,11 +1,12 @@
 ﻿# Alert-Server – Installation unter Windows (ohne Docker)
-# Wird von „AlertServer-Installieren.cmd“ frisch von GitHub geladen und mit Administratorrechten ausgeführt.
+# Wird von »AlertServer-Installieren.cmd« frisch von GitHub geladen und mit Administratorrechten ausgeführt.
 # Erneut ausführen = reparieren/aktualisieren (Daten und Einstellungen bleiben).
 #
 #   - portables Node.js 22 (nodejs.org) in <Ordner>\node
 #   - Alert-Server-Version des gewählten Kanals (latest / beta / dev) in <Ordner>\app\<version>
-#   - Windows-Aufgabe „Alert-Server“: startet beim Systemstart (vor der Anmeldung), Neustart bei Absturz
-#   - Firewall-Regel nur im Netzwerkprofil „Privat“ (nach Rückfrage)
+#   - Windows-Aufgabe »Alert-Server«: startet beim Systemstart (vor der Anmeldung), Neustart bei Absturz
+#   - Firewall-Regel für die gewählten Netzwerkprofile (Standard nur »Privat«, »Domäne«/»Öffentlich« nach Rückfrage)
+#   Hinweis: In Texten in "…" KEINE Anführungszeichen „ “ ” verwenden – PowerShell liest sie wie " (deshalb »…«).
 #   - Verknüpfungen auf dem Desktop und im Startmenü
 #Requires -Version 5.1
 $ErrorActionPreference = 'Stop'
@@ -70,9 +71,9 @@ do {
     $beta = Get-ChannelVersion 'beta'
     if ($beta) { Say 'Noch keine stabile Version (latest) – verwende beta, bis es eine Freigabe gibt.' Yellow; $version = $beta }
   }
-  if (-not $version) { Say "Im Kanal „$channel“ gibt es noch keine Version – bitte einen anderen wählen." Red; $channel = $null; continue }
+  if (-not $version) { Say "Im Kanal »$channel« gibt es noch keine Version – bitte einen anderen wählen." Red; $channel = $null; continue }
   if ([version]($version -replace '-.*$', '') -lt $MinVersion) {
-    Say "Kanal „$channel“ hat Version $version – die Windows-Installation braucht mindestens $MinVersion. Bitte „dev“ wählen oder später erneut versuchen." Red
+    Say "Kanal »$channel« hat Version $version – die Windows-Installation braucht mindestens $MinVersion. Bitte »dev« wählen oder später erneut versuchen." Red
     $channel = $null; continue
   }
 } while (-not $channel)
@@ -92,7 +93,13 @@ if ([string]::IsNullOrEmpty($password) -and -not $hasPw) {
   $generated = $true
 }
 if ($password -and $password.Length -lt 6) { throw 'Das Passwort muss mindestens 6 Zeichen haben.' }
-$firewall = YesNo "Windows-Firewall für Port $port öffnen – nur im Netzwerkprofil „Privat“ (Heimnetz)?" $true
+# Firewall: unabhängig von den Netzwerkadaptern – Profile einzeln wählen
+Say "Windows-Firewall für Port ${port}:"
+$fwProfiles = @()
+if (YesNo '  Im Netzwerkprofil »Privat« (Heimnetz) öffnen?' $true) { $fwProfiles += 'Private' }
+if (YesNo '  Auch im Profil »Domäne« (Firmennetz mit Domäne) öffnen?' $false) { $fwProfiles += 'Domain' }
+Say '  »Öffentlich« nur in einem vertrauenswürdigen Netz öffnen – sonst können fremde Geräte im selben Netz zugreifen.' Yellow
+if (YesNo '  Auch im Profil »Öffentlich« öffnen?' $false) { $fwProfiles += 'Public' }
 Say ''
 
 # ---------------------------------------------------------------- Laufenden Server anhalten (Reparatur/Update)
@@ -174,15 +181,15 @@ Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Pr
   -Description 'Alert-Server für Streamer.bot (startet beim Systemstart)' -Force | Out-Null
 Start-ScheduledTask -TaskName $TaskName
 
-# ---------------------------------------------------------------- Firewall (nur „Privat“)
+# ---------------------------------------------------------------- Firewall (gewählte Profile)
 Get-NetFirewallRule -DisplayName 'Alert-Server*' -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue
-if ($firewall) {
-  New-NetFirewallRule -DisplayName "Alert-Server (TCP $port)" -Description 'Alert-Server: Zugriff aus dem Heimnetz (nur Profil Privat)' `
-    -Direction Inbound -Protocol TCP -LocalPort ([int]$port) -Profile Private -Action Allow -Program $node | Out-Null
-  $public = Get-NetConnectionProfile -ErrorAction SilentlyContinue | Where-Object { $_.NetworkCategory -eq 'Public' }
-  if ($public) {
-    Say "Hinweis: Dein Netzwerk „$($public[0].Name)“ ist als „Öffentlich“ eingestuft – andere Geräte erreichen den Server erst, wenn es auf „Privat“ steht (Einstellungen → Netzwerk → Eigenschaften)." Yellow
-  }
+if ($fwProfiles.Count -gt 0) {
+  $fwNames = ($fwProfiles | ForEach-Object { @{ Private = 'Privat'; Domain = 'Domäne'; Public = 'Öffentlich' }[$_] }) -join ', '
+  New-NetFirewallRule -DisplayName "Alert-Server (TCP $port)" -Description "Alert-Server: eingehender Zugriff (Profile: $fwNames)" `
+    -Direction Inbound -Protocol TCP -LocalPort ([int]$port) -Profile ([string[]]$fwProfiles) -Action Allow -Program $node | Out-Null
+  Say "Firewall-Regel angelegt (Profile: $fwNames)." Green
+} else {
+  Say 'Keine Firewall-Regel angelegt – andere Geräte erreichen den Server erst, wenn du den Port selbst freigibst.' Yellow
 }
 
 # ---------------------------------------------------------------- Verknüpfungen

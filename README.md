@@ -179,8 +179,9 @@ Für einen Windows-PC ohne Server – z. B. direkt auf dem Stream-PC:
 2. Der Installer lädt das aktuelle Installationsskript von GitHub und fragt **Kanal** (`latest` = Standard, `beta` oder `dev`; ohne latest-Freigabe wird vorerst `beta` installiert),
    **Port** (8787), **Datenordner** (`C:\AlertServer\daten`) und das **Admin-Passwort** (leer = eines erzeugen).
 3. Er installiert ein **portables Node.js 22** (kein Docker, kein WSL), die Version des Kanals, eine **Windows-Aufgabe**
-   (startet beim Systemstart, schon vor der Anmeldung, Neustart bei Absturz), auf Wunsch eine **Firewall-Regel nur
-   für das Netzwerkprofil „Privat“** und Verknüpfungen: Desktop „Alert-Server Verwaltung“, Startmenü „Alert-Server“ mit
+   (startet beim Systemstart, schon vor der Anmeldung, Neustart bei Absturz), eine **Firewall-Regel** für die
+   gewählten Netzwerkprofile (Vorgabe: nur **„Privat“**; „Domäne“ und „Öffentlich“ fragt er einzeln, Vorgabe Nein) und
+   Verknüpfungen: Desktop „Alert-Server Verwaltung“, Startmenü „Alert-Server“ mit
    Aktualisieren, Starten, Stoppen, Neu starten, Status, Passwort ändern/zurücksetzen, Protokolle, Deinstallieren.
 4. Erneut ausführen = reparieren/aktualisieren – Daten und Einstellungen bleiben.
 

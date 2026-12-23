@@ -9,6 +9,7 @@
 3. **Bauen:** Erst wenn Rico „bauen“ sagt, wird alles aus „Geplant“ umgesetzt, getestet und **im selben Schritt**
    als Version auf GitHub erstellt (Push auf `release` → Tag, Release, Image `:VERSION` + `:dev`).
    Vor jedem Build: Streamer.bot-Doku abgleichen (`tools/update-sb-docs.js`, siehe Kopf der Datei) – Änderungen ins CHANGELOG.
+   Und `npm run check` (u. a. `tools/check-ps1.js`: keine „ “ in PowerShell-Texten, BOM, CRLF).
 4. **Danach:** Umgesetzte Punkte wandern ins CHANGELOG, diese Liste wird geleert.
 5. **Immer mitdenken:** Bei jeder Änderung prüfen, ob **Docker/Unraid** und die **Windows-Installation** betroffen sind
    (neue Einstellungen/Umgebungsvariablen, neue Dateien in `/data`, Start-Voraussetzungen, Ports, Node-Version) –
@@ -18,7 +19,7 @@ Tags: `dev` = neuester Build · `beta` = von Rico bestätigt · `latest` = nur a
 
 ---
 
-## Nächste Version: 0.7.4
+## Nächste Version: 0.7.5
 
 ## Geplant (noch nicht umgesetzt)
 

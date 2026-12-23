@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.4 – 2026-12-23 (dev)
+
+- **Windows-Installer: Abbruch bei der Firewall behoben.** PowerShell liest die deutschen Anführungszeichen „ “ wie `"`;
+  dadurch endeten Texte mitten im Satz (z. B. Abbruch mit „Cannot bind parameter 'ForegroundColor'“ bei einem als
+  „Öffentlich“ eingestuften Netzwerk, Firewall-Frage ohne „Privat“). In den Skripten stehen jetzt »…«
+- **Firewall-Profile einzeln wählbar, unabhängig von den Netzwerkadaptern:** „Privat“ (Vorgabe Ja), „Domäne“ und
+  „Öffentlich“ (Vorgabe Nein, mit Hinweis); eine Regel für genau die gewählten Profile. Die Abfrage der verbundenen
+  Netzwerke entfällt
+- Neue Prüfung `tools/check-ps1.js` (in `npm run check`, läuft vor jedem Build): findet solche Anführungszeichen in
+  `windows/*.ps1` und prüft UTF-8 mit BOM und CRLF; außerdem Syntaxprüfung von `windows/starter.js`
+- Doku-Abgleich vor dem Build: keine Änderungen (Streamer.bot-Doku dc78228, `@streamerbot/client` 2.0.2)
+
 ## 0.7.3 – 2026-12-23 (beta)
 
 - **`latest` ist überall der Standard-Kanal:** Windows-Installer (Neuinstallation), Starter, Update-Prüfung unter

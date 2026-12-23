@@ -38,8 +38,10 @@
 
 ## Windows-Installation
 
-- Die Firewall-Regel des Installers gilt **nur für das Netzwerkprofil „Privat“** – im Profil „Öffentlich“ (z. B. fremdes
-  WLAN) ist der Server von außen nicht erreichbar. Das Heimnetz unter Windows auf „Privat“ stellen.
+- Die Firewall-Regel des Installers gilt standardmäßig **nur für das Netzwerkprofil „Privat“** – im Profil „Öffentlich“
+  (z. B. fremdes WLAN) ist der Server dann von außen nicht erreichbar. Das Heimnetz unter Windows auf „Privat“ stellen.
+  „Domäne“ und „Öffentlich“ fragt der Installer einzeln ab (Vorgabe Nein); „Öffentlich“ **nur in einem vertrauenswürdigen
+  Netz** öffnen.
 - Ohne Passwort (nach „Passwort zurücksetzen“) kann ein neues nur **am PC selbst** (`localhost`) vergeben werden.
 - Der Server läuft als Windows-Aufgabe mit dem Konto SYSTEM; Programm und Daten liegen in `C:\AlertServer`.
 
