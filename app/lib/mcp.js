@@ -7,6 +7,7 @@
  * - Zugriff nur mit Zugangsschlüssel (Authorization: Bearer …) und nur aus ALLOWED_NETWORKS.
  * - Vor jeder Änderung wird automatisch eine Sicherung angelegt (backups.js), jede Aktion wird protokolliert.
  */
+const canvasMod = require('./canvas');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -154,10 +155,15 @@ const S = {
   bool: (description) => ({ type: 'boolean', description }),
   obj: (description, properties = {}, extra = {}) => ({ type: 'object', description, properties, ...extra }),
 };
-const POS = S.obj('Mittelpunkt auf der 1920x1080-Leinwand und Größe in Prozent', {
-  x: S.num('X des Mittelpunkts in Pixeln (0–1920, Mitte 960)'),
-  y: S.num('Y des Mittelpunkts in Pixeln (0–1080, Mitte 540)'),
-  scale: S.num('Größe in Prozent (5–400, 100 = Originalgröße)'),
+const POS = S.obj('Mittelpunkt auf der Leinwand (Pixel, Standard 1920x1080 – siehe server_info.canvas bzw. get_overlay.canvas) und Größe in Prozent', {
+  x: S.num('X des Mittelpunkts in Pixeln (bei 1920x1080: Mitte 960)'),
+  y: S.num('Y des Mittelpunkts in Pixeln (bei 1920x1080: Mitte 540)'),
+  scale: S.num('Zoom in Prozent (100 = Originalgröße; über 100 wird hochskaliert und ggf. unscharf)'),
+});
+const POS_MEDIA = S.obj('Mittelpunkt x/y auf der Leinwand des Overlays (Pixel) und Größe: w/h in Pixeln (feste Größe) oder scale in % der Originalgröße', {
+  x: S.num('X des Mittelpunkts in Pixeln'), y: S.num('Y des Mittelpunkts in Pixeln'),
+  w: S.num('Breite in Pixeln (zusammen mit h)'), h: S.num('Höhe in Pixeln (zusammen mit w)'),
+  scale: S.num('Größe in % der Originalgröße, wenn w/h fehlen'), lock: S.bool('Seitenverhältnis beim Skalieren in der Verwaltung beibehalten (Standard true)'),
 });
 const ALERT_FIELDS = {
   name: S.str('Name = alertName aus Streamer.bot (a–z, 0–9, - und _), z.B. "follow"'),
@@ -199,7 +205,7 @@ const TOOLS = [
     description: 'Version, Leinwand, freigeschaltete Stufe, Anzahl Alerts/Medien/Widgets und Hinweise. Zuerst aufrufen.',
     inputSchema: S.obj('', {}),
     run: () => ({
-      version: deps.version, canvas: { width: 1920, height: 1080 },
+      version: deps.version, canvas: { width: canvasMod.central().w, height: canvasMod.central().h, perOverlay: canvasMod.individual() },
       access: { level: settings.level, levelLabel: LEVEL_LABEL[settings.level], liveActions: !!settings.live },
       counts: { alerts: deps.alerts.list().length, media: deps.media.list().length, widgets: deps.widgets.list().length },
       docs: DOCS.map((d) => d.uri),
@@ -512,10 +518,10 @@ const TOOLS = [
   },
   {
     name: 'add_overlay_media', level: 'edit', title: 'Medium zu Overlay hinzufügen', annotations: WR,
-    description: 'Bild, Video oder Ton aus den Medien direkt in ein Overlay einfügen (ohne Widget), z.B. einen animierten Rahmen. layout = Mittelpunkt x/y auf 1920x1080 und Größe in % der Originalgröße. opts: { start: "immer"|"link" (Start per Link: /medium/<name>/start|stop|toggle), mode: Bild "immer"|"endlos-pause"|"anzahl"|"anzahl-pause", Video/Ton "endlos"|"endlos-pause"|"anzahl"|"anzahl-pause", count (Anzahl), pause (s), duration (s, Anzeigedauer für Bilder), fadeIn (s), fadeOut (s), end: "ausblenden"|"stehen", sound (Video: Ton an, Standard false), volume 0–100, opacity 0–100 }',
+    description: 'Bild, Video oder Ton aus den Medien direkt in ein Overlay einfügen (ohne Widget), z.B. einen animierten Rahmen. layout = Mittelpunkt x/y auf der Leinwand des Overlays und Größe (w/h in Pixeln oder scale in % der Originalgröße; ohne Angabe: Originalgröße, mittig). opts: { start: "immer"|"link" (Start per Link: /medium/<name>/start|stop|toggle), mode: Bild "immer"|"endlos-pause"|"anzahl"|"anzahl-pause", Video/Ton "endlos"|"endlos-pause"|"anzahl"|"anzahl-pause", count (Anzahl), pause (s), duration (s, Anzeigedauer für Bilder), fadeIn (s), fadeOut (s), end: "ausblenden"|"stehen", sound (Video: Ton an, Standard false), volume 0–100, opacity 0–100 }',
     inputSchema: S.obj('', {
       overlay: S.str('Overlay-Name'), file: S.str('Dateiname aus den Medien'), name: S.str('Name für Links (a–z, 0–9, -), Standard: Dateiname'),
-      layout: POS, layer: ITEM_FIELDS.layer, order: ITEM_FIELDS.order, opts: S_OBJ('Abspiel-Einstellungen, siehe Beschreibung'),
+      layout: POS_MEDIA, layer: ITEM_FIELDS.layer, order: ITEM_FIELDS.order, opts: S_OBJ('Abspiel-Einstellungen, siehe Beschreibung'),
     }, { required: ['overlay', 'file'] }),
     run: (a) => {
       const backupId = backup('add_overlay_media', `Overlay „${a.overlay}“: Medium ${a.file} hinzugefügt`, [{ path: overlayFile() }]);
@@ -528,7 +534,7 @@ const TOOLS = [
     description: 'Ein Medium in einem Overlay ändern (iid aus get_overlay, dort kind: "media"): file, name, layout, layer, order, opts (werden zusammengeführt). Entfernen mit remove_overlay_widget. opts: { start: "immer"|"link" (Start per Link: /medium/<name>/start|stop|toggle), mode: Bild "immer"|"endlos-pause"|"anzahl"|"anzahl-pause", Video/Ton "endlos"|"endlos-pause"|"anzahl"|"anzahl-pause", count (Anzahl), pause (s), duration (s, Anzeigedauer für Bilder), fadeIn (s), fadeOut (s), end: "ausblenden"|"stehen", sound (Video: Ton an, Standard false), volume 0–100, opacity 0–100 }',
     inputSchema: S.obj('', {
       overlay: S.str('Overlay-Name'), iid: S.str('ID des Mediums im Overlay'), file: S.str('neue Datei'), name: S.str('neuer Name für Links'),
-      layout: POS, layer: ITEM_FIELDS.layer, order: ITEM_FIELDS.order, opts: S_OBJ('Abspiel-Einstellungen (nur geänderte)'),
+      layout: POS_MEDIA, layer: ITEM_FIELDS.layer, order: ITEM_FIELDS.order, opts: S_OBJ('Abspiel-Einstellungen (nur geänderte)'),
     }, { required: ['overlay', 'iid'] }),
     run: (a) => {
       const backupId = backup('update_overlay_media', `Overlay „${a.overlay}“: Medium ${a.iid} geändert`, [{ path: overlayFile() }]);
@@ -538,15 +544,15 @@ const TOOLS = [
   },
   {
     name: 'update_overlay_widget', level: 'edit', title: 'Widget im Overlay ändern', annotations: WR,
-    description: 'Eine Widget-Instanz in einem Overlay ändern: settings überschreibt einzelne Felder, inherit setzt Felder zurück auf den Wert des Widgets, layout wird zusammengeführt. iid aus get_overlay (dort: overrides = überschriebene Felder).',
+    description: 'Eine Widget-Instanz in einem Overlay ändern: settings überschreibt einzelne Felder, inherit setzt Felder zurück auf den Wert des Widgets, layout wird zusammengeführt, inheritLayout = Position und Größe wie im Widget (auch spätere Änderungen). Dynamische Widgets (widget.json "size", z.B. Chat) ändern ihre Größe über die Größenfelder in settings statt über scale. iid aus get_overlay (dort: overrides = überschriebene Felder).',
     inputSchema: S.obj('', {
       overlay: S.str('Overlay-Name'), iid: S.str('Instanz-ID'), settings: ITEM_FIELDS.settings,
       inherit: { type: 'array', items: { type: 'string' }, description: 'Feldnamen, die wieder vom Widget geerbt werden sollen' },
-      layout: POS, layer: ITEM_FIELDS.layer, order: ITEM_FIELDS.order,
+      layout: POS, layer: ITEM_FIELDS.layer, order: ITEM_FIELDS.order, inheritLayout: S.bool('Position und Größe wie im Widget'),
     }, { required: ['overlay', 'iid'] }),
     run: (a) => {
       const backupId = backup('update_overlay_widget', `Overlay „${a.overlay}“: Instanz ${a.iid} geändert`, [{ path: overlayFile() }]);
-      const o = deps.overlays.updateItem(needArg(a, 'overlay'), needArg(a, 'iid'), { settings: a.settings, inherit: a.inherit, layout: a.layout, layer: a.layer, order: a.order });
+      const o = deps.overlays.updateItem(needArg(a, 'overlay'), needArg(a, 'iid'), { settings: a.settings, inherit: a.inherit, layout: a.layout, layer: a.layer, order: a.order, inheritLayout: a.inheritLayout });
       return { item: o.items.find((i) => i.iid === a.iid), backupId };
     },
   },
@@ -823,14 +829,14 @@ Vorgehen:
   },
 ];
 
-const INSTRUCTIONS = `Streamer.bot Alert-Server: selbst gehosteter Alert-Dienst für OBS (eine Browserquelle, Leinwand 1920x1080).
+const INSTRUCTIONS = `Streamer.bot Alert-Server: selbst gehosteter Alert-Dienst für OBS (eine Browserquelle, Leinwand standardmäßig 1920x1080 – siehe server_info.canvas).
 - Alerts: Medium (Video/Sound/Bild/HTML) + Text-Vorlage mit Variablen aus Streamer.bot ({user}, {user|Ersatz}, **hervorheben**). Laufen in einer Warteschlange.
 - HTML-Alerts: HTML-Datei in den Medien, im Alert anhaken, Werte über htmlParams ("name={user}&count={count}") oder AlertServer.vars.
 - Widgets: HTML/JS-Overlays in den Ebenen background (z.B. Intro, Abspann) und persistent (z.B. Rahmen), laufen parallel unter den Alerts.
 - Overlays: Zusammenstellungen für je eine OBS-Browserquelle (/overlay = "standard", /overlay/<name>), z.B. eins pro Szene.
   Jede Widget-Instanz im Overlay hat eigene Einstellungen, Position, Ebene, Reihenfolge; Alerts pro Overlay an/aus.
   Einzelnes Widget mit Standard-Einstellungen: /widget/<id>/view. Eingebaut: "chat" und "chat-gifs" (Chat aus Streamer.bot).
-- Position/Größe: Mittelpunkt x/y auf 1920x1080 und scale in Prozent.
+- Position/Größe: Mittelpunkt x/y in Pixeln auf der Leinwand und scale in Prozent (Medien im Overlay auch w/h in Pixeln). Nicht über 100 % der Originalgröße skalieren, wenn es nicht gewünscht ist.
 - Zeitangaben in Sekunden.
 Arbeitsweise: zuerst server_info aufrufen. Vor dem Bauen von Widgets/HTML-Alerts die Ressourcen alertserver://docs/widgets und alertserver://docs/overlay-typen lesen.
 Was erlaubt ist, legt der Nutzer in der Verwaltung fest (Stufe ${'${level}'}); nicht erlaubte Werkzeuge erscheinen nicht. Jede Änderung legt eine Sicherung an.

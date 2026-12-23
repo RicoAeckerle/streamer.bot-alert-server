@@ -18,7 +18,7 @@ Tags: `dev` = neuester Build · `beta` = von Rico bestätigt · `latest` = nur a
 
 ---
 
-## Nächste Version: 0.7.1
+## Nächste Version: 0.7.2
 
 ## Geplant (noch nicht umgesetzt)
 
@@ -32,3 +32,5 @@ _– noch nichts –_
 - 0.6.4: „Neu von Streamer.bot“ mit echten Ereignissen; Archiv nach „Stream offline“ (30 min) beim echten Streamende
 - 0.6.4: Pause/Ton aus mit dem echten Credits-Widget in der Vorschau
 - 0.7.0: Windows-Installer auf einem echten Windows-PC (Installation, Firewall, Aufgabe, Verknüpfungen, Update, Rückfall, Deinstallieren)
+- 0.7.1: Positionieren in echten Overlays (Chat größer ziehen, Medien mit Schloss, Warnung über 100 %); Leinwand
+  ≠ 1920 × 1080 mit passender OBS-Browserquelle; das Credits-Widget ggf. um `"size"` ergänzen

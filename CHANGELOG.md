@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.7.1 – 2026-12-23 (dev)
+
+- **Größe ändern an Ecken und Seiten:** In allen Vorschauen (Overlay, Widget-Einzelansicht, Alert-Editor) hat jedes
+  Element 8 Griffe; die gegenüberliegende Ecke bzw. Seite bleibt stehen (Alt = von der Mitte aus, Strg = ohne Einrasten,
+  Shift = Schloss vorübergehend umkehren). Einrasten bleibt
+- **Dynamische Widgets werden größer statt gezoomt:** Mit `"size": { "w": "breite", "h": "hoehe" }` in der widget.json
+  ändert das Ziehen die Größenfelder (im Overlay als Überschreibung der Instanz), z. B. beim Chat und bei den Chat-GIFs.
+  Widgets ohne `size` werden proportional gezoomt
+- **Medien im Overlay mit fester Größe in Pixeln:** Schloss standardmäßig zu (Seitenverhältnis bleibt), offen = frei
+  verzerren
+- **Alert-Text mit fester Breite:** Seiten links/rechts ändern die Breite, die Höhe ergibt sich aus dem Text
+- **X, Y, Breite, Höhe in Pixeln** (X/Y = linke obere Ecke wie in OBS) mit Schloss in jeder Positionszeile; Beschriftung
+  am Rahmen nur noch beim Größe ändern („B × H“), beim Ziehen eine Anzeige oben links in der Vorschau
+- **„Position und Größe wie im Widget“** pro Instanz im Overlay (übernimmt auch spätere Änderungen am Widget)
+- **Leinwand (Auflösung) einstellbar** unter Einrichtung → Leinwand: 1920 × 1080 (Standard), 1280 × 720, 2560 × 1440,
+  3840 × 2160, Hochformat oder eigene; beim Ändern auf Wunsch Positionen und Größen mit umrechnen. Optional „Auflösung
+  pro Overlay einstellbar“ (dann auch pro Widget-Einzelansicht). Alerts bleiben auf der zentralen Leinwand und werden in
+  größeren Overlays mittig in Originalgröße gezeigt, in kleineren verkleinert. Webansichten passen eingebettete Overlays
+  an deren Auflösung an. Neue Datei `config/canvas.json` (in der Sicherung enthalten) – die OBS-Browserquelle sollte so
+  groß sein wie die Leinwand
+- **Einfügen in Originalgröße, mittig:** Medien und Widgets mit fester Auflösung werden nie automatisch vergrößert; ist
+  das Overlay kleiner, werden sie passend verkleinert
+- **Warnung über 100 %:** Wird ein Element über seine Originalgröße gezogen, erscheint ein Warnzeichen am Rahmen und ein
+  Hinweis an der Positionszeile: „Ignorieren“ blendet ihn für dieses Element aus, „Bestätigen“ lässt einen kleinen Punkt
+- KI-Werkzeuge: Leinwand in `server_info`, Medien-Layout mit `w`/`h`/`lock`, `update_overlay_widget` mit `inheritLayout`;
+  Doku (widgets, KI-Prompt, MCP) um `size` ergänzt
+- Docker/Unraid und Windows: keine neuen Umgebungsvariablen oder Ports; nur die neue Datei unter `/data/config`
+- Doku-Abgleich vor dem Build: keine Änderungen (Streamer.bot-Doku dc78228, `@streamerbot/client` 2.0.2)
+
 ## 0.7.0 – 2026-12-22 (dev)
 
 - **Windows-Installation ohne Docker:** `AlertServer-Installieren.cmd` (hängt am Release, lädt das Installationsskript

@@ -13,6 +13,7 @@
     "y": 680,
     "scale": 100
   },
+  "size": { "w": "breite", "h": "hoehe" },
   "fields": {
     "anzeigeDauer": {
       "type": "number",
@@ -72,7 +73,7 @@
       "type": "number",
       "label": "Breite des Chat-Bereichs (px)",
       "min": 100,
-      "max": 1920,
+      "max": 7680,
       "default": 560,
       "group": "Anzeige"
     },
@@ -80,7 +81,7 @@
       "type": "number",
       "label": "Höhe des Chat-Bereichs (px)",
       "min": 60,
-      "max": 1080,
+      "max": 7680,
       "default": 600,
       "group": "Anzeige"
     },

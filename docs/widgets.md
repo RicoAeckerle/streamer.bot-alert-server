@@ -102,7 +102,8 @@ Mindestanforderungen an `index.html`:
 | `startData` | Startdaten, wenn beim Start keine mitgegeben werden | `{}` |
 | `alwaysOn` | läuft immer (kein Starten/Stoppen), z. B. Chat | `false` |
 | `showInMain` | beim Update von 0.3 ins Overlay „standard“ übernehmen | `true` |
-| `layout` | Standard-Position `{ "x": 960, "y": 540, "scale": 100 }` (Mittelpunkt auf 1920 × 1080) für Einzelansicht und neue Instanzen | Mitte |
+| `layout` | Standard-Position `{ "x": 960, "y": 540, "scale": 100 }` (Mittelpunkt in Pixeln auf der Leinwand, Standard 1920 × 1080) für Einzelansicht und neue Instanzen | Mitte |
+| `size` | Größenfelder eines **dynamischen** Widgets, z. B. `{ "w": "breite", "h": "hoehe" }` (Felder vom Typ `number`/`range`): Ziehen am Rahmen ändert dann diese Felder (im Overlay als Überschreibung der Instanz) statt zu zoomen – für Inhalte wie Chat, Listen, Text. Ohne `size` wird das Widget beim Ziehen proportional gezoomt. Ab Server 0.7.1 | – |
 | `fields` | Einstellungen, die in der Verwaltung als Formular erscheinen | `{}` |
 | `streamerbot` | Streamer.bot-Ereignisse, die das Widget live bekommt, z. B. `["Twitch.Follow"]` | `[]` |
 | `help` | Anleitung im Widget-Ordner (z. B. `"info.html"`): Knopf „ℹ️ Anleitung“ in der Verwaltung | – |
@@ -155,7 +156,7 @@ Eine verschiebbare Liste (`"layout": "rows"`) oder gleich aufgebaute Kästen (`"
     "bild": { "label": "Bild / Video", "add": true, "toggle": true, "titleField": "datei",
       "fields": {
         "datei":  { "type": "media", "label": "Datei", "accept": ["image", "video"] },
-        "breite": { "type": "range", "label": "Breite (px)", "min": 50, "max": 1920, "default": 600 } } }
+        "breite": { "type": "range", "label": "Breite (px)", "min": 50, "max": 3840, "default": 600 } } }
   },
   "items": [
     { "id": "raids", "type": "kategorie", "label": "Raids", "enabled": true, "values": { "titel": "Raids" } },

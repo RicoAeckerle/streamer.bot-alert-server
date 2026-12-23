@@ -20,6 +20,7 @@ const crypto = require('crypto');
 const cfg = require('./config');
 const { HttpError, log, slugName, clampInt, readJson, writeJsonAtomic } = require('./util');
 const media = require('./media');
+const canvasMod = require('./canvas');
 
 const FILE = path.join(cfg.CONFIG_DIR, 'overlays.json');
 const FORMAT = 1;
@@ -125,10 +126,11 @@ function normalizeMediaItem(raw) {
     file,
     mkind: kind,
     name: slugName(raw.name || file.replace(/\.[^.]+$/, '')).slice(0, 40) || 'medium',
-    layout: widgets.normalizeLayout(raw.layout, { x: 960, y: 540, scale: 100 }),
+    layout: widgets.normalizeLayout(raw.layout, { x: 960, y: 540, scale: 100, lock: true }),
     layer: widgets.LAYERS.includes(raw.layer) ? raw.layer : 'persistent',
     order: clampInt(raw.order, -1000, 1000, 0),
     opts: normalizeMediaOpts(raw.opts, kind),
+    sizeNote: ['ignoriert', 'bestaetigt'].includes(raw.sizeNote) ? raw.sizeNote : '',
   };
 }
 
@@ -138,12 +140,15 @@ function normalizeItem(raw) {
   if (!widget || !widgets.exists(widget)) return null;
   const w = widgets.describe(widget);
   const overrides = overridesOf(widget, w, raw);
+  const inherit = raw.inheritLayout === true; // „Position und Größe wie im Widget“
   return {
     iid: /^[a-f0-9]{4,16}$/.test(String(raw.iid || '')) ? String(raw.iid) : iid(),
     widget,
     overrides,
     settings: { ...w.settings, ...overrides }, // wirksam (nur zur Info, wird nicht gespeichert)
-    layout: widgets.normalizeLayout(raw.layout, w.defaultLayout),
+    inheritLayout: inherit,
+    sizeNote: ['ignoriert', 'bestaetigt'].includes(raw.sizeNote) ? raw.sizeNote : '',
+    layout: inherit ? w.layout : widgets.normalizeLayout(raw.layout, w.defaultLayout),
     layer: widgets.LAYERS.includes(raw.layer) ? raw.layer : w.layer,
     order: clampInt(raw.order, -1000, 1000, w.order),
   };
@@ -163,6 +168,9 @@ function get(name) {
   return {
     name: n,
     alerts: o.alerts !== false,
+    ownCanvas: o.canvas || null,
+    canvas: canvasMod.effective(o.canvas), // wirksame Leinwand dieses Overlays
+    alertCanvas: canvasMod.central(), // Alerts sind auf der zentralen Leinwand positioniert
     items: (o.items || []).map(normalizeItem).filter(Boolean),
   };
 }
@@ -237,7 +245,8 @@ function put(name, input = {}) {
     seen.add(it.iid);
     clean.push(it);
   }
-  data.overlays[n] = { alerts: input.alerts !== false, items: clean };
+  const keepCanvas = 'canvas' in input ? (input.canvas ? canvasMod.norm(input.canvas) : null) : (data.overlays[n].canvas || null);
+  data.overlays[n] = { alerts: input.alerts !== false, items: clean, ...(keepCanvas ? { canvas: keepCanvas } : {}) };
   changed();
   return get(n);
 }
@@ -245,8 +254,13 @@ function put(name, input = {}) {
 function addItem(name, widgetId, opts = {}) {
   const o = need(name);
   const w = widgets.describe(slugName(widgetId));
+  // ohne Angabe: wie im Widget; ist die Leinwand des Widgets größer als die des Overlays, mittig und verkleinert (nie vergrößert)
+  const c = o.canvas;
+  const wc = w.canvas || c;
+  const fit = Math.min(1, c.w / wc.w, c.h / wc.h);
+  const base = wc.w === c.w && wc.h === c.h ? w.layout : { x: c.w / 2, y: c.h / 2, scale: Math.round(fit * 1000) / 10 };
   const it = normalizeItem({
-    widget: w.id, overrides: opts.settings || {}, layout: { ...w.layout, ...(opts.layout || {}) },
+    widget: w.id, overrides: opts.settings || {}, layout: { ...base, ...(opts.layout || {}) }, inheritLayout: opts.inheritLayout === true,
     layer: opts.layer || w.layer, order: opts.order ?? w.order,
   });
   return { overlay: put(o.name, { alerts: o.alerts, items: [...o.items, it] }), iid: it.iid };
@@ -263,6 +277,7 @@ function updateItem(name, itemId, changes = {}) {
     ...cur,
     overrides,
     layout: { ...cur.layout, ...(changes.layout || {}) },
+    inheritLayout: typeof changes.inheritLayout === 'boolean' ? changes.inheritLayout : cur.inheritLayout,
     layer: changes.layer || cur.layer,
     order: changes.order ?? cur.order,
   };
@@ -329,7 +344,7 @@ function mediaNames() {
 /** Medium als neues Element einfügen (KI-Schnittstelle) */
 function addMedia(name, file, opts = {}) {
   const o = need(name);
-  const it = normalizeMediaItem({ kind: 'media', file, name: opts.name, layout: opts.layout, layer: opts.layer, order: opts.order, opts: opts.opts });
+  const it = normalizeMediaItem({ kind: 'media', file, name: opts.name, layout: { x: o.canvas.w / 2, y: o.canvas.h / 2, scale: 100, lock: true, ...(opts.layout || {}) }, layer: opts.layer, order: opts.order, opts: opts.opts });
   if (!it) throw new HttpError(400, 'Ungültige Datei – erlaubt sind Bilder, Videos und Töne aus den Medien');
   return { overlay: put(o.name, { alerts: o.alerts, items: [...o.items, it] }), iid: it.iid };
 }
@@ -355,5 +370,5 @@ function reload() {
 
 module.exports = {
   init, get, list, publicList, alertsEnabled, usage, create, rename, remove, put, addItem, updateItem, removeItem,
-  setAlerts, removeWidget, reload, renameMediaRefs, removeMediaFile, mediaItemUsage, mediaNames, addMedia, updateMedia, MEDIA_MODES, FILE, STANDARD,
+  setAlerts, removeWidget, reload, renameMediaRefs, rawData: () => data, saveRaw: () => changed(), removeMediaFile, mediaItemUsage, mediaNames, addMedia, updateMedia, MEDIA_MODES, FILE, STANDARD,
 };

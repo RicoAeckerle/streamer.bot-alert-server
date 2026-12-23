@@ -38,7 +38,7 @@ Was dauerhaft oder im Hintergrund läuft (Rahmen, Countdown, Abspann), ist ein *
 - **Ohne Transparenz:** MP4 mit **H.264** + **AAC**.
 - **Nicht unterstützt** (OBS-Browser kann es nicht abspielen): **H.265/HEVC**, **ProRes**, MOV mit diesen Codecs.
   Die Verwaltung warnt mit ⚠️.
-- Auflösung: am besten so groß wie die OBS-Canvas (z. B. 1920 × 1080). Kleinere Videos werden zentriert;
+- Auflösung: am besten so groß wie die Leinwand bzw. OBS-Canvas (Standard 1920 × 1080). Größer als 100 % gezogen gibt es eine Warnung. Kleinere Videos werden zentriert;
   Größe und Position lassen sich unter *Aussehen* per CSS ändern.
 - Die Anzeigedauer richtet sich nach der Videolänge. Max. 60 s (`MAX_ALERT_S`).
 - Erlaubte Endungen: `.webm`, `.mp4`, `.m4v`, `.mov`, `.ogv`
@@ -81,7 +81,7 @@ und animiertem Zähler. Sie läuft in der normalen **Warteschlange** – übersc
 3. Testen mit **▶** neben der Datei (nutzt die Testwerte) und Position/Größe in der Vorschau einstellen.
 
 **Anforderungen an die Datei:**
-- Transparenter Hintergrund, ausgelegt auf 1920 × 1080 (die Datei füllt die ganze Fläche; verkleinern/verschieben
+- Transparenter Hintergrund, ausgelegt auf die Leinwand (Standard 1920 × 1080; die Datei füllt die ganze Fläche; verkleinern/verschieben
   geht in der Verwaltung).
 - Startet **von selbst** beim Laden und liest ihre Werte aus der Adresse (`new URLSearchParams(location.search)`)
   oder über das SDK (`AlertServer.vars`, siehe [widgets.md](widgets.md#html-alerts-mit-dem-sdk)).

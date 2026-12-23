@@ -18,6 +18,7 @@ const path = require('path');
 const crypto = require('crypto');
 const cfg = require('./config');
 const { unzip } = require('./zip');
+const canvasMod = require('./canvas');
 const { HttpError, log, slugName, clampInt, readJson, writeJsonAtomic, debouncedSaver } = require('./util');
 
 const STATE_FILE = path.join(cfg.CONFIG_DIR, 'widgets.json');
@@ -244,6 +245,7 @@ function manifest(id) {
     // Ausblendzeit nach "stop" in Sekunden (fadeOut); stopDelay (ms) aus frühen Entwürfen wird noch verstanden
     fadeOut: fadeOutSec(m),
     fields: normalizeFields(m.fields),
+    size: sizeOf(m, normalizeFields(m.fields)),
     startData: m.startData && typeof m.startData === 'object' && !Array.isArray(m.startData) ? m.startData : {},
     alwaysOn: m.alwaysOn === true, // läuft immer (z.B. Chat), kein Starten/Stoppen
     showInMainDefault: m.showInMain !== false, // beim ersten Start ins Overlay "standard" übernehmen (Standard ja)
@@ -339,10 +341,25 @@ function fadeOutSec(m) {
 }
 
 /** Position auf der 1920x1080-Leinwand: Mittelpunkt x/y in Pixeln, Größe in Prozent */
+/**
+ * Lage auf der Leinwand: x/y = Mittelpunkt in Pixeln, scale = Zoom in %;
+ * optional w/h = feste Größe in Pixeln (Medien im Overlay), lock = Seitenverhältnis beibehalten (Schloss)
+ */
 function normalizeLayout(l, d = { x: 960, y: 540, scale: 100 }) {
   const o = l && typeof l === 'object' ? l : {};
   const n = (v, min, max, def) => (Number.isFinite(Number(v)) ? Math.min(max, Math.max(min, Math.round(Number(v) * 10) / 10)) : def);
-  return { x: n(o.x, -1920, 3840, d.x), y: n(o.y, -1080, 2160, d.y), scale: n(o.scale, 5, 400, d.scale) };
+  const out = { x: n(o.x, -20000, 20000, d.x), y: n(o.y, -20000, 20000, d.y), scale: n(o.scale, 1, 1000, d.scale) };
+  if (Number(o.w) > 0 && Number(o.h) > 0) { out.w = n(o.w, 1, 20000, 100); out.h = n(o.h, 1, 20000, 100); }
+  if (typeof o.lock === 'boolean') out.lock = o.lock;
+  else if (typeof d.lock === 'boolean') out.lock = d.lock;
+  return out;
+}
+/** "size": { "w": "breite", "h": "hoehe" } – Felder, die die Größe eines dynamischen Widgets bestimmen */
+function sizeOf(m, fields) {
+  const s = m && m.size && typeof m.size === 'object' ? m.size : null;
+  if (!s) return null;
+  const ok = (k) => fields[k] && ['number', 'range'].includes(fields[k].type);
+  return ok(s.w) && ok(s.h) ? { w: String(s.w), h: String(s.h) } : null;
 }
 
 // ------------------------------------------------------------ Standard-Einstellungen
@@ -402,6 +419,9 @@ function describe(id) {
   return {
     ...man,
     layout: layoutFor(id, man),
+    canvas: canvasMod.effective(s.canvas),
+    ownCanvas: s.canvas || null,
+    sizeNote: s.sizeNote || '',
     running: man.alwaysOn || !!s.running,
     runId: man.alwaysOn ? 'on' : s.runId || null,
     startedAt: s.startedAt || null,
@@ -428,8 +448,8 @@ function list() {
 function runningList() {
   let extra = {};
   try { extra = sbExtra() || {}; } catch (e) { log(`Widget-Ereignisse: ${e.message}`); }
-  return list().map(({ id, name, layer, order, running, runId, startData, lastStartData, settings, src, fadeOut, layout, streamerbot }) => ({
-    id, name, layer, order, running, runId, startData: lastStartData || startData || {}, settings, src, fadeOut, layout,
+  return list().map(({ id, name, layer, order, running, runId, startData, lastStartData, settings, src, fadeOut, layout, streamerbot, canvas, size }) => ({
+    id, name, layer, order, running, runId, startData: lastStartData || startData || {}, settings, src, fadeOut, layout, canvas, size,
     streamerbot: [...new Set([...streamerbot, ...(extra[id] || [])])],
   }));
 }
@@ -499,6 +519,8 @@ function saveSettings(id, values) {
 function setOptions(id, opts = {}) {
   const wid = need(id);
   if ('layout' in opts) st(wid).layout = normalizeLayout(opts.layout, manifest(wid).defaultLayout);
+  if ('canvas' in opts) st(wid).canvas = opts.canvas ? canvasMod.norm(opts.canvas) : null; // nur wirksam mit „pro Overlay einstellbar“
+  if ('sizeNote' in opts) st(wid).sizeNote = ['ignoriert', 'bestaetigt'].includes(opts.sizeNote) ? opts.sizeNote : '';
   changed();
   return describe(wid);
 }
@@ -693,5 +715,5 @@ module.exports = {
   isBuiltin, coerceSettings, legacyMainItems, clearLegacy, normalizeLayout, LAYERS,
   installZip, installFiles, installExamples, filePath, storageGet, storageWrite, storageSet, context, flush, exists,
   listFiles, readFile, writeFiles, deleteFile, reload, dirPath, STATE_FILE,
-  refs, refsOf, renameMediaIn, renameMediaRefs, setSbExtra, cmpVersion, MEDIA_KINDS,
+  refs, refsOf, renameMediaIn, renameMediaRefs, setSbExtra, cmpVersion, MEDIA_KINDS, st: (id) => st(id), saveNow: () => changed(),
 };

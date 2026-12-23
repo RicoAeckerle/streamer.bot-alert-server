@@ -65,8 +65,44 @@
       .replace(/\u0001/g, '*')
       .replace(/\n/g, '<br>');
 
-  // ================================================================ Position (1920x1080-Leinwand)
+  // ================================================================ Position (Leinwand, Standard 1920x1080)
   const num = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
+  // Leinwand dieses Overlays und der Alerts (aus den Overlay-Daten; in der Vorschau von der Verwaltung)
+  let canvas = { w: 1920, h: 1080 };
+  let alertCanvas = { w: 1920, h: 1080 };
+  let localCanvas = null; // Vorschau: von der Verwaltung gesetzt
+  const pctX = (v) => `${((v / canvas.w) * 100).toFixed(4)}vw`;
+  const pctY = (v) => `${((v / canvas.h) * 100).toFixed(4)}vh`;
+  /** Alerts: Leinwand der Alerts mittig in 1:1, bei Bedarf verkleinert (nie vergrößert) */
+  function applyAlertStage() {
+    const st = document.getElementById('stage');
+    const fit = Math.min(1, canvas.w / alertCanvas.w, canvas.h / alertCanvas.h);
+    st.style.setProperty('--cw', alertCanvas.w);
+    st.style.setProperty('--ch', alertCanvas.h);
+    if (alertCanvas.w === canvas.w && alertCanvas.h === canvas.h) {
+      st.style.cssText = `--cw:${alertCanvas.w};--ch:${alertCanvas.h}`;
+      return;
+    }
+    st.style.inset = 'auto';
+    st.style.width = pctX(alertCanvas.w);
+    st.style.height = pctY(alertCanvas.h);
+    st.style.left = pctX((canvas.w - alertCanvas.w) / 2);
+    st.style.top = pctY((canvas.h - alertCanvas.h) / 2);
+    st.style.transform = fit < 1 ? `scale(${fit})` : '';
+    st.style.transformOrigin = '50% 50%';
+  }
+  function setCanvas(c, ac) {
+    const nc = c && c.w && c.h ? { w: Number(c.w), h: Number(c.h) } : canvas;
+    const na = ac && ac.w && ac.h ? { w: Number(ac.w), h: Number(ac.h) } : alertCanvas;
+    if (nc.w === canvas.w && nc.h === canvas.h && na.w === alertCanvas.w && na.h === alertCanvas.h) return;
+    canvas = nc;
+    alertCanvas = na;
+    applyAlertStage();
+    // eingebettet (Webansicht): Größe der Leinwand an die Seite drumherum
+    if (window.parent !== window) { try { window.parent.postMessage({ type: 'overlay-canvas', canvas }, location.origin); } catch (_) { /* egal */ } }
+    mounted.forEach((m) => placeFrame(m.frame, m.item.layout, m.w.canvas));
+    mediaMounted.forEach((m) => placeMedia(m));
+  }
   function setPos(el, p) {
     if (!p) {
       ['--x', '--y', '--s'].forEach((k) => el.style.removeProperty(k));
@@ -75,17 +111,26 @@
     el.style.setProperty('--x', num(p.x, 960));
     el.style.setProperty('--y', num(p.y, 540));
     el.style.setProperty('--s', num(p.scale, 100) / 100);
+    // Text: feste Breite (Höhe ergibt sich aus dem Text)
+    if (el === textPos) el.style.width = p.w ? `${((p.w / alertCanvas.w) * 100).toFixed(4)}%` : '';
   }
   function applyAlertLayout(layout) {
     setPos(mediaPos, layout && layout.media);
     setPos(textPos, layout && layout.text);
   }
-  // Widgets füllen die ganze Fläche; verschoben wird um den Abstand zur Bildmitte
-  function widgetTransform(l) {
-    if (!l) return '';
-    const x = num(l.x, 960), y = num(l.y, 540), s = num(l.scale, 100) / 100;
-    if (x === 960 && y === 540 && s === 1) return '';
-    return `translate(${((x - 960) / 19.2).toFixed(4)}vw, ${((y - 540) / 10.8).toFixed(4)}vh) scale(${s})`;
+  /**
+   * Widget-Rahmen: so groß wie die Leinwand des Widgets (Standard = zentrale Leinwand), Mittelpunkt bei layout.x/y
+   * auf der Leinwand des Overlays, Zoom = layout.scale
+   */
+  function placeFrame(frame, l, wc) {
+    const c = wc && wc.w ? wc : canvas;
+    const x = num(l && l.x, c.w / 2), y = num(l && l.y, c.h / 2), s = num(l && l.scale, 100) / 100;
+    frame.style.inset = 'auto';
+    frame.style.width = pctX(c.w);
+    frame.style.height = pctY(c.h);
+    frame.style.left = pctX(x - c.w / 2);
+    frame.style.top = pctY(y - c.h / 2);
+    frame.style.transform = s === 1 ? '' : `scale(${s})`;
   }
 
   function reloadCss() {
@@ -200,7 +245,7 @@
     frame.dataset.key = key;
     frame.allow = 'autoplay';
     frame.style.zIndex = String(500 + (item.order || 0));
-    frame.style.transform = widgetTransform(item.layout);
+    placeFrame(frame, item.layout, w.canvas);
     frame.src = w.src + (w.src.includes('?') ? '&' : '?') + (preview ? 'preview=1' : `run=${w.runId}`) + (LOCAL ? '&pv=1' : '');
     if (LOCAL) frame.addEventListener('load', () => { try { watchDoc(frame.contentDocument); } catch (_) { /* fremd */ } sendPv(frame); previewState(); });
     layer.appendChild(frame);
@@ -221,7 +266,7 @@
   function updateMounted(m, item) {
     if (JSON.stringify(item.settings) !== JSON.stringify(m.item.settings)) msg(m.frame, { type: 'settings', settings: item.settings });
     m.frame.style.zIndex = String(500 + (item.order || 0));
-    m.frame.style.transform = widgetTransform(item.layout);
+    placeFrame(m.frame, item.layout, m.w.canvas);
     m.item = { ...item };
   }
 
@@ -258,6 +303,11 @@
 
   function applyOverlays(all) {
     overlayDefs = all || {};
+    if (!localCanvas) {
+      const def0 = overlayDefs[OVERLAY];
+      if (ONLY && widgetsMeta[ONLY]) setCanvas(widgetsMeta[ONLY].canvas, (def0 && def0.alertCanvas) || null);
+      else if (def0) setCanvas(def0.canvas, def0.alertCanvas);
+    }
     if (!ONLY && !VIEWMODE) {
       const def = overlayDefs[OVERLAY];
       if (!def) status(`Overlay „${OVERLAY}“ gibt es (noch) nicht – in der Verwaltung unter „Overlays“ anlegen`);
@@ -286,9 +336,20 @@
   const mediaRunKey = (it) => JSON.stringify([it.file, it.mkind, it.opts, it.opts && it.opts.start === 'link' ? mediaRun[it.name] || null : null]);
   function placeMedia(m) {
     const l = m.it.layout || {};
-    m.wrap.style.left = `${(num(l.x, 960) / 19.2).toFixed(4)}vw`;
-    m.wrap.style.top = `${(num(l.y, 540) / 10.8).toFixed(4)}vh`;
-    m.wrap.style.transform = `translate(-50%, -50%) scale(${num(l.scale, 100) / 100})`;
+    m.wrap.style.left = pctX(num(l.x, canvas.w / 2));
+    m.wrap.style.top = pctY(num(l.y, canvas.h / 2));
+    // feste Größe (w/h, Pixel) oder Originalgröße × Zoom
+    if (l.w && l.h) {
+      m.el.style.width = pctX(l.w);
+      m.el.style.height = pctY(l.h);
+      m.el.style.objectFit = 'fill';
+      m.wrap.style.transform = 'translate(-50%, -50%)';
+    } else {
+      m.el.style.height = '';
+      const nw = m.el.naturalWidth || m.el.videoWidth;
+      if (nw) m.el.style.width = pctX(nw);
+      m.wrap.style.transform = `translate(-50%, -50%) scale(${num(l.scale, 100) / 100})`;
+    }
     m.wrap.style.zIndex = String(500 + (m.it.order || 0));
     const layer = document.getElementById(`layer-${m.it.layer === 'background' ? 'background' : 'persistent'}`);
     if (m.wrap.parentElement !== layer) layer.appendChild(m.wrap);
@@ -388,8 +449,8 @@
       el.muted = el.dataset.silent === '1' || (LOCAL && pv.muted);
     }
     const size = () => {
-      const w = el.naturalWidth || el.videoWidth;
-      if (w) el.style.width = `${(w / 19.2).toFixed(4)}vw`;
+      const m0 = mediaMounted.get(it.iid);
+      if (m0) placeMedia(m0);
     };
     el.addEventListener('load', size);
     el.addEventListener('loadedmetadata', size);
@@ -484,6 +545,7 @@
     }
     // Steuerung aus der Verwaltung (nur lokale Vorschau)
     if (!LOCAL) return;
+    if (d.type === 'canvas') { localCanvas = d.canvas || null; setCanvas(d.canvas, d.alertCanvas); return; }
     if (d.type === 'play' && d.alert) {
       resetPreview(d.muted);
       show(d.alert, { hold: !!d.hold, autoPause: !!d.autoPause });
@@ -502,7 +564,7 @@
     } else if (d.type === 'widget-layout' && mounted.has(d.key || d.id)) {
       const m = mounted.get(d.key || d.id);
       m.item.layout = d.layout;
-      m.frame.style.transform = widgetTransform(d.layout);
+      placeFrame(m.frame, d.layout, m.w.canvas);
     }
     else if (d.type === 'css') reloadCss();
     else if (d.type === 'widget-preview' && d.widget) {
@@ -887,6 +949,7 @@
   });
   es.addEventListener('widgets', (e) => {
     widgetsMeta = Object.fromEntries((JSON.parse(e.data).list || []).map((w) => [w.id, w]));
+    if (ONLY && !localCanvas && widgetsMeta[ONLY]) setCanvas(widgetsMeta[ONLY].canvas, null);
     syncWidgets();
   });
   es.addEventListener('overlays', (e) => applyOverlays(JSON.parse(e.data).overlays || {}));

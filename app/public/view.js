@@ -80,11 +80,24 @@
   }
   window.addEventListener('resize', fit);
 
-  /** 1920×1080-Rahmen in eine Fläche einpassen (Overlay, Widget, Alert-Ebene) */
+  /** Rahmen in Leinwandgröße (Standard 1920×1080, meldet das Overlay) in eine Fläche einpassen (Overlay, Widget, Alert-Ebene) */
   function fitFrame(frame, w, h) {
-    const s = Math.min(w / 1920, h / 1080);
-    frame.style.transform = `translate(${(w - 1920 * s) / 2}px, ${(h - 1080 * s) / 2}px) scale(${s})`;
+    frame._fit = [w, h];
+    const cw = Number(frame.dataset.cw) || 1920;
+    const ch = Number(frame.dataset.ch) || 1080;
+    const s = Math.min(w / cw, h / ch);
+    frame.style.transform = `translate(${(w - cw * s) / 2}px, ${(h - ch * s) / 2}px) scale(${s})`;
   }
+  window.addEventListener('message', (e) => {
+    if (e.origin !== location.origin || !e.data || e.data.type !== 'overlay-canvas' || !e.data.canvas) return;
+    const f = [...document.querySelectorAll('iframe')].find((x) => x.contentWindow === e.source);
+    if (!f) return;
+    f.dataset.cw = e.data.canvas.w;
+    f.dataset.ch = e.data.canvas.h;
+    f.style.width = `${e.data.canvas.w}px`;
+    f.style.height = `${e.data.canvas.h}px`;
+    if (f._fit) fitFrame(f, f._fit[0], f._fit[1]);
+  });
 
   // ---------------------------------------------------------------- Ton (Pings im Browser erzeugt)
   let actx = null;

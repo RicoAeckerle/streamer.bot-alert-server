@@ -66,8 +66,73 @@
   function scalePreviews() {
     $$('.preview-wrap').forEach((wrap) => {
       const f = $('iframe', wrap);
-      f.style.transform = `scale(${wrap.clientWidth / 1920})`;
+      f.style.transform = `scale(${wrap.clientWidth / (Number(f.dataset.cw) || 1920)})`;
     });
+  }
+  /** Leinwand einer Vorschau (Größe des Rahmens, Seitenverhältnis) – und dem Overlay darin mitteilen */
+  function setPreviewCanvas(frame, c, ac) {
+    if (!frame || !c) return;
+    frame.dataset.cw = c.w;
+    frame.dataset.ch = c.h;
+    frame.style.width = `${c.w}px`;
+    frame.style.height = `${c.h}px`;
+    frame.parentElement.style.aspectRatio = `${c.w} / ${c.h}`;
+    const msg = { type: 'canvas', canvas: c, alertCanvas: ac || centralCanvas() };
+    try { frame.contentWindow.postMessage(msg, location.origin); } catch (_) { /* lädt noch */ }
+    if (!frame.dataset.cvHooked) {
+      frame.dataset.cvHooked = '1';
+      frame.addEventListener('load', () => { try { frame.contentWindow.postMessage({ type: 'canvas', canvas: { w: Number(frame.dataset.cw), h: Number(frame.dataset.ch) }, alertCanvas: centralCanvas() }, location.origin); } catch (_) { /* egal */ } });
+    }
+    requestAnimationFrame(scalePreviews);
+  }
+  const centralCanvas = () => (info && info.canvas ? { w: info.canvas.w, h: info.canvas.h } : { w: 1920, h: 1080 });
+  const canvasIndividual = () => !!(info && info.canvas && info.canvas.individual);
+  function canvasLabels() {
+    const c = centralCanvas();
+    $$('.canvas-label').forEach((el) => { el.textContent = `Leinwand ${c.w} × ${c.h}`; });
+    $$('.canvas-size').forEach((el) => { el.textContent = `${c.w} × ${c.h}`; });
+  }
+
+  // ---------------- Größe/Lage in Pixeln (X/Y = linke obere Ecke) – Felder einer Zeile ↔ Positionier-Editor
+  /** Zeile füllen: m = gemessenes Rechteck (Leinwand-Pixel), opts = { mode, locked, pct } */
+  function geoFill(row, m, opts = {}) {
+    if (!row) return;
+    const has = !!m;
+    $$('input[data-g]', row).forEach((i) => {
+      i.disabled = !has || (opts.mode === 'text' && i.dataset.g === 'height');
+      if (has && document.activeElement !== i) i.value = Math.round(m[i.dataset.g]);
+      if (!has) i.value = '';
+      i.title = has ? '' : 'Erst in der Vorschau anzeigen';
+    });
+    const lock = $('.geo-lock', row);
+    if (lock) {
+      lock.hidden = opts.mode === 'text' || opts.mode === undefined;
+      lock.disabled = opts.mode === 'zoom';
+      lock.textContent = opts.mode === 'zoom' || opts.locked ? '🔒' : '🔓';
+      lock.title = opts.mode === 'zoom' ? 'Wird immer proportional skaliert' : opts.locked ? 'Seitenverhältnis bleibt (zum Lösen klicken)' : 'Frei – Breite und Höhe unabhängig (zum Sperren klicken)';
+    }
+    $('.geo-pct', row).textContent = has && opts.pct ? `${Math.round(opts.pct)} %` : '';
+  }
+  /** Eingabe in einer Zeile → neues Rechteck (bei Schloss passt sich der andere Wert an) */
+  function geoRead(row, e, m, locked) {
+    const g = {};
+    $$('input[data-g]', row).forEach((i) => { const n = parseFloat(i.value); if (Number.isFinite(n)) g[i.dataset.g] = n; });
+    if (!m) return null;
+    const k = e.target.dataset.g;
+    if (locked && (k === 'width' || k === 'height')) {
+      const ar = m.width / m.height;
+      if (k === 'width') g.height = g.width / ar; else g.width = g.height * ar;
+      const other = $(`input[data-g="${k === 'width' ? 'height' : 'width'}"]`, row);
+      if (other) other.value = Math.round(k === 'width' ? g.height : g.width);
+    }
+    return g;
+  }
+  /** Warnung „über 100 %“: Kasten (Ignorieren/Bestätigen) bzw. kleiner Punkt nach „Bestätigen“ */
+  function sizeWarnUi(row, warnBox, over, note, force = false) {
+    if (!row || !warnBox) return;
+    warnBox.hidden = !(over && (force || !note));
+    const dot = $('.size-dot', row);
+    if (dot) dot.hidden = !(over && note === 'bestaetigt' && warnBox.hidden);
   }
   window.addEventListener('resize', scalePreviews);
   // Höhe der fixierten Kopfleiste für die "klebenden" Spalten darunter
@@ -137,14 +202,22 @@
     widget: { x: 960, y: 540, scale: 100 },
   };
   const layoutEd = (() => {
-    // cfg = { frame, width?, height?, targets: [{ key, label, find(doc)|rect(doc), get(), set(pos), box? }] }
-    //   Standard: Leinwand 1920 × 1080, pos = { x, y (Mittelpunkt), scale (%) }
-    //   box: true  -> pos = { x, y (linke obere Ecke), w, h } – Ecken ändern Breite/Höhe (Webansichten)
-    // Einrasten an Rändern/Mitte der Leinwand und an Kanten/Mitten anderer Rahmen, Alt = frei
+    // cfg = { frame, width?, height?, targets, select?, isSelected?, onMeasure? }
+    // target = { key, label, cls?, find(doc)|rect(doc), get(), set(pos), mode, lock?(), setLock?(), setSize?(w, h), natural?(doc) }
+    //   mode 'zoom'    pos = { x, y (Mittelpunkt), scale (%) } – nur proportional (Widgets ohne Größenfelder, Alert-Medium)
+    //   mode 'dynamic' wie 'zoom', aber Ziehen ändert den Kasten über setSize(w, h) (Chat …), kein Zoom
+    //   mode 'media'   pos = { x, y, w, h, lock } – feste Größe in Pixeln (Medien im Overlay), Schloss = Seitenverhältnis
+    //   mode 'text'    wie 'zoom'; Seiten links/rechts ändern die Breite (pos.w), die Höhe ergibt sich
+    //   mode 'view'    pos = { x, y (linke obere Ecke), w, h } (Webansichten)
+    // Ziehen an Ecken/Seiten: die Gegenseite bleibt stehen; Alt = von der Mitte aus; Strg = ohne Einrasten;
+    // Shift = Schloss vorübergehend umkehren. Beschriftung nur beim Größe ändern; Anzeige (X, Y, B × H) oben links.
     let cfg = null;
     let layer = null;
     let raf = 0;
     let drag = null;
+    const measured = new Map(); // key -> { left, top, width, height } in Leinwand-Pixeln
+    const HANDLES = { zoom: ['nw', 'ne', 'sw', 'se'], text: ['nw', 'ne', 'sw', 'se', 'e', 'w'], dynamic: ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'], media: ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'], view: ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] };
+    const modeOf = (t) => t.mode || (t.box ? 'view' : 'zoom');
 
     function attach(c) {
       detach();
@@ -153,9 +226,9 @@
       layer = document.createElement('div');
       layer.className = 'layout-layer';
       layer.innerHTML = c.targets.map((t) => `
-        <div class="layout-handle ${t.cls || `t-${t.key}`}" data-key="${t.key}" hidden>
-          <span class="lh-label"></span>${['nw', 'ne', 'sw', 'se'].map((c) => `<span class="lh-corner c-${c}" title="Größe ändern (oder Mausrad)"></span>`).join('')}
-        </div>`).join('');
+        <div class="layout-handle ${t.cls || `t-${t.key}`}" data-key="${esc(t.key)}" title="${esc(t.label)}" hidden>
+          <span class="lh-label"></span>${HANDLES[modeOf(t)].map((h) => `<span class="lh-corner c-${h}" data-h="${h}"></span>`).join('')}
+        </div>`).join('') + '<div class="lh-readout" hidden></div>';
       wrap.appendChild(layer);
       layer.addEventListener('pointerdown', down);
       layer.addEventListener('wheel', wheel, { passive: false });
@@ -167,9 +240,10 @@
       layer = null;
       cfg = null;
       drag = null;
+      measured.clear();
     }
-    const W = () => cfg.width || 1920;
-    const H = () => cfg.height || 1080;
+    const W = () => cfg.width || Number(cfg.frame.dataset.cw) || 1920;
+    const H = () => cfg.height || Number(cfg.frame.dataset.ch) || 1080;
     const scaleOf = () => cfg.frame.parentElement.clientWidth / W();
     const SNAP_PX = 8; // Bildschirm-Pixel
     function rectOf(t, doc) {
@@ -177,6 +251,7 @@
       const el = t.find(doc);
       return el ? el.getBoundingClientRect() : null;
     }
+    const docOf = () => { try { return cfg.frame.contentDocument; } catch (_) { return null; } };
     /** Linien zum Einrasten: Leinwand (Rand, Mitte) + Kanten/Mitten aller anderen sichtbaren Rahmen */
     function snapLines(self, doc) {
       const xs = [0, W() / 2, W()];
@@ -190,7 +265,6 @@
       }
       return { xs, ys };
     }
-    /** Kleinste Verschiebung, mit der einer der Werte auf einer Linie liegt (oder 0) */
     function snap1(vals, lines, thr) {
       let best = null;
       for (const v of vals) for (const l of lines) {
@@ -212,33 +286,88 @@
       if (gx !== null && gx !== undefined) add('gx', gx);
       if (gy !== null && gy !== undefined) add('gy', gy);
     }
+    const pctOf = (t, r, doc) => {
+      if (!t.natural || !doc || !r) return null;
+      const n = t.natural(doc);
+      return n && n.w ? Math.max(r.width / n.w, r.height / n.h) * 100 : null;
+    };
 
     function loop() {
       raf = requestAnimationFrame(loop);
       if (!cfg || !layer || cfg.frame.offsetParent === null) return;
-      let doc = null;
-      try { doc = cfg.frame.contentDocument; } catch (_) { return; }
+      const doc = docOf();
       if (!doc) return;
       const sc = scaleOf();
       for (const t of cfg.targets) {
-        const h = layer.querySelector(`[data-key="${t.key}"]`);
+        const h = layer.querySelector(`.layout-handle[data-key="${CSS.escape(t.key)}"]`);
         const r = rectOf(t, doc);
         const visible = r && r.width > 2 && r.height > 2;
         h.hidden = !visible;
-        if (!visible) continue;
+        if (!visible) { measured.delete(t.key); continue; }
+        const m = { left: r.left, top: r.top, width: r.width, height: r.height };
+        const prev = measured.get(t.key);
+        measured.set(t.key, m);
+        if (cfg.onMeasure && (!prev || prev.left !== m.left || prev.top !== m.top || prev.width !== m.width || prev.height !== m.height)) cfg.onMeasure(t.key, m, pctOf(t, m, doc));
         const sel = !!(cfg.isSelected && cfg.isSelected(t.key));
         h.classList.toggle('sel', sel);
+        const wv = t.warn ? t.warn() : ''; // '' | 'offen' | 'bestaetigt' (über 100 %)
+        h.classList.toggle('over', !!wv);
+        h.classList.toggle('ack', wv === 'bestaetigt');
         // kleinere Rahmen liegen oben, damit sie innerhalb großer (z.B. Vollbild-Widgets) anklickbar bleiben
         h.style.zIndex = String((sel ? 2000000 : 1000000) - Math.min(999999, Math.round((r.width * r.height) / 4)));
         h.style.left = r.left * sc + 'px';
         h.style.top = r.top * sc + 'px';
         h.style.width = r.width * sc + 'px';
         h.style.height = r.height * sc + 'px';
-        const p = t.get();
-        h.querySelector('.lh-label').textContent = t.box
-          ? `${t.label} · ${Math.round(p.x)}, ${Math.round(p.y)} · ${Math.round(p.w)} × ${Math.round(p.h)}`
-          : `${t.label} · ${Math.round(p.x)}, ${Math.round(p.y)} · ${Math.round(p.scale)} %`;
+        // Beschriftung nur beim Größe ändern
+        const lab = h.querySelector('.lh-label');
+        const resizing = drag && drag.t === t && drag.mode === 'resize';
+        lab.hidden = !resizing;
+        if (resizing) lab.textContent = `${Math.round(r.width)} × ${Math.round(r.height)}`;
       }
+      const ro = layer.querySelector('.lh-readout');
+      if (drag && measured.get(drag.t.key)) {
+        const m = measured.get(drag.t.key);
+        const pct = pctOf(drag.t, m, doc);
+        ro.hidden = false;
+        ro.textContent = `${drag.t.label} · X ${Math.round(m.left)} · Y ${Math.round(m.top)} · ${Math.round(m.width)} × ${Math.round(m.height)} px${pct ? ` · ${Math.round(pct)} %` : ''}`;
+      } else ro.hidden = true;
+    }
+
+    /** Neues Rechteck (Leinwand-Pixel) auf das Element übertragen – je nach Art */
+    function applyRect(t, r0, start, nr) {
+      const mode = modeOf(t);
+      const p = { ...start };
+      const ncx = nr.left + nr.width / 2;
+      const ncy = nr.top + nr.height / 2;
+      if (mode === 'view') {
+        Object.assign(p, { x: Math.round(nr.left), y: Math.round(nr.top), w: Math.round(nr.width), h: Math.round(nr.height) });
+        return t.set(p);
+      }
+      if (mode === 'media') {
+        Object.assign(p, { x: Math.round(ncx), y: Math.round(ncy), w: Math.round(nr.width), h: Math.round(nr.height) });
+        return t.set(p);
+      }
+      // Abstand Rahmen-Mitte ↔ Bezugspunkt (layout x/y) bleibt beim Zoom proportional
+      const dx0 = r0.left + r0.width / 2 - start.x;
+      const dy0 = r0.top + r0.height / 2 - start.y;
+      const z = (start.scale || 100) / 100;
+      if (mode === 'dynamic') {
+        t.setSize(Math.max(20, Math.round(nr.width / z)), Math.max(20, Math.round(nr.height / z)));
+        Object.assign(p, { x: Math.round(ncx - dx0), y: Math.round(ncy - dy0) });
+        return t.set(p);
+      }
+      if (mode === 'text' && nr.width !== r0.width && Math.abs(nr.height - r0.height) < 0.5) {
+        // nur Breite (Seite links/rechts): feste Breite, Höhe ergibt sich
+        Object.assign(p, { w: Math.max(20, Math.round(nr.width / z)), x: Math.round(ncx - dx0) });
+        return t.set(p);
+      }
+      const k = Math.max(0.01, nr.width / r0.width);
+      Object.assign(p, {
+        scale: Math.min(1000, Math.max(1, Math.round((start.scale || 100) * k * 10) / 10)),
+        x: Math.round(ncx - dx0 * k), y: Math.round(ncy - dy0 * k),
+      });
+      return t.set(p);
     }
 
     function down(e) {
@@ -248,96 +377,128 @@
       if (!t) return;
       e.preventDefault();
       if (cfg.select) cfg.select(t.key);
-      const box = h.getBoundingClientRect();
-      const corner = e.target.closest('.lh-corner');
-      let doc = null;
-      try { doc = cfg.frame.contentDocument; } catch (_) { /* fremd */ }
+      const handle = e.target.closest('.lh-corner');
+      const doc = docOf();
       const r0 = doc && rectOf(t, doc);
       drag = {
         t,
-        mode: corner ? 'scale' : 'move',
-        corner: corner ? corner.className.match(/c-(\w+)/)[1] : '',
+        mode: handle ? 'resize' : 'move',
+        h: handle ? handle.dataset.h : '',
         sx: e.clientX, sy: e.clientY,
         start: { ...t.get() },
-        cx: box.left + box.width / 2, cy: box.top + box.height / 2,
         r0: r0 ? { left: r0.left, top: r0.top, width: r0.width, height: r0.height } : null,
         lines: doc ? snapLines(t, doc) : { xs: [], ys: [] },
       };
-      drag.dist = Math.max(4, Math.hypot(e.clientX - drag.cx, e.clientY - drag.cy));
       h.setPointerCapture(e.pointerId);
       h.addEventListener('pointermove', move);
       h.addEventListener('pointerup', up, { once: true });
       h.addEventListener('pointercancel', up, { once: true });
     }
-    // Mausrad über einem Rahmen = Größe ändern (Shift = feiner)
+    // Mausrad über einem Rahmen = proportional größer/kleiner (Shift = feiner) – nicht bei Kästen/Webansichten
     function wheel(e) {
       const h = e.target.closest('.layout-handle');
       if (!h || !cfg) return;
       const t = cfg.targets.find((x) => x.key === h.dataset.key);
-      if (!t || t.box) return;
+      const r0 = t && measured.get(t.key);
+      if (!t || !r0 || ['view', 'dynamic'].includes(modeOf(t))) return;
       e.preventDefault();
-      const p = { ...t.get() };
-      const step = e.shiftKey ? 1 : 5;
-      p.scale = Math.min(400, Math.max(5, Math.round(p.scale + (e.deltaY < 0 ? step : -step))));
-      t.set(p);
+      const f = 1 + (e.deltaY < 0 ? 1 : -1) * (e.shiftKey ? 0.01 : 0.05);
+      const nw = r0.width * f;
+      const nh = r0.height * f;
+      applyRect(t, r0, { ...t.get() }, { left: r0.left + (r0.width - nw) / 2, top: r0.top + (r0.height - nh) / 2, width: nw, height: nh });
+    }
+    function lockedOf(t, e) {
+      const mode = modeOf(t);
+      if (mode === 'zoom') return true;
+      let l = mode === 'media' ? (t.lock ? t.lock() : true) : (t.lock ? t.lock() : false);
+      if (e && e.shiftKey) l = !l;
+      return l;
     }
     function move(e) {
-      if (!drag) return;
+      if (!drag || !drag.r0) return;
       const sc = scaleOf();
-      const p = { ...drag.start };
       const dx = (e.clientX - drag.sx) / sc;
       const dy = (e.clientY - drag.sy) / sc;
       const thr = SNAP_PX / sc;
-      const free = e.altKey || !drag.r0; // Alt = ohne Einrasten
+      const free = e.ctrlKey; // Strg = ohne Einrasten
       let gx = null;
       let gy = null;
+      const r = drag.r0;
       if (drag.mode === 'move') {
         let mx = dx;
         let my = dy;
         if (!free) {
-          const r = drag.r0;
           const sx = snap1([r.left + dx, r.left + dx + r.width / 2, r.left + dx + r.width], drag.lines.xs, thr);
           const sy = snap1([r.top + dy, r.top + dy + r.height / 2, r.top + dy + r.height], drag.lines.ys, thr);
           if (sx) { mx += sx.d; gx = sx.l; }
           if (sy) { my += sy.d; gy = sy.l; }
         }
-        p.x = Math.round(drag.start.x + mx);
-        p.y = Math.round(drag.start.y + my);
-      } else if (drag.t.box) {
-        // Rahmen: gezogene Kanten folgen der Maus (und rasten ein)
-        const c = drag.corner;
-        let left = drag.start.x;
-        let top = drag.start.y;
-        let right = drag.start.x + drag.start.w;
-        let bottom = drag.start.y + drag.start.h;
-        if (c.includes('w')) left += dx; else right += dx;
-        if (c.includes('n')) top += dy; else bottom += dy;
-        if (!free) {
-          const sx = snap1([c.includes('w') ? left : right], drag.lines.xs, thr);
-          const sy = snap1([c.includes('n') ? top : bottom], drag.lines.ys, thr);
-          if (sx) { if (c.includes('w')) left += sx.d; else right += sx.d; gx = sx.l; }
-          if (sy) { if (c.includes('n')) top += sy.d; else bottom += sy.d; gy = sy.l; }
-        }
-        const MIN = 20;
-        if (right - left < MIN) { if (c.includes('w')) left = right - MIN; else right = left + MIN; }
-        if (bottom - top < MIN) { if (c.includes('n')) top = bottom - MIN; else bottom = top + MIN; }
-        p.x = Math.round(left);
-        p.y = Math.round(top);
-        p.w = Math.round(right - left);
-        p.h = Math.round(bottom - top);
-      } else {
-        const d = Math.hypot(e.clientX - drag.cx, e.clientY - drag.cy);
-        p.scale = Math.min(400, Math.max(5, Math.round(drag.start.scale * (d / drag.dist))));
+        drag.t.set({ ...drag.start, x: Math.round(drag.start.x + mx), y: Math.round(drag.start.y + my) });
+        showGuides(gx, gy);
+        return;
       }
+      // Größe: gezogene Kanten folgen der Maus, die Gegenseite bleibt (Alt: beide Seiten, von der Mitte aus)
+      const hd = drag.h;
+      const center = e.altKey;
+      let left = r.left;
+      let top = r.top;
+      let right = r.left + r.width;
+      let bottom = r.top + r.height;
+      const hx = hd.includes('w') ? -1 : hd.includes('e') ? 1 : 0;
+      const hy = hd.includes('n') ? -1 : hd.includes('s') ? 1 : 0;
+      if (hx < 0) left += dx; else if (hx > 0) right += dx;
+      if (hy < 0) top += dy; else if (hy > 0) bottom += dy;
+      if (center) {
+        if (hx < 0) right -= dx; else if (hx > 0) right += 0, left -= dx;
+        if (hy < 0) bottom -= dy; else if (hy > 0) top -= dy;
+      }
+      if (!free) {
+        if (hx) {
+          const sx = snap1([hx < 0 ? left : right], drag.lines.xs, thr);
+          if (sx) { if (hx < 0) left += sx.d; else right += sx.d; gx = sx.l; }
+        }
+        if (hy) {
+          const sy = snap1([hy < 0 ? top : bottom], drag.lines.ys, thr);
+          if (sy) { if (hy < 0) top += sy.d; else bottom += sy.d; gy = sy.l; }
+        }
+      }
+      const MIN = 10;
+      let w = Math.max(MIN, right - left);
+      let h = Math.max(MIN, bottom - top);
+      // Schloss: Seitenverhältnis wie zu Beginn
+      if (lockedOf(drag.t, e)) {
+        const ar = r.width / r.height;
+        if (!hy || (hx && Math.abs(w / r.width - 1) >= Math.abs(h / r.height - 1))) h = w / ar; else w = h * ar;
+        gx = null; gy = null;
+      }
+      // Lage aus dem festen Punkt (Gegenseite bzw. Mitte)
+      const ax = center ? r.left + r.width / 2 : hx < 0 ? r.left + r.width : hx > 0 ? r.left : r.left + r.width / 2;
+      const ay = center ? r.top + r.height / 2 : hy < 0 ? r.top + r.height : hy > 0 ? r.top : r.top + r.height / 2;
+      const nl = center || !hx ? ax - w / 2 : hx < 0 ? ax - w : ax;
+      const nt = center || !hy ? ay - h / 2 : hy < 0 ? ay - h : ay;
+      // Text: Seiten links/rechts ändern nur die Breite
+      if (modeOf(drag.t) === 'text' && !hy) h = r.height;
       showGuides(gx, gy);
-      drag.t.set(p);
+      applyRect(drag.t, r, drag.start, { left: nl, top: modeOf(drag.t) === 'text' && !hy ? r.top : nt, width: w, height: h });
     }
     function up(e) {
       e.currentTarget.removeEventListener('pointermove', move);
       drag = null;
       showGuides(null, null);
     }
-    return { attach, detach };
+    /** Größe/Lage aus den Feldern (X/Y = linke obere Ecke, B/H in Pixeln) */
+    function setGeom(key, g) {
+      const t = cfg && cfg.targets.find((x) => x.key === key);
+      const r0 = t && measured.get(key);
+      if (!t || !r0) return false;
+      const start = { ...t.get() };
+      const nr = { left: g.left ?? r0.left, top: g.top ?? r0.top, width: g.width ?? r0.width, height: g.height ?? r0.height };
+      if (nr.width === r0.width && nr.height === r0.height) {
+        t.set({ ...start, x: Math.round(start.x + (nr.left - r0.left)), y: Math.round(start.y + (nr.top - r0.top)) });
+      } else applyRect(t, r0, start, nr);
+      return true;
+    }
+    return { attach, detach, setGeom, measured: (k) => measured.get(k), locked: (t) => lockedOf(t) };
   })();
 
   /** Zahlenfelder einer Positionszeile <-> Werte */
@@ -402,6 +563,9 @@
     const out = [];
     if (a.x !== b.x || a.y !== b.y) out.push({ label: `${prefix}: Position`, from: `${Math.round(a.x)}, ${Math.round(a.y)}`, to: `${Math.round(b.x)}, ${Math.round(b.y)}` });
     if (a.scale !== b.scale) out.push({ label: `${prefix}: Größe`, from: `${Math.round(a.scale)} %`, to: `${Math.round(b.scale)} %` });
+    if (a.w !== b.w || a.h !== b.h) out.push({ label: `${prefix}: Größe`, from: a.w ? `${Math.round(a.w)} × ${Math.round(a.h)}` : 'Original', to: b.w ? `${Math.round(b.w)} × ${Math.round(b.h)}` : 'Original' });
+    if ((a.lock !== false) !== (b.lock !== false) && (a.lock !== undefined || b.lock !== undefined)) out.push({ label: `${prefix}: Seitenverhältnis`, from: a.lock ? 'fest' : 'frei', to: b.lock ? 'fest' : 'frei' });
+    if (a.w === undefined && b.w === undefined) { /* nichts */ }
     return out;
   }
   const saveBar = (() => {
@@ -725,8 +889,9 @@
     updateWsUi();
     if (!draft.layout) draft.layout = { media: { ...LAYOUT_DEFAULT.media }, text: { ...LAYOUT_DEFAULT.text } };
     if (selected !== '__new') alertBase = clone(draft);
-    fillLayoutRow($('#alertLayout [data-target=media]'), draft.layout.media);
-    fillLayoutRow($('#alertLayout [data-target=text]'), draft.layout.text);
+    geoFill($('#alertLayout [data-target=media]'), layoutEd.measured('media'), { mode: 'zoom' });
+    geoFill($('#alertLayout [data-target=text]'), layoutEd.measured('text'), { mode: 'text' });
+    $$('#alertLayout .size-warn').forEach((b) => { b.hidden = true; });
     $('#delBtn').hidden = selected === '__new';
     $('#dupBtn').hidden = selected === '__new';
     renderMediaPick();
@@ -744,9 +909,23 @@
   }
   function setAlertPos(key, p) {
     draft.layout[key] = p;
-    fillLayoutRow($(`#alertLayout [data-target=${key}]`), p);
     postAlertLayout();
     setDirty(true);
+  }
+  const alertNatural = (d) => {
+    const el = d.querySelector('#media video, #media img');
+    return el && (el.naturalWidth || el.videoWidth) ? { w: el.naturalWidth || el.videoWidth, h: el.naturalHeight || el.videoHeight } : null;
+  };
+  let alertOver = false;
+  function alertMeasure(key, m, pct) {
+    if (!draft) return;
+    const row = $(`#alertLayout [data-target=${key}]`);
+    geoFill(row, m, { mode: key === 'media' ? 'zoom' : 'text', pct: key === 'media' ? pct : null });
+    if (key === 'media') {
+      const over = !!(pct && pct > 100.5);
+      alertOver = over;
+      sizeWarnUi(row, $('#alertLayout [data-warn=media]'), over, draft.sizeNote);
+    }
   }
   function attachAlertLayout() {
     if (!draft || $('#tab-alerts').hidden) return;
@@ -754,28 +933,40 @@
     layoutEd.attach({
       frame: alertFrame(),
       targets: [
-        { key: 'media', label: 'Medium', find: (d) => (has(d, 'media') ? d.getElementById('media-pos') : null),
+        { key: 'media', label: 'Medium', mode: 'zoom', natural: alertNatural, warn: () => (draft && alertOver && draft.sizeNote !== 'ignoriert' ? draft.sizeNote || 'offen' : ''), find: (d) => (has(d, 'media') ? d.getElementById('media-pos') : null),
           get: () => (draft ? draft.layout.media : LAYOUT_DEFAULT.media), set: (p) => draft && setAlertPos('media', p) },
-        { key: 'text', label: 'Text', find: (d) => (has(d, 'text') ? d.getElementById('text-pos') : null),
+        { key: 'text', label: 'Text', mode: 'text', find: (d) => (has(d, 'text') ? d.getElementById('text-pos') : null),
           get: () => (draft ? draft.layout.text : LAYOUT_DEFAULT.text), set: (p) => draft && setAlertPos('text', p) },
       ],
+      onMeasure: alertMeasure,
     });
   }
-  $('#alertLayout').addEventListener('input', (e) => {
-    const row = e.target.closest('.layout-row');
-    if (!row || !draft) return;
+  $('#alertLayout').addEventListener('change', (e) => {
+    const row = e.target.closest('.geo-row');
+    if (!row || !draft || !e.target.dataset.g) return;
     e.stopPropagation();
     const key = row.dataset.target;
-    draft.layout[key] = readLayoutRow(row, draft.layout[key]);
-    postAlertLayout();
-    setDirty(true);
+    const m = layoutEd.measured(key);
+    if (!m) return toast('Erst „In der Vorschau anzeigen & positionieren“', 'warn');
+    layoutEd.setGeom(key, geoRead(row, e, m, key === 'media'));
   });
+  $('#alertLayout').addEventListener('input', (e) => { if (e.target.dataset.g) e.stopPropagation(); });
   $('#alertLayout').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-act]');
     if (!b || !draft) return;
-    const key = b.closest('.layout-row').dataset.target;
-    if (b.dataset.act === 'hcenter') setAlertPos(key, { ...draft.layout[key], x: 960 });
-    else setAlertPos(key, { ...LAYOUT_DEFAULT[key] });
+    const warn = b.closest('.size-warn');
+    if (warn) {
+      draft.sizeNote = b.dataset.act === 'ignore' ? 'ignoriert' : 'bestaetigt';
+      setDirty(true);
+      sizeWarnUi($('#alertLayout [data-target=media]'), warn, true, draft.sizeNote);
+      return;
+    }
+    const row = b.closest('.geo-row');
+    const key = row.dataset.target;
+    const m = layoutEd.measured(key);
+    if (b.dataset.act === 'showwarn') return sizeWarnUi(row, $('#alertLayout [data-warn=media]'), true, draft.sizeNote, true);
+    if (b.dataset.act === 'hcenter') { if (m) layoutEd.setGeom(key, { left: (centralCanvas().w - m.width) / 2 }); else setAlertPos(key, { ...draft.layout[key], x: centralCanvas().w / 2 }); }
+    else if (b.dataset.act === 'reset') setAlertPos(key, { ...LAYOUT_DEFAULT[key], x: centralCanvas().w / 2, y: key === 'text' ? centralCanvas().h * 0.833 : centralCanvas().h / 2 });
   });
   /**
    * „In der Vorschau anzeigen & positionieren“: endlos, stumm, hält beim ersten Durchgang zur Hälfte an.
@@ -790,7 +981,7 @@
       if (run !== positionRun || !draft) return; // inzwischen anderer Alert gewählt
       if (!auto) (r.warnings || []).forEach((w) => toast(w, 'warn'));
       previewPlay(r.alert, { hold: true, muted: true, autoPause: true });
-      if (!auto) toast('Läuft endlos und stumm, hält beim ersten Durchgang zur Hälfte an. Rahmen ziehen oder an einer Ecke skalieren – „▶ Weiter“ setzt fort.');
+      if (!auto) toast('Läuft endlos und stumm, hält beim ersten Durchgang zur Hälfte an. Rahmen ziehen oder an Ecken und Seiten skalieren – „▶ Weiter“ setzt fort.');
     } catch (e) {
       if (run !== positionRun) return;
       if (auto) previewStop();
@@ -1652,9 +1843,26 @@
   }
   function setWidgetPos(p) {
     widgetLayout = p;
-    fillLayoutRow($('#widgetLayout .layout-row'), p);
     saveBar.refresh();
     widgetFrame().contentWindow.postMessage({ type: 'widget-layout', key: selWidget, layout: p }, location.origin);
+  }
+  /** Größenfelder eines dynamischen Widgets (z.B. Chat: breite/hoehe) im Formular setzen → Vorschau + Speicherleiste */
+  function setWidgetSizeFields(w, bw, bh) {
+    for (const [k, v] of [[w.size.w, bw], [w.size.h, bh]]) {
+      const inp = $(`#wFields [data-key="${CSS.escape(k)}"]`);
+      if (inp) inp.value = v;
+    }
+    $('#wFields').dispatchEvent(new Event('input'));
+  }
+  function widgetMeasure(key, m) {
+    const w = widgetsList.find((x) => x.id === selWidget);
+    if (!w) return;
+    const row = $('#widgetLayout .geo-row');
+    const dyn = !!w.size;
+    const pct = dyn ? null : widgetLayout.scale;
+    geoFill(row, m, { mode: dyn ? 'dynamic' : 'zoom', locked: !!widgetLayout.lock, pct });
+    const over = !dyn && pct > 100.5;
+    sizeWarnUi(row, $('#widgetLayout [data-warn=widget]'), over, w.sizeNote);
   }
 
   async function loadWidgets() {
@@ -2063,20 +2271,33 @@
     ].filter(Boolean).join(' ');
     $('#wNotes').hidden = !$('#wNotes').innerHTML;
     widgetLayout = { ...LAYOUT_DEFAULT.widget, ...(w.layout || {}) };
-    fillLayoutRow($('#widgetLayout .layout-row'), widgetLayout);
+    widgetCanvas = canvasIndividual() && w.ownCanvas ? { ...w.ownCanvas } : null;
+    setPreviewCanvas(widgetFrame(), widgetCanvas || centralCanvas());
+    geoFill($('#widgetLayout .geo-row'), null, { mode: w.size ? 'dynamic' : 'zoom' });
+    $('#widgetLayout .size-warn').hidden = true;
+    // eigene Auflösung der Einzelansicht (nur mit „pro Overlay einstellbar“)
+    $('#wCanvasRow').hidden = !canvasIndividual();
+    $('#wCanvasCentral').checked = !w.ownCanvas;
+    $('#wCanvasW').value = (w.ownCanvas || centralCanvas()).w;
+    $('#wCanvasH').value = (w.ownCanvas || centralCanvas()).h;
+    $('#wCanvasW').disabled = $('#wCanvasH').disabled = !w.ownCanvas;
     widgetBase = null;
     requestAnimationFrame(() => {
-      widgetBase = { settings: readWidgetFields(), layout: { ...widgetLayout } };
+      widgetBase = { settings: readWidgetFields(), layout: { ...widgetLayout }, canvas: widgetCanvas };
       saveBar.refresh();
     });
     if (!$('#tab-widgets').hidden) {
       layoutEd.attach({
         frame: widgetFrame(),
         targets: [{
-          key: 'widget', cls: 't-widget', label: w.name,
+          key: 'widget', cls: 't-widget', label: w.name, mode: w.size ? 'dynamic' : 'zoom',
           rect: (d) => widgetRect(d, w.id),
           get: () => widgetLayout, set: setWidgetPos,
+          lock: () => !!widgetLayout.lock,
+          setSize: (bw, bh) => setWidgetSizeFields(w, bw, bh),
+          warn: () => (!w.size && widgetLayout.scale > 100.5 && w.sizeNote !== 'ignoriert' ? w.sizeNote || 'offen' : ''),
         }],
+        onMeasure: widgetMeasure,
       });
     }
     const o = pubBase();
@@ -2134,18 +2355,33 @@
   $('#wPreview').onclick = () => widgetPreview(false);
   $('#wLayoutEdit').onclick = () => {
     widgetPreview(true);
-    toast('Rahmen in der Vorschau ziehen oder an der Ecke skalieren, dann speichern (Speicherleiste).');
+    toast('Rahmen in der Vorschau ziehen oder an Ecken und Seiten skalieren, dann speichern (Speicherleiste).');
   };
-  $('#widgetLayout').addEventListener('input', (e) => {
-    if (!e.target.dataset.k) return;
-    setWidgetPos(readLayoutRow($('#widgetLayout .layout-row'), widgetLayout));
+  $('#widgetLayout').addEventListener('change', (e) => {
+    if (!e.target.dataset.g) return;
+    const m = layoutEd.measured('widget');
+    if (!m) return toast('Erst „In der Vorschau positionieren“', 'warn');
+    const w = widgetsList.find((x) => x.id === selWidget);
+    layoutEd.setGeom('widget', geoRead($('#widgetLayout .geo-row'), e, m, !(w && w.size) || !!widgetLayout.lock));
   });
-  $('#widgetLayout').addEventListener('click', (e) => {
+  $('#widgetLayout').addEventListener('click', async (e) => {
     const b = e.target.closest('button[data-act]');
     if (!b) return;
     e.preventDefault();
-    if (b.dataset.act === 'hcenter') setWidgetPos({ ...widgetLayout, x: 960 });
-    else setWidgetPos({ ...LAYOUT_DEFAULT.widget });
+    const w = widgetsList.find((x) => x.id === selWidget);
+    const m = layoutEd.measured('widget');
+    const row = $('#widgetLayout .geo-row');
+    if (b.closest('.size-warn') && w) {
+      const note = b.dataset.act === 'ignore' ? 'ignoriert' : 'bestaetigt';
+      try { await api('POST', '/api/widgets/options', { id: w.id, options: { sizeNote: note } }); w.sizeNote = note; } catch (err) { return fail(err); }
+      sizeWarnUi(row, $('#widgetLayout [data-warn=widget]'), true, note);
+      return;
+    }
+    if (b.dataset.act === 'showwarn' && w) return sizeWarnUi(row, $('#widgetLayout [data-warn=widget]'), true, w.sizeNote, true);
+    if (b.dataset.act === 'lock') { setWidgetPos({ ...widgetLayout, lock: !widgetLayout.lock }); widgetMeasure('widget', m); return; }
+    const wc = (w && w.canvas) || centralCanvas();
+    if (b.dataset.act === 'hcenter') { if (m) layoutEd.setGeom('widget', { left: (wc.w - m.width) / 2 }); else setWidgetPos({ ...widgetLayout, x: wc.w / 2 }); }
+    else if (b.dataset.act === 'reset') setWidgetPos({ ...LAYOUT_DEFAULT.widget, x: wc.w / 2, y: wc.h / 2 });
   });
   $('#wStopPreview').onclick = () => visiblePreview().contentWindow.postMessage({ type: 'widget-stop' }, location.origin);
   $('#wSendChat').onclick = async (_e, target) => {
@@ -2178,7 +2414,20 @@
   };
   // ---------------- Speichern über die Speicherleiste
   let widgetBase = null; // gespeicherter Stand im Formular
-  const widgetCurrent = () => ({ settings: readWidgetFields(), layout: { ...widgetLayout } });
+  let widgetCanvas = null; // eigene Auflösung der Einzelansicht (null = zentral)
+  const widgetCurrent = () => ({ settings: readWidgetFields(), layout: { ...widgetLayout }, canvas: widgetCanvas });
+  function wCanvasInput() {
+    const w = widgetsList.find((x) => x.id === selWidget);
+    if (!w) return;
+    if ($('#wCanvasCentral').checked) widgetCanvas = null;
+    else widgetCanvas = { w: Math.min(7680, Math.max(160, parseInt($('#wCanvasW').value, 10) || centralCanvas().w)), h: Math.min(7680, Math.max(160, parseInt($('#wCanvasH').value, 10) || centralCanvas().h)) };
+    $('#wCanvasW').disabled = $('#wCanvasH').disabled = !widgetCanvas;
+    setPreviewCanvas(widgetFrame(), widgetCanvas || centralCanvas());
+    saveBar.refresh();
+  }
+  $('#wCanvasCentral').addEventListener('change', wCanvasInput);
+  $('#wCanvasW').addEventListener('change', wCanvasInput);
+  $('#wCanvasH').addEventListener('change', wCanvasInput);
   saveTargets.widgets = {
     empty: 'Kein Widget ausgewählt',
     active: () => !!(widgetBase && widgetsList.find((x) => x.id === selWidget)),
@@ -2190,12 +2439,15 @@
       const w = widgetsList.find((x) => x.id === selWidget);
       const cur = widgetCurrent();
       const fields = Object.entries(w.fields || {}).map(([k, f]) => [k, f.label]);
-      return [...diffBy(fields, widgetBase.settings, cur.settings), ...diffPos('Position (Einzelansicht)', widgetBase.layout, cur.layout)];
+      const cvT = (c) => (c ? `${c.w} × ${c.h}` : 'wie zentral');
+      const cv = JSON.stringify(widgetBase.canvas || null) !== JSON.stringify(cur.canvas || null) ? [{ label: 'Auflösung (Einzelansicht)', from: cvT(widgetBase.canvas), to: cvT(cur.canvas) }] : [];
+      return [...diffBy(fields, widgetBase.settings, cur.settings), ...diffPos('Position (Einzelansicht)', widgetBase.layout, cur.layout), ...cv];
     },
     async save() {
       const cur = widgetCurrent();
       if (JSON.stringify(cur.settings) !== JSON.stringify(widgetBase.settings)) await api('POST', '/api/widgets/settings', { id: selWidget, settings: cur.settings });
       if (JSON.stringify(cur.layout) !== JSON.stringify(widgetBase.layout)) await api('POST', '/api/widgets/options', { id: selWidget, options: { layout: cur.layout } });
+      if (JSON.stringify(cur.canvas || null) !== JSON.stringify(widgetBase.canvas || null)) await api('POST', '/api/widgets/options', { id: selWidget, options: { canvas: cur.canvas || null } });
       toast('Gespeichert');
       widgetFormFor = null;
       await loadWidgets();
@@ -2390,13 +2642,17 @@
     const it = curItem();
     if (it && it.kind === 'media') mediaBoxVis(it);
   }
-  $('#ovAddMedia').onclick = () => {
+  $('#ovAddMedia').onclick = async () => {
     const f = mediaFiles.find((x) => x.name === $('#ovAddMediaSel').value);
     if (!f || !ovDraft) return toast('Erst eine Datei in den Medien hochladen (Bild, Video oder Ton)', 'warn');
     let name = mediaSlug(f.name);
     const names = new Set(ovDraft.items.filter((x) => x.kind === 'media').map((x) => x.name));
     for (let i = 2; names.has(name); i++) name = `${mediaSlug(f.name)}-${i}`;
-    const it = { iid: newIid(), kind: 'media', file: f.name, mkind: f.kind, name, layout: { x: 960, y: 540, scale: 100 }, layer: 'persistent', order: 0, opts: defaultMediaOpts(f.kind) };
+    const c = ovCanvas();
+    const dims = await mediaDims(f);
+    const fit = dims ? Math.min(1, c.w / dims.w, c.h / dims.h) : 1;
+    const layout = dims ? { x: c.w / 2, y: c.h / 2, w: Math.round(dims.w * fit), h: Math.round(dims.h * fit), scale: 100, lock: true } : { x: c.w / 2, y: c.h / 2, scale: 100, lock: true };
+    const it = { iid: newIid(), kind: 'media', file: f.name, mkind: f.kind, name, layout, layer: 'persistent', order: 0, opts: defaultMediaOpts(f.kind) };
     ovDraft.items.push(it);
     ovItem = it.iid;
     pushItem(it);
@@ -2451,6 +2707,13 @@
     $('#ovRename').hidden = std;
     $('#ovDelete').hidden = std;
     $('#ovAlerts').checked = ovDraft.alerts !== false;
+    const oc = ovCanvas();
+    $('#ovCanvasText').textContent = `${oc.w} × ${oc.h}`;
+    $('#ovCanvasRow').hidden = !canvasIndividual();
+    $('#ovCanvasCentral').checked = !ovDraft.ownCanvas;
+    $('#ovCanvasW').value = oc.w;
+    $('#ovCanvasH').value = oc.h;
+    $('#ovCanvasW').disabled = $('#ovCanvasH').disabled = !ovDraft.ownCanvas;
     $('#ovAddSel').innerHTML = ovWidgets.map((w) => `<option value="${esc(w.id)}">${esc(w.name)}${w.builtin ? ' (eingebaut)' : ''}</option>`).join('');
     $('#ovAddMediaSel').innerHTML = mediaChoices().map((f) => `<option value="${esc(f.name)}">${KIND_ICON[f.kind] || ''} ${esc(f.name)}</option>`).join('') || '<option value="">(keine Medien)</option>';
     renderOvItems();
@@ -2465,7 +2728,7 @@
         const run = o.start !== 'link' || !!mediaRunState[it.name];
         return `<li data-iid="${esc(it.iid)}" class="${it.iid === ovItem ? 'active' : ''}">
         <span class="dot ${run ? '' : 'off'}" title="${run ? 'läuft' : 'wartet auf Start per Link'}"></span>
-        <span class="nm">${esc(itemName(it))} <span class="media-tag">Medium${o.start === 'link' ? ' · per Link' : ''}</span></span>
+        <span class="nm">${esc(itemName(it))} <span class="media-tag">Medium${o.start === 'link' ? ' · per Link' : ''}</span>${ovOver[it.iid] && it.sizeNote !== 'ignoriert' ? '<span class="size-mark" title="Über 100 % der Originalgröße">⚠</span>' : ''}</span>
         <span class="layer-tag">${it.layer === 'persistent' ? 'dauerhaft' : 'Hintergrund'} · ${it.order}</span>
         <button class="btn small sec" data-act="remove" title="Aus diesem Overlay entfernen">✕</button>
       </li>`;
@@ -2474,7 +2737,7 @@
       const run = w && w.running;
       return `<li data-iid="${esc(it.iid)}" class="${it.iid === ovItem ? 'active' : ''}">
         <span class="dot ${run ? '' : 'off'}" title="${run ? 'läuft' : 'gestoppt – erscheint erst nach dem Start'}"></span>
-        <span class="nm">${esc(itemName(it))}</span>
+        <span class="nm">${esc(itemName(it))}${it.inheritLayout ? ' <span class="media-tag">wie im Widget</span>' : ''}${ovOver[it.iid] && it.sizeNote !== 'ignoriert' ? '<span class="size-mark" title="Über 100 % der Originalgröße">⚠</span>' : ''}</span>
         <span class="layer-tag">${it.layer === 'persistent' ? 'dauerhaft' : 'Hintergrund'} · ${it.order}${Object.keys(it.overrides || {}).length ? ` · ${Object.keys(it.overrides).length} überschrieben` : ''}</span>
         <button class="btn small sec" data-act="remove" title="Aus diesem Overlay entfernen">✕</button>
       </li>`;
@@ -2515,9 +2778,12 @@
       $('#ovItemTitle').textContent = itemName(it);
       $('#ovLayer').value = it.layer;
       $('#ovOrder').value = it.order;
-      $('#ovItemState').textContent = it.mkind === 'audio' ? 'Ton – ohne Rahmen in der Vorschau' : 'Rahmen in der Vorschau ziehen oder an der Ecke skalieren';
-      fillLayoutRow($('#ovLayout .layout-row'), it.layout);
+      $('#ovItemState').textContent = it.mkind === 'audio' ? 'Ton – ohne Rahmen in der Vorschau' : 'Rahmen in der Vorschau ziehen, an Ecken und Seiten skalieren';
       $('#ovLayout').hidden = it.mkind === 'audio';
+      $('#ovInheritRow').hidden = true;
+      geoFill($('#ovLayout .geo-row'), layoutEd.measured(it.iid), { mode: 'media', locked: it.layout.lock !== false });
+      $('#ovLayout .size-warn').hidden = true;
+      requestAnimationFrame(() => { const m = layoutEd.measured(it.iid); if (m) ovMeasure(it.iid, m, null); });
       fillMediaBox(it);
       return;
     }
@@ -2527,7 +2793,11 @@
     $('#ovLayer').value = it.layer;
     $('#ovOrder').value = it.order;
     $('#ovItemState').textContent = w.alwaysOn ? 'läuft immer' : w.running ? 'läuft gerade' : 'gestoppt – im Stream erst nach /widget/' + it.widget + '/start sichtbar';
-    fillLayoutRow($('#ovLayout .layout-row'), it.layout);
+    $('#ovInheritRow').hidden = false;
+    $('#ovInherit').checked = !!it.inheritLayout;
+    geoFill($('#ovLayout .geo-row'), layoutEd.measured(it.iid), { mode: w.size ? 'dynamic' : 'zoom', locked: !!it.layout.lock });
+    $('#ovLayout .size-warn').hidden = true;
+    requestAnimationFrame(() => { const m = layoutEd.measured(it.iid); if (m) ovMeasure(it.iid, m, null); });
     renderOvFields();
   }
   /** Einstellungsliste: geerbte Felder kompakt mit „Überschreiben“, überschriebene mit Eingabe und „↺ Widget-Wert“ */
@@ -2613,32 +2883,140 @@
     renderOvItems();
   });
   $('#ovAlerts').addEventListener('change', () => { ovDraft.alerts = $('#ovAlerts').checked; });
+  function ovCanvasInput() {
+    if (!ovDraft) return;
+    if ($('#ovCanvasCentral').checked) ovDraft.ownCanvas = null;
+    else {
+      const w = parseInt($('#ovCanvasW').value, 10);
+      const h = parseInt($('#ovCanvasH').value, 10);
+      ovDraft.ownCanvas = { w: Math.min(7680, Math.max(160, w || centralCanvas().w)), h: Math.min(7680, Math.max(160, h || centralCanvas().h)) };
+    }
+    const oc = ovCanvas();
+    $('#ovCanvasW').disabled = $('#ovCanvasH').disabled = !ovDraft.ownCanvas;
+    $('#ovCanvasText').textContent = `${oc.w} × ${oc.h}`;
+    setPreviewCanvas(ovFrame(), oc);
+    saveBar.refresh();
+  }
+  $('#ovCanvasCentral').addEventListener('change', ovCanvasInput);
+  $('#ovCanvasW').addEventListener('change', ovCanvasInput);
+  $('#ovCanvasH').addEventListener('change', ovCanvasInput);
   function setItemPos(iid, p) {
     const it = ovDraft.items.find((x) => x.iid === iid);
-    if (!it) return;
+    if (!it || it.inheritLayout) return;
     it.layout = p;
-    if (iid === ovItem) fillLayoutRow($('#ovLayout .layout-row'), p);
     ovFrame().contentWindow.postMessage({ type: 'widget-layout', key: iid, layout: p }, location.origin);
     saveBar.refresh();
   }
-  $('#ovLayout').addEventListener('input', (e) => {
+  const ovCanvas = () => (canvasIndividual() && ovDraft && ovDraft.ownCanvas ? ovDraft.ownCanvas : centralCanvas());
+  const itemMode = (it) => (it.kind === 'media' ? 'media' : (ovW(it.widget) || {}).size ? 'dynamic' : 'zoom');
+  /** Dynamisches Widget im Overlay: Größenfelder als Überschreibung der Instanz */
+  let ovFieldsTimer = 0;
+  function setItemSize(it, bw, bh) {
+    const w = ovW(it.widget);
+    if (!w || !w.size) return;
+    it.overrides = { ...(it.overrides || {}), [w.size.w]: bw, [w.size.h]: bh };
+    ovFrame().contentWindow.postMessage({ type: 'widget-settings', key: it.iid, settings: ovEff(it) }, location.origin);
+    clearTimeout(ovFieldsTimer);
+    ovFieldsTimer = setTimeout(() => { if (curItem() === it) renderOvFields(); renderOvItems(); }, 400);
+    saveBar.refresh();
+  }
+  const ovNatural = (iid) => (d) => {
+    const el = d.querySelector(`.media-item[data-key="${CSS.escape(iid)}"] > img, .media-item[data-key="${CSS.escape(iid)}"] > video`);
+    return el && (el.naturalWidth || el.videoWidth) ? { w: el.naturalWidth || el.videoWidth, h: el.naturalHeight || el.videoHeight } : null;
+  };
+  const ovOver = {}; // iid -> über 100 %?
+  function ovMeasure(key, m, pct) {
+    const it = ovDraft && ovDraft.items.find((x) => x.iid === key);
+    if (!it) return;
+    const mode = itemMode(it);
+    const p = mode === 'zoom' ? it.layout.scale : mode === 'media' ? pct : null;
+    const over = !!(p && p > 100.5);
+    if (ovOver[key] !== over) { ovOver[key] = over; renderOvItems(); }
+    if (key !== ovItem) return;
+    const row = $('#ovLayout .geo-row');
+    geoFill(row, m, { mode, locked: mode === 'media' ? it.layout.lock !== false : !!it.layout.lock, pct: p });
+    sizeWarnUi(row, $('#ovLayout [data-warn=item]'), over, it.sizeNote);
+    $$('input[data-g]', row).forEach((i) => { if (it.inheritLayout) i.disabled = true; });
+  }
+  $('#ovLayout').addEventListener('change', (e) => {
     const it = curItem();
-    if (!it || !e.target.dataset.k) return;
-    setItemPos(it.iid, readLayoutRow($('#ovLayout .layout-row'), it.layout));
+    if (!it || !e.target.dataset.g) return;
+    const m = layoutEd.measured(it.iid);
+    if (!m) return;
+    const mode = itemMode(it);
+    layoutEd.setGeom(it.iid, geoRead($('#ovLayout .geo-row'), e, m, mode === 'zoom' || (mode === 'media' ? it.layout.lock !== false : !!it.layout.lock)));
   });
   $('#ovLayout').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-act]');
     const it = curItem();
     if (!b || !it) return;
     e.preventDefault();
-    const w = it.kind === 'media' ? null : ovW(it.widget);
-    if (b.dataset.act === 'hcenter') setItemPos(it.iid, { ...it.layout, x: 960 });
-    else setItemPos(it.iid, { ...((w && w.layout) || { x: 960, y: 540, scale: 100 }) });
+    const row = $('#ovLayout .geo-row');
+    if (b.closest('.size-warn')) {
+      it.sizeNote = b.dataset.act === 'ignore' ? 'ignoriert' : 'bestaetigt';
+      sizeWarnUi(row, $('#ovLayout [data-warn=item]'), true, it.sizeNote);
+      renderOvItems();
+      saveBar.refresh();
+      return;
+    }
+    if (b.dataset.act === 'showwarn') return sizeWarnUi(row, $('#ovLayout [data-warn=item]'), true, it.sizeNote, true);
+    if (it.inheritLayout) return toast('„Position und Größe wie im Widget“ ist an', 'warn');
+    const mode = itemMode(it);
+    const m = layoutEd.measured(it.iid);
+    if (b.dataset.act === 'lock') {
+      const cur = mode === 'media' ? it.layout.lock !== false : !!it.layout.lock;
+      setItemPos(it.iid, { ...it.layout, lock: !cur });
+      ovMeasure(it.iid, m, null);
+      return;
+    }
+    const c = ovCanvas();
+    if (b.dataset.act === 'hcenter') { if (m) layoutEd.setGeom(it.iid, { left: (c.w - m.width) / 2 }); else setItemPos(it.iid, { ...it.layout, x: c.w / 2 }); }
+    else if (b.dataset.act === 'reset') {
+      const w = it.kind === 'media' ? null : ovW(it.widget);
+      setItemPos(it.iid, it.kind === 'media' ? { x: c.w / 2, y: c.h / 2, scale: 100, lock: true } : insertLayout(w));
+    }
   });
+  // „Position und Größe wie im Widget“
+  $('#ovInherit').addEventListener('change', () => {
+    const it = curItem();
+    if (!it || it.kind === 'media') return;
+    const w = ovW(it.widget);
+    it.inheritLayout = $('#ovInherit').checked;
+    if (it.inheritLayout && w) {
+      it.layout = clone(w.layout);
+      if (w.size) { const o = { ...(it.overrides || {}) }; delete o[w.size.w]; delete o[w.size.h]; it.overrides = o; }
+      ovFrame().contentWindow.postMessage({ type: 'widget-layout', key: it.iid, layout: it.layout }, location.origin);
+      ovFrame().contentWindow.postMessage({ type: 'widget-settings', key: it.iid, settings: ovEff(it) }, location.origin);
+      renderOvFields();
+    }
+    renderOvItems();
+    saveBar.refresh();
+  });
+  /** Einfügen: Originalgröße, mittig; ist die Leinwand des Widgets größer als das Overlay, verkleinert (nie vergrößert) */
+  function insertLayout(w) {
+    const c = ovCanvas();
+    const wc = (w && w.canvas) || centralCanvas();
+    if (w && wc.w === c.w && wc.h === c.h) return clone(w.layout);
+    const fit = Math.min(1, c.w / wc.w, c.h / wc.h);
+    return { x: c.w / 2, y: c.h / 2, scale: Math.round(fit * 1000) / 10 };
+  }
+  /** Natürliche Größe einer Bild-/Videodatei */
+  function mediaDims(f) {
+    return new Promise((resolve) => {
+      if (!f || f.kind === 'audio') return resolve(null);
+      const el = f.kind === 'video' ? document.createElement('video') : new Image();
+      const done = () => resolve(el.naturalWidth || el.videoWidth ? { w: el.naturalWidth || el.videoWidth, h: el.naturalHeight || el.videoHeight } : null);
+      el.onload = done;
+      el.onloadedmetadata = done;
+      el.onerror = () => resolve(null);
+      el.src = f.src;
+      setTimeout(() => resolve(null), 4000);
+    });
+  }
   $('#ovAdd').onclick = () => {
     const w = ovW($('#ovAddSel').value);
     if (!w || !ovDraft) return;
-    const it = { iid: newIid(), widget: w.id, overrides: {}, layout: clone(w.layout), layer: w.layer, order: w.order };
+    const it = { iid: newIid(), widget: w.id, overrides: {}, layout: insertLayout(w), layer: w.layer, order: w.order };
     ovDraft.items.push(it);
     ovItem = it.iid;
     pushItem(it);
@@ -2653,8 +3031,9 @@
     const items = ovDraft.items.map((it) => {
       if (it.kind === 'media') return { key: it.iid, item: clone(it) };
       const w = ovW(it.widget) || {};
-      return { key: it.iid, w: { id: it.widget, src: w.src, fadeOut: w.fadeOut, startData: w.startData }, item: withEff(it) };
+      return { key: it.iid, w: { id: it.widget, src: w.src, fadeOut: w.fadeOut, startData: w.startData, canvas: w.canvas }, item: withEff(it) };
     }).filter((x) => x.item.kind === 'media' || x.w.src);
+    setPreviewCanvas(ovFrame(), ovCanvas());
     ovFrame().contentWindow.postMessage({ type: 'overlay-preview', items, muted: false }, location.origin);
     attachOvLayout();
   }
@@ -2665,10 +3044,15 @@
       select: (key) => selectOvItem(key),
       isSelected: (key) => key === ovItem,
       targets: ovDraft.items.filter((it) => !(it.kind === 'media' && it.mkind === 'audio')).map((it) => ({
-        key: it.iid, cls: 't-widget', label: itemName(it),
+        key: it.iid, cls: 't-widget', label: itemName(it), mode: itemMode(it),
         rect: (d) => (it.kind === 'media' ? mediaRect(d, it.iid) : widgetRect(d, it.iid)),
         get: () => it.layout, set: (pos) => setItemPos(it.iid, pos),
+        lock: () => (it.kind === 'media' ? it.layout.lock !== false : !!it.layout.lock),
+        setSize: (bw, bh) => setItemSize(it, bw, bh),
+        natural: it.kind === 'media' ? ovNatural(it.iid) : null,
+        warn: () => (ovOver[it.iid] && it.sizeNote !== 'ignoriert' ? it.sizeNote || 'offen' : ''),
       })),
+      onMeasure: ovMeasure,
     });
   }
   $('#ovReload').onclick = previewOverlay;
@@ -2724,6 +3108,8 @@
     diff() {
       const out = [];
       if ((ovBase.alerts !== false) !== (ovDraft.alerts !== false)) out.push({ label: 'Alerts', from: ovBase.alerts !== false, to: ovDraft.alerts !== false });
+      const cvT = (c) => (c ? `${c.w} × ${c.h}` : 'wie zentral');
+      if (JSON.stringify(ovBase.ownCanvas || null) !== JSON.stringify(ovDraft.ownCanvas || null)) out.push({ label: 'Auflösung', from: cvT(ovBase.ownCanvas), to: cvT(ovDraft.ownCanvas) });
       for (const it of ovDraft.items) {
         const b = ovBase.items.find((x) => x.iid === it.iid);
         const name = itemName(it);
@@ -2734,6 +3120,7 @@
             ['duration', `${name}: Anzeigedauer`], ['fadeIn', `${name}: Einblenden`], ['fadeOut', `${name}: Ausblenden`], ['end', `${name}: Ende`],
             ['sound', `${name}: Ton`], ['volume', `${name}: Lautstärke`], ['opacity', `${name}: Deckkraft`]], b.opts || {}, it.opts || {}));
           out.push(...diffPos(name, b.layout, it.layout));
+          if ((b.sizeNote || '') !== (it.sizeNote || '')) out.push({ label: `${name}: Größenwarnung`, from: b.sizeNote || 'offen', to: it.sizeNote || 'offen' });
           continue;
         }
         const w = ovW(it.widget) || { fields: {} };
@@ -2748,13 +3135,15 @@
           else if (inB && inI && JSON.stringify(bo[k]) !== JSON.stringify(io[k])) out.push({ label: `${name}: ${f.label}`, from: bo[k], to: io[k] });
         }
         out.push(...diffBy([['layer', `${name}: Ebene`], ['order', `${name}: Reihenfolge`]], b, it));
-        out.push(...diffPos(name, b.layout, it.layout));
+        if (!!b.inheritLayout !== !!it.inheritLayout) out.push({ label: `${name}: Position und Größe wie im Widget`, from: !!b.inheritLayout, to: !!it.inheritLayout });
+        else if (!it.inheritLayout) out.push(...diffPos(name, b.layout, it.layout));
+        if ((b.sizeNote || '') !== (it.sizeNote || '')) out.push({ label: `${name}: Größenwarnung`, from: b.sizeNote || 'offen', to: it.sizeNote || 'offen' });
       }
       for (const b of ovBase.items) if (!ovDraft.items.some((x) => x.iid === b.iid)) out.push({ label: b.kind === 'media' ? 'Medium entfernt' : 'Widget entfernt', from: itemName(b, ovBase.items) });
       return out;
     },
     async save() {
-      const r = await api('PUT', `/api/overlays/${encodeURIComponent(ovSel)}`, { alerts: ovDraft.alerts !== false, items: ovDraft.items });
+      const r = await api('PUT', `/api/overlays/${encodeURIComponent(ovSel)}`, { alerts: ovDraft.alerts !== false, items: ovDraft.items, canvas: ovDraft.ownCanvas || null });
       toast('Overlay gespeichert – gilt sofort in OBS');
       const i = ovList.findIndex((o) => o.name === ovSel);
       if (i >= 0) ovList[i] = r.overlay;
@@ -4487,6 +4876,42 @@
     }, 50);
   }
 
+  // ================================================================ Leinwand (Einrichtung)
+  function cvRender() {
+    const c = info.canvas || { w: 1920, h: 1080, individual: false, presets: [] };
+    const label = ([w, h]) => `${w} × ${h}${h > w ? ' (Hochformat)' : ''}`;
+    const presets = c.presets || [];
+    const isPreset = presets.some(([w, h]) => w === c.w && h === c.h);
+    $('#cvPreset').innerHTML = presets.map((p) => `<option value="${p[0]}x${p[1]}">${label(p)}</option>`).join('') + '<option value="eigene">eigene …</option>';
+    $('#cvPreset').value = isPreset ? `${c.w}x${c.h}` : 'eigene';
+    $('#cvW').value = c.w;
+    $('#cvH').value = c.h;
+    $('#cvIndividual').checked = !!c.individual;
+    canvasLabels();
+    $$('.preview-frame').forEach((f) => { if (!f.dataset.cw || f === alertFrame()) setPreviewCanvas(f, centralCanvas()); });
+  }
+  $('#cvPreset').onchange = () => {
+    const v = $('#cvPreset').value;
+    if (v === 'eigene') return $('#cvW').focus();
+    const [w, h] = v.split('x');
+    $('#cvW').value = w;
+    $('#cvH').value = h;
+  };
+  $('#cvSave').onclick = async () => {
+    const w = parseInt($('#cvW').value, 10);
+    const h = parseInt($('#cvH').value, 10);
+    const c = centralCanvas();
+    const changed = w !== c.w || h !== c.h;
+    const convert = changed && confirm(`Leinwand von ${c.w} × ${c.h} auf ${w} × ${h} ändern.\n\nPositionen und Größen mit umrechnen? (empfohlen)\n\nOK = umrechnen · Abbrechen = Werte so lassen`);
+    try {
+      const r = await api('POST', '/api/canvas', { w, h, individual: $('#cvIndividual').checked, convert });
+      info.canvas = { w: r.w, h: r.h, individual: r.individual, presets: r.presets };
+      cvRender();
+      toast(`Leinwand ${r.w} × ${r.h} gespeichert${r.converted ? ' – Positionen und Größen umgerechnet' : ''}. Die OBS-Browserquellen auf diese Größe stellen.`);
+      await Promise.all([loadAlerts().catch(() => {}), loadWidgets().catch(() => {}), loadOverlays().catch(() => {})]);
+    } catch (e) { fail(e); }
+  };
+
   // ================================================================ Start
   (async () => {
     try {
@@ -4497,6 +4922,7 @@
       }
     } catch (e) { fail(e); }
     fillSetup();
+    cvRender();
     await Promise.all([loadAlerts().catch(fail), loadMedia().catch(fail)]);
     await refreshState();
     setInterval(refreshState, 2000);

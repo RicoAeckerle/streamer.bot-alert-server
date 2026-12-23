@@ -172,24 +172,34 @@
           </label>
 
           <div class="sub-box layout-box">
-            <h3>Position &amp; Größe <small>Leinwand 1920 × 1080 · X/Y = Mittelpunkt · in der Vorschau ziehen, an der Ecke skalieren</small></h3>
+            <h3>Position &amp; Größe <small><span class="canvas-label">Leinwand 1920 × 1080</span> · X/Y = linke obere Ecke, Pixel · in der Vorschau an Ecken und Seiten ziehen</small></h3>
             <div id="alertLayout">
-              <div class="layout-row" data-target="media">
-                <b>Medium</b>
-                <label>X <input type="number" data-k="x" step="1"></label>
-                <label>Y <input type="number" data-k="y" step="1"></label>
-                <label>Größe % <input type="number" data-k="scale" min="5" max="400" step="1"></label>
+              <div class="layout-row geo-row" data-target="media">
+                <b>Medium</b><button type="button" class="size-dot" data-act="showwarn" hidden title="Über 100 % der Originalgröße – anzeigen">●</button>
+                <label>X <input type="number" data-g="left" step="1"></label>
+                <label>Y <input type="number" data-g="top" step="1"></label>
+                <label>Breite <input type="number" data-g="width" min="1" step="1"></label>
+                <button type="button" class="btn small sec geo-lock" data-act="lock" title="Seitenverhältnis beibehalten (Schloss zu) oder frei">🔒</button>
+                <label>Höhe <input type="number" data-g="height" min="1" step="1"></label>
+                <span class="geo-pct hint"></span>
                 <button type="button" class="btn small sec" data-act="hcenter" title="Waagerecht in die Mitte">↔ Mitte</button>
                 <button type="button" class="btn small sec" data-act="reset" title="Zurücksetzen">↺</button>
               </div>
-              <div class="layout-row" data-target="text">
-                <b>Text</b>
-                <label>X <input type="number" data-k="x" step="1"></label>
-                <label>Y <input type="number" data-k="y" step="1"></label>
-                <label>Größe % <input type="number" data-k="scale" min="5" max="400" step="1"></label>
+              <div class="size-warn" data-warn="media" hidden>⚠ Größer als die Originalgröße (über 100 %) – wird hochskaliert und kann unscharf werden.
+                <button type="button" class="btn small sec" data-act="ignore">Ignorieren</button><button type="button" class="btn small sec" data-act="confirm">Bestätigen</button></div>
+              <div class="layout-row geo-row" data-target="text">
+                <b>Text</b><button type="button" class="size-dot" data-act="showwarn" hidden title="Über 100 % der Originalgröße – anzeigen">●</button>
+                <label>X <input type="number" data-g="left" step="1"></label>
+                <label>Y <input type="number" data-g="top" step="1"></label>
+                <label>Breite <input type="number" data-g="width" min="1" step="1"></label>
+                <button type="button" class="btn small sec geo-lock" data-act="lock" title="Seitenverhältnis beibehalten (Schloss zu) oder frei">🔒</button>
+                <label>Höhe <input type="number" data-g="height" min="1" step="1"></label>
+                <span class="geo-pct hint"></span>
                 <button type="button" class="btn small sec" data-act="hcenter" title="Waagerecht in die Mitte">↔ Mitte</button>
                 <button type="button" class="btn small sec" data-act="reset" title="Zurücksetzen">↺</button>
               </div>
+              <div class="size-warn" data-warn="text" hidden>⚠ Größer als die Originalgröße (über 100 %) – wird hochskaliert und kann unscharf werden.
+                <button type="button" class="btn small sec" data-act="ignore">Ignorieren</button><button type="button" class="btn small sec" data-act="confirm">Bestätigen</button></div>
             </div>
             <button type="button" id="layoutEditBtn" class="btn small">📐 In der Vorschau anzeigen &amp; positionieren</button>
           </div>
@@ -264,7 +274,7 @@
           <button id="ovNew" class="btn small">+ Neu</button>
         </div>
         <ul id="ovList" class="alert-list"></ul>
-        <p class="hint">Jedes Overlay ist eine eigene OBS-Browserquelle <code>/overlay/&lt;name&gt;</code> (1920 × 1080) –
+        <p class="hint">Jedes Overlay ist eine eigene OBS-Browserquelle <code>/overlay/&lt;name&gt;</code> (Größe = <span class="canvas-size">1920 × 1080</span>, siehe Einrichtung → Leinwand) –
           z.B. eins pro Szene. „standard“ ist <code>/overlay</code>.</p>
       </aside>
 
@@ -279,7 +289,10 @@
               <button id="ovDelete" class="btn small danger">Löschen</button>
             </div>
           </div>
-          <p>OBS-Browserquelle (1920 × 1080):</p>
+          <p>OBS-Browserquelle (<span id="ovCanvasText">1920 × 1080</span>):</p>
+          <div class="btn-row canvas-own" id="ovCanvasRow" hidden><b>Auflösung dieses Overlays</b>
+            <input type="number" id="ovCanvasW" class="small-input" min="160" max="7680" style="width:90px"> × <input type="number" id="ovCanvasH" class="small-input" min="160" max="7680" style="width:90px">
+            <label class="check inline"><input type="checkbox" id="ovCanvasCentral"> wie zentral</label></div>
           <div class="copy-row"><code id="ovUrl"></code><button class="btn small sec" data-copy="ovUrl">Kopieren</button></div>
           <label class="switch-row"><input type="checkbox" id="ovAlerts"> Alerts in diesem Overlay anzeigen <small class="hint">(Warteschlange, Position pro Alert)</small></label>
 
@@ -312,15 +325,21 @@
               <div class="hint" id="ovItemState"></div>
             </div>
             <div id="ovLayout" class="layout-box">
-              <div class="layout-row" data-target="item">
-                <b>Position</b>
-                <label>X <input type="number" data-k="x" step="1"></label>
-                <label>Y <input type="number" data-k="y" step="1"></label>
-                <label>Größe % <input type="number" data-k="scale" min="5" max="400" step="1"></label>
+              <div class="layout-row geo-row" data-target="item">
+                <b>Position</b><button type="button" class="size-dot" data-act="showwarn" hidden title="Über 100 % der Originalgröße – anzeigen">●</button>
+                <label>X <input type="number" data-g="left" step="1"></label>
+                <label>Y <input type="number" data-g="top" step="1"></label>
+                <label>Breite <input type="number" data-g="width" min="1" step="1"></label>
+                <button type="button" class="btn small sec geo-lock" data-act="lock" title="Seitenverhältnis beibehalten (Schloss zu) oder frei">🔒</button>
+                <label>Höhe <input type="number" data-g="height" min="1" step="1"></label>
+                <span class="geo-pct hint"></span>
                 <button type="button" class="btn small sec" data-act="hcenter" title="Waagerecht in die Mitte">↔ Mitte</button>
                 <button type="button" class="btn small sec" data-act="reset" title="Standard-Position des Widgets">↺</button>
               </div>
+              <div class="size-warn" data-warn="item" hidden>⚠ Größer als die Originalgröße (über 100 %) – wird hochskaliert und kann unscharf werden.
+                <button type="button" class="btn small sec" data-act="ignore">Ignorieren</button><button type="button" class="btn small sec" data-act="confirm">Bestätigen</button></div>
             </div>
+            <label class="check" id="ovInheritRow"><input type="checkbox" id="ovInherit"> Position und Größe wie im Widget <small>(auch spätere Änderungen am Widget)</small></label>
             <details id="ovSettings" class="ov-settings">
               <summary>Einstellungen <span id="ovSettingsInfo" class="hint"></span></summary>
               <p class="hint">Vom Widget übernommen – Änderungen am Widget gelten auch hier. „Überschreiben“ legt nur für diese Instanz einen eigenen Wert fest.</p>
@@ -377,7 +396,7 @@
           </div>
           <div class="preview-wrap"><iframe class="preview-frame" src="/overlay?local=1" allow="autoplay"></iframe></div>
           <p class="hint">Zeigt alle Widgets des Overlays – auch gestoppte, damit du sie positionieren kannst. Rahmen anklicken = auswählen,
-            ziehen = verschieben, Ecke oder Mausrad = Größe.</p>
+            ziehen = verschieben, Ecken und Seiten = Größe (Gegenseite bleibt stehen, Alt = von der Mitte, Strg = ohne Einrasten, Shift = Schloss umkehren), Mausrad = Zoom.</p>
         </div>
       </div>
     </div>
@@ -430,20 +449,28 @@
           <div class="sub-box">
             <h3>Position in der Einzelansicht <small>/widget/&lt;id&gt;/view – in Overlays hat jede Instanz ihre eigene</small></h3>
             <div id="widgetLayout" class="layout-box">
-              <div class="layout-row" data-target="widget">
-                <b>Position</b>
-                <label>X <input type="number" data-k="x" step="1"></label>
-                <label>Y <input type="number" data-k="y" step="1"></label>
-                <label>Größe % <input type="number" data-k="scale" min="5" max="400" step="1"></label>
+              <div class="layout-row geo-row" data-target="widget">
+                <b>Position</b><button type="button" class="size-dot" data-act="showwarn" hidden title="Über 100 % der Originalgröße – anzeigen">●</button>
+                <label>X <input type="number" data-g="left" step="1"></label>
+                <label>Y <input type="number" data-g="top" step="1"></label>
+                <label>Breite <input type="number" data-g="width" min="1" step="1"></label>
+                <button type="button" class="btn small sec geo-lock" data-act="lock" title="Seitenverhältnis beibehalten (Schloss zu) oder frei">🔒</button>
+                <label>Höhe <input type="number" data-g="height" min="1" step="1"></label>
+                <span class="geo-pct hint"></span>
                 <button type="button" class="btn small sec" data-act="hcenter" title="Waagerecht in die Mitte">↔ Mitte</button>
                 <button type="button" class="btn small sec" data-act="reset" title="Zurücksetzen">↺</button>
               </div>
+              <div class="size-warn" data-warn="widget" hidden>⚠ Größer als die Originalgröße (über 100 %) – wird hochskaliert und kann unscharf werden.
+                <button type="button" class="btn small sec" data-act="ignore">Ignorieren</button><button type="button" class="btn small sec" data-act="confirm">Bestätigen</button></div>
             </div>
             <div class="btn-row">
               <button id="wLayoutEdit" class="btn small">📐 In der Vorschau positionieren</button>
 
             </div>
-            <p class="hint">Mittelpunkt auf der 1920 × 1080-Leinwand, in der Vorschau ziehen bzw. an der Ecke skalieren.
+            <div class="btn-row canvas-own" id="wCanvasRow" hidden><b>Auflösung (Einzelansicht)</b>
+              <input type="number" id="wCanvasW" class="small-input" min="160" max="7680" style="width:90px"> × <input type="number" id="wCanvasH" class="small-input" min="160" max="7680" style="width:90px">
+              <label class="check inline"><input type="checkbox" id="wCanvasCentral"> wie zentral</label></div>
+            <p class="hint">X/Y = linke obere Ecke in Pixeln auf der <span class="canvas-label">Leinwand</span>. In der Vorschau an Ecken und Seiten ziehen (Gegenseite bleibt stehen, Alt = von der Mitte, Strg = ohne Einrasten, Shift = Schloss umkehren).
               Mehrere Widgets zusammen (mit Alerts) stellst du im Tab <a href="#overlays">Overlays</a> zusammen.</p>
           </div>
 
@@ -654,7 +681,7 @@
           <li>Falls die Windows-Firewall fragt: Zugriff im <b>privaten</b> Netzwerk erlauben.</li>
           <li>Unter <a href="#streamerbot">Verwaltung → Streamer.bot</a> die Adresse des Gaming-PCs eintragen, „Mit Streamer.bot verbinden“ anhaken, <b>Speichern</b> (Speicherleiste).
             Der Status muss auf <b>verbunden</b> springen.</li>
-          <li><b>OBS:</b> Browserquelle (1920 × 1080) mit
+          <li><b>OBS:</b> Browserquelle (<span class="canvas-size">1920 × 1080</span>) mit
             <div class="copy-row"><code id="chatViewUrl"></code><button class="btn small sec" data-copy="chatViewUrl">Kopieren</button></div>
             Oder den Chat im Tab <a href="#overlays">Overlays</a> in ein Overlay einfügen – je Szene ein Overlay mit eigener Größe und Position.</li>
           <li>Tipp: In den Chat-Quellen ✅ <i>Quelle herunterfahren, wenn nicht sichtbar</i> – spart Leistung; der Verlauf kommt beim Einblenden sofort mit.</li>
@@ -932,6 +959,18 @@
       </div>
       <p class="hint" id="bkAutoInfo"></p>
       <div id="bkList"></div>
+    </div>
+
+    <!-- Leinwand -->
+    <div class="panel" id="cvPanel">
+      <div class="panel-head"><h2>Leinwand (Auflösung) <small class="hint">auf ihr werden Overlays, Widgets und Alerts positioniert – die OBS-Browserquelle sollte genau so groß sein</small></h2></div>
+      <div class="btn-row">
+        <select id="cvPreset" class="small-input"></select>
+        <input type="number" id="cvW" class="small-input" min="160" max="7680" style="width:90px"> × <input type="number" id="cvH" class="small-input" min="160" max="7680" style="width:90px">
+        <label class="check inline"><input type="checkbox" id="cvIndividual"> Auflösung pro Overlay einstellbar</label>
+        <button type="button" class="btn small" id="cvSave">Übernehmen</button>
+      </div>
+      <p class="hint">Ist „pro Overlay einstellbar“ aus, gilt diese Auflösung überall (Overlays, Einzelansichten der Widgets, Alerts). Eingefügt wird in Originalgröße, mittig; größer als 100 % ziehen ergibt eine Warnung.</p>
     </div>
 
     <!-- Updates -->

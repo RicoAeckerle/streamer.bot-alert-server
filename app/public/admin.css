@@ -220,14 +220,41 @@ details.vars-detail pre { font-size: 11.5px; max-height: 200px; overflow: auto; 
 }
 .layout-handle.t-text .lh-label { top: auto; bottom: 0; border-radius: 0 4px 0 0; }
 .lh-corner {
-  position: absolute; width: 14px; height: 14px; box-sizing: border-box; border-radius: 3px;
-  background: #fff; border: 2px solid #9146ff;
+  position: absolute; width: 12px; height: 12px; box-sizing: border-box; border-radius: 3px;
+  background: #fff; border: 2px solid #9146ff; opacity: 0; transition: opacity .12s;
 }
-.lh-corner.c-se { right: 0; bottom: 0; cursor: nwse-resize; }
-.lh-corner.c-nw { left: 0; top: 0; cursor: nwse-resize; }
-.lh-corner.c-ne { right: 0; top: 0; cursor: nesw-resize; }
-.lh-corner.c-sw { left: 0; bottom: 0; cursor: nesw-resize; }
-.layout-handle .lh-label { left: 16px; }
+/* Griffe nur bei Mausover bzw. am ausgewählten Element */
+.layout-handle:hover .lh-corner, .layout-handle.sel .lh-corner, .layout-layer:not(:has(.sel)) .layout-handle .lh-corner { opacity: 1; }
+.lh-corner.c-se { right: -6px; bottom: -6px; cursor: nwse-resize; }
+.lh-corner.c-nw { left: -6px; top: -6px; cursor: nwse-resize; }
+.lh-corner.c-ne { right: -6px; top: -6px; cursor: nesw-resize; }
+.lh-corner.c-sw { left: -6px; bottom: -6px; cursor: nesw-resize; }
+.lh-corner.c-n { left: calc(50% - 6px); top: -6px; cursor: ns-resize; }
+.lh-corner.c-s { left: calc(50% - 6px); bottom: -6px; cursor: ns-resize; }
+.lh-corner.c-e { right: -6px; top: calc(50% - 6px); cursor: ew-resize; }
+.lh-corner.c-w { left: -6px; top: calc(50% - 6px); cursor: ew-resize; }
+/* Beschriftung nur beim Größe ändern: „B × H“ mittig am Rahmen */
+.layout-handle .lh-label { left: 50%; top: 50%; transform: translate(-50%, -50%); border-radius: 4px; font-size: 12px; }
+.layout-handle .lh-label[hidden] { display: none; }
+/* Anzeige beim Verschieben/Größe ändern: oben links im Vorschaufenster */
+.lh-readout {
+  position: absolute; left: 6px; top: 6px; z-index: 3000001; pointer-events: none; white-space: nowrap;
+  font: 600 12px/1.3 system-ui, sans-serif; color: #fff; background: rgba(20, 12, 36, 0.88); padding: 3px 8px; border-radius: 4px;
+}
+.lh-readout[hidden] { display: none; }
+/* Pixel-Felder, Schloss, Größenwarnung */
+.geo-row input[data-g] { width: 88px; }
+.geo-row .geo-lock { min-width: 32px; padding-left: 4px; padding-right: 4px; }
+.geo-row .geo-pct { min-width: 44px; }
+.size-warn {
+  margin: 2px 0 8px; padding: 6px 10px; border-radius: 6px; font-size: 13px;
+  background: rgba(246, 173, 85, 0.14); border: 1px solid rgba(246, 173, 85, 0.6); display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+}
+.size-warn[hidden] { display: none; }
+.size-dot { border: 0; background: none; color: #f6ad55; cursor: pointer; font-size: 12px; padding: 0 2px; line-height: 1; }
+.size-dot[hidden] { display: none; }
+.size-mark { color: #f6ad55; margin-left: 4px; }
+.canvas-own { margin: 6px 0; }
 .layout-box h3 small { font-weight: normal; }
 .layout-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 6px 0; }
 .layout-row > b { min-width: 62px; }
@@ -480,3 +507,9 @@ span.lst-name { cursor: default; }
 .vl-more { margin-top: 8px; }
 .vl-src[hidden] { display: none; }
 .vl-loaded { margin: 10px 0; padding: 8px 12px; border: 1px dashed var(--accent); border-radius: var(--radius); }
+/* Element über 100 % der Originalgröße: Warnzeichen neben dem Rahmen */
+.layout-handle.over::after {
+  content: '⚠'; position: absolute; right: -4px; top: -4px; transform: translate(100%, -100%);
+  color: #1a1a1a; background: #f6ad55; border-radius: 50%; width: 20px; height: 20px; font: 700 13px/20px system-ui, sans-serif; text-align: center; pointer-events: none;
+}
+.layout-handle.over.ack::after { width: 10px; height: 10px; content: ''; }

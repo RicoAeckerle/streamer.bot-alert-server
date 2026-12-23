@@ -21,7 +21,7 @@ Streamer.bot WebSocket :8080  ◄──  Alert-Server (eine Verbindung)  ──S
    anhaken, speichern. Der Status springt auf **verbunden**.
 3. **Verwaltung → Overlays**: den Chat in ein Overlay einfügen (z. B. „standard“ oder ein eigenes je Szene),
    Größe, Position und Aussehen einstellen, speichern.
-4. **OBS**: Browserquelle 1920 × 1080 mit der Adresse des Overlays, z. B. `http://UNRAID-IP:8787/overlay/gameplay`.
+4. **OBS**: Browserquelle in Größe der Leinwand (Standard 1920 × 1080, *Einrichtung → Leinwand*) mit der Adresse des Overlays, z. B. `http://UNRAID-IP:8787/overlay/gameplay`.
    Nur der Chat allein (Standard-Einstellungen): `http://UNRAID-IP:8787/widget/chat/view`.
 
 Der Chat läuft immer (kein Starten nötig) und erscheint in jedem Overlay, in das du ihn einfügst.

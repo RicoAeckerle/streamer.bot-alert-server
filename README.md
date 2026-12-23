@@ -25,8 +25,11 @@ Streamer.bot ── Alert + Variablen ──► Alert-Server :8787 ◄── SSE
 ## Funktionen
 
 - **Verwaltung mit Passwort:** Alerts anlegen, Videos per Drag & Drop hochladen und verwalten
-- **Position und Größe per Maus:** Medium und Text jedes Alerts (und jedes Widget) in der Vorschau auf der
-  1920 × 1080-Leinwand verschieben und skalieren
+- **Position und Größe per Maus:** Medium und Text jedes Alerts (und jedes Widget) in der Vorschau verschieben und
+  an Ecken und Seiten skalieren (die Gegenseite bleibt stehen), dazu X/Y/Breite/Höhe in Pixeln mit Schloss fürs
+  Seitenverhältnis; Warnung, wenn etwas über 100 % seiner Originalgröße gezogen wird
+- **Leinwand (Auflösung) einstellbar:** Standard 1920 × 1080, z. B. auch 2560 × 1440, 3840 × 2160 oder Hochformat;
+  auf Wunsch pro Overlay eigene Auflösung (Einrichtung → Leinwand)
 - **HTML-Alerts:** eigene HTML-Animationen (z. B. Video mit live eingeblendetem Namen und Zähler) einfach unter
   *Medien* hochladen und wie ein Video im Alert anhaken – sie laufen in der normalen Warteschlange
 - **Text-Vorlagen mit Variablen** aus Streamer.bot: `Danke **{user}** für {bits} Bits!`
@@ -158,6 +161,7 @@ config/verlauf.json    Obergrenzen der Verlaufslisten, Archiv-Status
 config/sbevents.jsonl  Ereignisspeicher (Streamer.bot), config/session.jsonl Stream-Protokoll
 verlauf/               Archive der Verlaufslisten nach jedem Stream (ZIP)
 config/update.json     Update-Einstellungen (Kanal, Modus bzw. Hinweis)
+config/canvas.json     Leinwand (Auflösung), ob pro Overlay einstellbar
 config/admin.json      Admin-Passwort als Hash (nur Windows-Installation; ADMIN_PASSWORD hat Vorrang)
 config/backups/        Sicherungen vor KI-Änderungen (die letzten 20)
 sicherungen/           automatische und eigene Sicherungen (ZIP)
@@ -218,7 +222,7 @@ docker run -d --name streamerbot-alert-server --restart unless-stopped -p 8787:8
 
 1. Neue Szene **„Alerts“** anlegen, darin eine **Browser**-Quelle:
    - URL: `http://UNRAID-IP:8787/overlay`
-   - Breite/Höhe = deine Canvas-Größe (z. B. 1920 × 1080)
+   - Breite/Höhe = die **Leinwand** aus *Einrichtung → Leinwand* (Standard 1920 × 1080, sollte zur OBS-Canvas passen)
    - ✅ **Audio über OBS steuern**
    - ❌ Quelle deaktivieren, wenn nicht sichtbar · ❌ Browser aktualisieren, wenn Szene aktiv wird
 2. Die **Szene** „Alerts“ in allen anderen Szenen als Quelle einfügen, ganz oben.

@@ -46,6 +46,8 @@ const sbevents = require('./lib/sbevents');
 const unknown = require('./lib/unknown');
 const verlauf = require('./lib/verlauf');
 const update = require('./lib/update');
+const canvas = require('./lib/canvas');
+canvas.init();
 let lastAdminSeen = 0; // Verwaltung offen? (fragt alle 2 s /api/state ab)
 const { zip } = require('./lib/zip');
 const sicherung = require('./lib/sicherung');
@@ -347,6 +349,49 @@ sicherung.init({ flush: flushAll, restart: restartSoon, migrateAlerts: (d) => al
 // KI-Schnittstelle (MCP) – in der Verwaltung schaltbar
 mcp.init({ alerts, media, widgets, overlays, views, viewtypes, sbevents, queue, session, backups, chat, cssFile: CSS_FILE, logEvent, version: cfg.VERSION, widgetMediaUsage, renameMediaEverywhere, unknown, verlauf });
 
+/**
+ * Zentrale Leinwand geändert: Positionen (x/y) und Größen mit umrechnen – Alerts, Einzelansichten der Widgets,
+ * Overlays auf der zentralen Leinwand (Widgets: Zoom bzw. Größenfelder, Medien: Größe)
+ */
+function convertLayouts(fx, fy, individual = canvas.individual()) {
+  const f = Math.min(fx, fy);
+  const r1 = (v) => Math.round(v * 10) / 10;
+  const pos = (l, zoom = true) => {
+    if (!l) return;
+    l.x = r1(l.x * fx);
+    l.y = r1(l.y * fy);
+    if (zoom && l.scale && !l.w) l.scale = r1(l.scale * f);
+    if (l.w) l.w = r1(l.w * f);
+    if (l.h) l.h = r1(l.h * f);
+  };
+  const sizeFields = (w, values) => {
+    if (!w || !w.size || !values) return;
+    for (const k of [w.size.w, w.size.h]) if (Number.isFinite(Number(values[k]))) values[k] = Math.round(Number(values[k]) * f);
+  };
+  for (const a of alerts.rawData().alerts) { if (a.layout) { pos(a.layout.media); pos(a.layout.text); } }
+  alerts.saveRaw();
+  const ws = Object.fromEntries(widgets.list().map((w) => [w.id, w]));
+  for (const w of Object.values(ws)) {
+    const s = widgets.st(w.id);
+    if (s.canvas && individual) continue; // eigene Leinwand
+    const l = { ...w.layout };
+    pos(l, !w.size);
+    s.layout = l;
+    if (w.size) { s.settings = { ...(s.settings || {}) }; sizeFields(w, s.settings); }
+  }
+  for (const o of Object.values(overlays.rawData().overlays)) {
+    if (o.canvas && individual) continue;
+    for (const it of o.items || []) {
+      if (it.kind === 'media') { pos(it.layout); continue; }
+      if (it.inheritLayout) continue;
+      const w = ws[it.widget];
+      pos(it.layout, !(w && w.size));
+      if (w && w.size) sizeFields(w, it.overrides);
+    }
+  }
+  log(`Leinwand geändert: Positionen und Größen umgerechnet (×${fx.toFixed(3)} / ×${fy.toFixed(3)})`);
+}
+
 /** Medien in Widget-Einstellungen (Standard + Overlay-Überschreibungen, auch in Listen): Name -> [Fundstellen] */
 function widgetMediaUsage() {
   const map = {};
@@ -626,7 +671,7 @@ async function handleApi(req, res, url, p) {
     return sendJson(res, 200, {
       ok: true, version: cfg.VERSION, maxUploadMb: cfg.MAX_UPLOAD_MB,
       defaultDuration: cfg.DEFAULT_DURATION / 1000, maxDuration: cfg.MAX_ALERT_MS / 1000, defaultLayout: alerts.DEFAULT_LAYOUT, endTolerance: alerts.END_TOLERANCE,
-      publicUrl: serverSettings.publicUrl,
+      publicUrl: serverSettings.publicUrl, canvas: canvas.state(),
     });
   }
   if (p === '/api/settings/public-url' && M === 'POST') {
@@ -839,6 +884,18 @@ async function handleApi(req, res, url, p) {
 
   // --- Stream-Protokoll
   if (p === '/api/session' && M === 'GET') return sendJson(res, 200, { ok: true, ...session.summary({ offset: parseInt(url.searchParams.get('offset') || '0', 10), limit: parseInt(url.searchParams.get('limit') || '500', 10) }) });
+  // --- Leinwand (Auflösung)
+  if (p === '/api/canvas' && M === 'GET') return sendJson(res, 200, { ok: true, ...canvas.state() });
+  if (p === '/api/canvas' && M === 'POST') {
+    const b = await readBody(req);
+    const wasIndividual = canvas.individual();
+    const r = canvas.set({ w: b.w, h: b.h, individual: b.individual });
+    if (r.changed && b.convert) convertLayouts(r.after.w / r.before.w, r.after.h / r.before.h, wasIndividual);
+    // Overlays und Widgets neu an die Overlay-Seiten (Leinwand hat sich geändert)
+    overlays.saveRaw();
+    widgets.saveNow();
+    return sendJson(res, 200, { ok: true, ...canvas.state(), converted: !!(r.changed && b.convert) });
+  }
   // --- Updates
   if (p === '/api/update' && M === 'GET') return sendJson(res, 200, { ok: true, ...update.state(), result: update.lastResult() });
   if (p === '/api/update' && M === 'POST') {

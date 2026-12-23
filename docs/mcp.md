@@ -93,7 +93,7 @@ Umgebungsvariablen, `node alert-server-mcp-bridge.js`).
 
 Diese Infos bekommt der KI-Client beim Verbinden auch direkt vom Server (MCP-`instructions`, Ressourcen und Prompts).
 
-1. Zuerst **`server_info`** aufrufen: Version, Leinwand (1920 × 1080), freigeschaltete Stufe, Live-Aktionen.
+1. Zuerst **`server_info`** aufrufen: Version, Leinwand (Standard 1920 × 1080), freigeschaltete Stufe, Live-Aktionen.
 2. Vor dem Bauen von Widgets oder HTML-Alerts die **Ressourcen** lesen:
    - `alertserver://docs/overlay-typen` – Anforderungen an Video, Audio, Bild, Text, HTML-Alert und Widget
    - `alertserver://docs/widgets` – `widget.json`, SDK (`/widget-sdk.js`), Ereignisse, Stream-Protokoll
@@ -107,7 +107,9 @@ Diese Infos bekommt der KI-Client beim Verbinden auch direkt vom Server (MCP-`in
      (`name={user}&count={count}` → `datei.html?name=…&count=…`) oder `AlertServer.vars`.
    - **Widget** = HTML/JS-Ordner mit `index.html` (+ `widget.json`), läuft parallel in den Ebenen `background`
      oder `persistent` unter den Alerts.
-   - **Position:** `x`/`y` = Mittelpunkt auf 1920 × 1080, `scale` in Prozent.
+   - **Position:** `x`/`y` = Mittelpunkt in Pixeln auf der Leinwand (`server_info.canvas`, Standard 1920 × 1080),
+     `scale` in Prozent; Medien im Overlay auch `w`/`h` in Pixeln. Dynamische Widgets (`size` in widget.json,
+     z. B. Chat) ändern ihre Größe über die Größenfelder statt über `scale`.
    - **Zeiten** in Sekunden.
 5. Live-Aktionen (`send_test_alert`, `start_widget` …) nur auf ausdrücklichen Wunsch des Nutzers.
 

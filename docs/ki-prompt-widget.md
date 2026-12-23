@@ -53,6 +53,10 @@ Browserquelle über dem Stream liegt.
 - Füllt das Widget nicht die ganze Fläche: den sichtbaren Bereich zentriert anlegen und mit dem Attribut
   data-layout-box markieren (z. B. <div id="box" data-layout-box>), Breite/Höhe als Einstellungsfelder.
   Position und Größe stellt der Nutzer später per Maus in der Verwaltung ein.
+- Ist der Inhalt dynamisch (Text, Listen, Chat …) und soll beim Ziehen am Rahmen GRÖSSER werden statt gezoomt:
+  in widget.json "size": { "w": "breite", "h": "hoehe" } angeben (Namen der beiden Zahlenfelder). Dann ändert
+  das Ziehen diese Felder; das Widget muss sie live anwenden (AlertServer.on('settings')). Für statische Inhalte
+  (z. B. ein fester Rahmen) "size" weglassen – dann wird proportional gezoomt.
 - Flüssige Animationen über CSS-Animationen/transition oder requestAnimationFrame, keine
   ruckeligen setInterval-Schritte für Bewegung.
 - Texte aus Chat/Ereignissen IMMER mit textContent einsetzen, niemals mit innerHTML (Schutz vor Code im Chat).

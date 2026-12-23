@@ -27,7 +27,7 @@ const PARTS = ['settings', 'media', 'widgets', 'events'];
 const PART_LABEL = { settings: 'Einstellungen', media: 'Medien', widgets: 'Eigene Widgets', events: 'Ereignisspeicher' };
 // Einstellungen (config/): Alerts, Overlays, Widget-Konfiguration, Chat/Streamer.bot, Aussehen, Webansichten, Freigaben, Bibliothek, Einrichtung …
 const SETTINGS_FILES = ['alerts.json', 'overlays.json', 'widgets.json', 'chat.json', 'custom.css', 'views.json', 'senders.json',
-  'sblibrary.json', 'server.json', 'notices.json', 'mcp.json', 'sicherung.json', 'unknown.json', 'verlauf.json', 'update.json'];
+  'sblibrary.json', 'server.json', 'notices.json', 'mcp.json', 'sicherung.json', 'unknown.json', 'verlauf.json', 'update.json', 'canvas.json'];
 const EVENT_FILES = ['sbevents.jsonl', 'sbevents.json', 'feed.json']; // sbevents.json: Sicherungen bis 0.6.3
 const KINDS = { auto: 'Automatisch', manuell: 'Manuell', 'vor-wiederherstellung': 'Vor dem Zurückspielen' };
 const KEEP_SAFETY = 5;

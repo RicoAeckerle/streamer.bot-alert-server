@@ -122,7 +122,9 @@ const num = (v, min, max, d) => {
 /** x/y = Mittelpunkt in Pixeln (1920x1080), scale in Prozent */
 function normalizePos(p, d) {
   const o = p && typeof p === 'object' ? p : {};
-  return { x: num(o.x, -1920, 3840, d.x), y: num(o.y, -1080, 2160, d.y), scale: num(o.scale, 5, 400, d.scale) };
+  const out = { x: num(o.x, -20000, 20000, d.x), y: num(o.y, -20000, 20000, d.y), scale: num(o.scale, 1, 1000, d.scale) };
+  if (Number(o.w) > 0) out.w = num(o.w, 20, 20000, 800); // Text: feste Breite in Pixeln (Höhe ergibt sich)
+  return out;
 }
 function normalizeLayout(l) {
   const o = l && typeof l === 'object' ? l : {};
@@ -293,6 +295,7 @@ function normalize(input, existing, { requireName = true } = {}) {
     style: String(input.style || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40),
     htmlParams: String(input.htmlParams || '').replace(/[\r\n]/g, '').slice(0, 500),
     layout: normalizeLayout(input.layout),
+    sizeNote: ['ignoriert', 'bestaetigt'].includes(input.sizeNote) ? input.sizeNote : '',
     testVars,
     // Nur vom Server gepflegt:
     lastVars: existing ? existing.lastVars || null : null,
@@ -439,7 +442,7 @@ function buildPlayable(def, vars = {}, key = def.name || '') {
 const flush = () => saver && saver.flush();
 
 module.exports = {
-  init, reload, FILE, flush, migrateData, END_TOLERANCE, onChange, evalFilter, exclusive, overlapsFor, wsTriggers, filterText, normFilter, OPS, SOURCES, placeholders, renderTemplate, renderParams, cleanVars, normalize, list, get, save, remove, DEFAULT_LAYOUT,
+  init, reload, FILE, flush, migrateData, rawData: () => data, saveRaw: () => { saver.now(); changed(); }, END_TOLERANCE, onChange, evalFilter, exclusive, overlapsFor, wsTriggers, filterText, normFilter, OPS, SOURCES, placeholders, renderTemplate, renderParams, cleanVars, normalize, list, get, save, remove, DEFAULT_LAYOUT,
   recordReceived, recordUnknown, listUnknown, dismissUnknown,
   mediaUsage, renameMediaRefs, removeMediaRefs, buildPlayable,
 };
