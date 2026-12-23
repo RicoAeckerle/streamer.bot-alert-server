@@ -1,6 +1,6 @@
 {
   "name": "streamerbot-alert-server",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "private": true,
   "description": "Selbst gehosteter Alert-Server für Streamer.bot und OBS (Video + Text, Verwaltung im Browser)",
   "main": "app/server.js",

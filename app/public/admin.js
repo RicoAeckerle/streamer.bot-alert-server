@@ -2381,7 +2381,7 @@
     if (b.dataset.act === 'lock') { setWidgetPos({ ...widgetLayout, lock: !widgetLayout.lock }); widgetMeasure('widget', m); return; }
     const wc = (w && w.canvas) || centralCanvas();
     if (b.dataset.act === 'hcenter') { if (m) layoutEd.setGeom('widget', { left: (wc.w - m.width) / 2 }); else setWidgetPos({ ...widgetLayout, x: wc.w / 2 }); }
-    else if (b.dataset.act === 'reset') setWidgetPos({ ...LAYOUT_DEFAULT.widget, x: wc.w / 2, y: wc.h / 2 });
+    else if (b.dataset.act === 'reset') setWidgetPos({ ...LAYOUT_DEFAULT.widget, ...((w && w.defaultLayout) || { x: wc.w / 2, y: wc.h / 2 }) });
   });
   $('#wStopPreview').onclick = () => visiblePreview().contentWindow.postMessage({ type: 'widget-stop' }, location.origin);
   $('#wSendChat').onclick = async (_e, target) => {

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.2 – 2026-12-23 (beta)
+
+- **Fehler behoben:** Die Standard-Position aus der widget.json (`"layout"`, ausgelegt auf 1920 × 1080) wird jetzt auf
+  die Leinwand des Widgets umgerechnet, solange keine eigene Position gespeichert ist. Vorher saß z. B. ein
+  Vollbild-Widget (Intro, Abspann) bei 2560 × 1440 ohne „Umrechnen“ um 320 × 180 px nach links oben verschoben.
+  Gilt für die Einzelansicht, neue Instanzen im Overlay und „↺ Zurücksetzen“; beim Umrechnen der Leinwand werden
+  nur gespeicherte Positionen umgerechnet (keine doppelte Umrechnung)
+- Doku-Abgleich vor dem Build: keine Änderungen (Streamer.bot-Doku dc78228, `@streamerbot/client` 2.0.2)
+
 ## 0.7.1 – 2026-12-23 (dev)
 
 - **Größe ändern an Ecken und Seiten:** In allen Vorschauen (Overlay, Widget-Einzelansicht, Alert-Editor) hat jedes

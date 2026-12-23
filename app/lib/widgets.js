@@ -383,8 +383,16 @@ function settingsFor(id, man = manifest(id), saved = st(id).settings || {}) {
   for (const [k, f] of Object.entries(man.fields)) out[k] = saved && k in saved ? coerce(f, saved[k]) : f.default;
   return out;
 }
+/**
+ * Standard-Position aus der widget.json: gilt für 1920×1080 und wird auf die wirksame Leinwand des Widgets
+ * umgerechnet (sonst säße z.B. ein Vollbild-Widget bei 2560×1440 nicht mittig)
+ */
+function defaultLayoutFor(id, man = manifest(id), c = canvasMod.effective(st(id).canvas)) {
+  const d = man.defaultLayout;
+  return normalizeLayout({ ...d, x: (d.x * c.w) / 1920, y: (d.y * c.h) / 1080 }, d);
+}
 function layoutFor(id, man = manifest(id), l = st(id).layout) {
-  return normalizeLayout(l, man.defaultLayout);
+  return normalizeLayout(l, defaultLayoutFor(id, man));
 }
 /** Vollständige Einstellungen (mit Standardwerten) für beliebige gespeicherte Werte, z.B. einer Overlay-Instanz */
 function coerceSettings(id, values) {
@@ -419,6 +427,7 @@ function describe(id) {
   return {
     ...man,
     layout: layoutFor(id, man),
+    defaultLayout: defaultLayoutFor(id, man),
     canvas: canvasMod.effective(s.canvas),
     ownCanvas: s.canvas || null,
     sizeNote: s.sizeNote || '',
@@ -518,7 +527,7 @@ function saveSettings(id, values) {
 /** Standard-Position (Einzelansicht /widget/<id>/view) */
 function setOptions(id, opts = {}) {
   const wid = need(id);
-  if ('layout' in opts) st(wid).layout = normalizeLayout(opts.layout, manifest(wid).defaultLayout);
+  if ('layout' in opts) st(wid).layout = opts.layout ? normalizeLayout(opts.layout, defaultLayoutFor(wid)) : undefined;
   if ('canvas' in opts) st(wid).canvas = opts.canvas ? canvasMod.norm(opts.canvas) : null; // nur wirksam mit „pro Overlay einstellbar“
   if ('sizeNote' in opts) st(wid).sizeNote = ['ignoriert', 'bestaetigt'].includes(opts.sizeNote) ? opts.sizeNote : '';
   changed();

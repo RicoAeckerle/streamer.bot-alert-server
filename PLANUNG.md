@@ -18,15 +18,11 @@ Tags: `dev` = neuester Build · `beta` = von Rico bestätigt · `latest` = nur a
 
 ---
 
-## Nächste Version: 0.7.2
+## Nächste Version: 0.7.3
 
 ## Geplant (noch nicht umgesetzt)
 
-- **Standard-Position aus der widget.json an die Leinwand anpassen** (Fehler aus 0.7.1): `"layout": { "x", "y" }` der
-  widget.json gilt für 1920 × 1080 und wird auf die wirksame Leinwand des Widgets umgerechnet (x · Breite/1920,
-  y · Höhe/1080), solange keine eigene Position gespeichert ist. Gilt für die Einzelansicht und für neue Instanzen im
-  Overlay (`app/lib/widgets.js` `layoutFor`, `app/lib/overlays.js` `addItem`, Verwaltung `insertLayout`). Ohne die
-  Korrektur sitzt z. B. ein Vollbild-Widget bei 2560 × 1440 ohne „Umrechnen“ um 320 × 180 px nach links oben verschoben
+_– noch nichts –_
 
 ## Nach dem nächsten Stream prüfen
 

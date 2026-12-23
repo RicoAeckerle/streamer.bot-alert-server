@@ -374,9 +374,12 @@ function convertLayouts(fx, fy, individual = canvas.individual()) {
   for (const w of Object.values(ws)) {
     const s = widgets.st(w.id);
     if (s.canvas && individual) continue; // eigene Leinwand
-    const l = { ...w.layout };
-    pos(l, !w.size);
-    s.layout = l;
+    // ohne gespeicherte Position folgt die Standard-Position der Leinwand von selbst
+    if (s.layout) {
+      const l = { ...s.layout };
+      pos(l, !w.size);
+      s.layout = l;
+    }
     if (w.size) { s.settings = { ...(s.settings || {}) }; sizeFields(w, s.settings); }
   }
   for (const o of Object.values(overlays.rawData().overlays)) {
