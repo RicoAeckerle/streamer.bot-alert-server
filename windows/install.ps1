@@ -13,6 +13,22 @@ $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $ProgressPreference = 'SilentlyContinue' # Invoke-WebRequest ist mit Fortschrittsbalken sehr langsam
 
+# Bearbeitungsmodus (QuickEdit) nur für dieses Fenster aus: Sonst startet ein Klick ins Fenster eine Textauswahl, das
+# Fenster hält an und das erste Enter beendet nur die Auswahl (man müsste zweimal Enter drücken)
+try {
+  Add-Type -Namespace AlertServer -Name Konsole -MemberDefinition @'
+[DllImport("kernel32.dll")] public static extern IntPtr GetStdHandle(int h);
+[DllImport("kernel32.dll")] public static extern bool GetConsoleMode(IntPtr h, out uint m);
+[DllImport("kernel32.dll")] public static extern bool SetConsoleMode(IntPtr h, uint m);
+'@
+  $hIn = [AlertServer.Konsole]::GetStdHandle(-10)
+  $mode = [uint32]0
+  if ([AlertServer.Konsole]::GetConsoleMode($hIn, [ref]$mode)) {
+    if ($mode -band 0x40) { $mode = $mode - 0x40 }   # ENABLE_QUICK_EDIT_MODE aus
+    [void][AlertServer.Konsole]::SetConsoleMode($hIn, [uint32]($mode -bor 0x80))   # ENABLE_EXTENDED_FLAGS
+  }
+} catch { }
+
 $Repo = 'RicoAeckerle/streamer.bot-alert-server'
 $RawWin = "https://raw.githubusercontent.com/$Repo/main/windows"
 $Branch = @{ latest = 'latest'; beta = 'beta'; dev = 'release' }

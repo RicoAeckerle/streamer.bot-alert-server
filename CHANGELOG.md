@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.5 – 2026-12-23 (dev)
+
+- **Windows-Installer: Abbruch beim Reparieren behoben.** War der alte Server-Prozess schon beendet, meldete `taskkill`
+  „Prozess nicht gefunden“ – Windows PowerShell 5.1 hat das als Fehler gewertet und abgebrochen. Jetzt wird nur ein
+  noch laufender Prozess beendet, externe Programme laufen über `Invoke-Quiet`. Deinstallation ebenso abgesichert
+- **Windows-Installer: ein Enter reicht.** Der Bearbeitungsmodus (QuickEdit) ist für das Installationsfenster aus – ein
+  Klick ins Fenster startet keine Textauswahl mehr, die das erste Enter „verschluckt“
+- `tools/check-ps1.js` erkennt auch stderr-Umleitungen bei `$ErrorActionPreference = 'Stop'`
+- Nur Installer/Deinstallation geändert (werden immer frisch von `main` geladen) – der Server selbst ist unverändert,
+  `:beta` bleibt deshalb bei 0.7.3
+- Doku-Abgleich vor dem Build: keine Änderungen (Streamer.bot-Doku dc78228, `@streamerbot/client` 2.0.2)
+
 ## 0.7.4 – 2026-12-23 (dev)
 
 - **Windows-Installer: Abbruch bei der Firewall behoben.** PowerShell liest die deutschen Anführungszeichen „ “ wie `"`;
