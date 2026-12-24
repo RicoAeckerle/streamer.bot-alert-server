@@ -23,15 +23,7 @@ Tags: `dev` = neuester Build · `beta` = von Rico bestätigt · `latest` = nur a
 
 ## Geplant (noch nicht umgesetzt)
 
-- **Doku neu ordnen (ohne neue Version):**
-  - README als schlanke Startseite (~100 Zeilen): Was ist das, für wen, Systeme und Voraussetzungen (Tabelle),
-    Schnellstart Unraid/Windows/Docker, Funktionen in Kürze, Sicherheitshinweis oben, Links ins Wiki, Kanäle, Lizenz
-  - Oben ein kurzer englischer Abschnitt zum Einordnen (Doku selbst bleibt Deutsch)
-  - „Wiki“ als Ordner `docs/` mit Startseite `docs/README.md`; der Rest des README wandert auf eigene Seiten
-    (Installation Unraid/Windows/Docker, OBS, Streamer.bot und Alerts, Overlays und Leinwand, Updates und Kanäle,
-    Datensicherung und Daten, Umgebungsvariablen, Fehlersuche, Entwicklung). Vorhandene Seiten behalten ihre Namen
-    (werden über die KI-Schnittstelle ausgeliefert)
-  - 1–2 Screenshots der Verwaltung (Testdaten) auf der Startseite
+_– noch nichts –_
 
 ## Nach dem nächsten Stream prüfen
 

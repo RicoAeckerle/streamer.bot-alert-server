@@ -1,5 +1,13 @@
 # Changelog
 
+## Doku-Umbau – 2026-12-24 (ohne neue Version)
+
+- **README als schlanke Startseite:** Was ist das, für wen, Systeme und Voraussetzungen, Schnellstart (Unraid,
+  Windows, Docker), Funktionen in Kürze, zwei Screenshots, kurzer englischer Abschnitt zum Einordnen
+- **Wiki in `docs/`** mit Übersicht `docs/README.md`; neue Seiten: Installation Unraid/Windows/Docker, OBS,
+  Streamer.bot und Alerts, Overlays/Widgets/Leinwand, Updates und Kanäle, Sicherung und Daten, Einstellungen,
+  Fehlersuche, Funktionen im Detail, Entwicklung. Vorhandene Seiten unverändert
+
 ## 0.7.5 – 2026-12-23 (dev)
 
 - **Windows-Installer: Abbruch beim Reparieren behoben.** War der alte Server-Prozess schon beendet, meldete `taskkill`
