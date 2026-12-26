@@ -23,7 +23,25 @@ Tags: `dev` = neuester Build · `beta` = von Rico bestätigt · `latest` = nur a
 
 ## Geplant (noch nicht umgesetzt)
 
-_– noch nichts –_
+- **Alert-Ziele:** steuern, welche Overlays welche Alerts zeigen
+  - **Ziele verwalten im Tab Alerts** (Quelle der Alerts): frei benannte Ziele anlegen, umbenennen, löschen;
+    `Standard` gibt es immer (nicht löschbar). Umbenennen zieht Alerts, Overlays und Webansichten mit; beim Löschen
+    vorher anzeigen, wo das Ziel verwendet wird
+  - **Alert:** ein oder mehrere Ziele (Häkchen) oder **„alle“** (dann auch künftig angelegte Ziele); neue Alerts mit
+    `Standard` vorbelegt, abwählbar. Ohne Ziel: Hinweis im Editor (Alert erscheint nirgends)
+  - **Overlay:** statt „Alerts in diesem Overlay anzeigen“ die Auswahl „Zeigt Alerts für“: ein oder mehrere Ziele oder
+    **„alle“** (auch künftige); `Standard` vorbelegt, abwählbar; ohne Ziel keine Alerts
+  - **Webansichten** mit Alert-Ebene: dieselbe Auswahl (Standard vorbelegt, „alle“ möglich)
+  - **Kein Ziel per Link/C#:** abgearbeitet wird genau wie im Alert eingestellt; für ein anderes Ziel einen zweiten
+    Alert anlegen
+  - **Gemeinsame Warteschlange** wie bisher (nacheinander, auch bei verschiedenen Zielen)
+  - Ist für keines der Ziele eines Alerts ein Overlay verbunden: Alert überspringen (nicht blockieren), Hinweis im
+    Verlauf
+  - **Widgets**, die auf Alerts reagieren, bekommen weiterhin alle Alerts (eigene Einstellungen im Widget);
+    Stream-Protokoll unverändert
+  - Übernahme: alle Alerts → `Standard`; Overlays mit eingeschalteten Alerts → `Standard`, ausgeschaltet → keins;
+    Webansichten mit Alerts → `Standard`
+  - KI-Werkzeuge (MCP), Sicherung, Doku
 
 ## Nach dem nächsten Stream prüfen
 
