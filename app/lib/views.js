@@ -8,6 +8,7 @@ const path = require('path');
 const crypto = require('crypto');
 const cfg = require('./config');
 const types = require('./viewtypes');
+const targets = require('./targets');
 const { HttpError, log, slugName, readJson, writeJsonAtomic } = require('./util');
 
 const FILE = path.join(cfg.CONFIG_DIR, 'views.json');
@@ -89,6 +90,8 @@ function normalize(input, existing) {
       mode: ['keine', 'auswahl', 'alle'].includes(a.mode) ? a.mode : 'keine',
       list: [...new Set((Array.isArray(a.list) ? a.list : []).map((x) => slugName(x)).filter(Boolean))].slice(0, 200),
       sound: a.sound === true,
+      // Modus „alle“: nur Alerts dieser Ziele ('alle' = jedes Ziel), dazu „außer …“ (list)
+      targets: targets.norm(a.targets, ['standard']),
     },
     elements: (Array.isArray(input.elements) ? input.elements : []).slice(0, 100).map(normalizeElement).filter(Boolean),
   };
@@ -227,6 +230,7 @@ function access(v, ctx) {
 }
 
 module.exports = {
+  removeTarget: (id) => { for (const v of data.views) v.alerts.targets = targets.without(v.alerts.targets, id); save(); },
   init, reload, FILE, isEnabled, setEnabled, get, list, publicView, saveView, removeView, pwMatches,
   request, poll, pending, approve, deny, updateDevice, revoke, devices, access, deviceFor,
 };

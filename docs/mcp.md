@@ -130,7 +130,8 @@ Diese Infos bekommt der KI-Client beim Verbinden auch direkt vom Server (MCP-`in
 | `create_media_text` | Anlegen | neue HTML-/SVG-Datei (z. B. HTML-Alert) |
 | `upload_media` | Anlegen | Datei als Base64 hochladen (max. 20 MB; Überschreiben nur mit Stufe Bearbeiten) |
 | `create_widget` | Anlegen | neues Widget aus Dateien |
-| `list_overlays`, `get_overlay` | Lesen | Overlays (Zusammenstellungen je Browserquelle) mit ihren Widget-Instanzen |
+| `list_overlays`, `get_overlay` | Lesen | Overlays (Zusammenstellungen je Browserquelle) mit ihren Widget-Instanzen und Alert-Zielen |
+| `list_alert_targets` | Lesen | Alert-Ziele (welche Overlays welche Alerts zeigen) |
 | `create_overlay` | Anlegen | neues Overlay (leer oder als Kopie), Adresse `/overlay/<name>` |
 | `list_sb_events` | Lesen | Ereignisbibliothek: Streamer.bot-Ereignisarten und ihre Variablen (für WebSocket-Alerts) |
 | `get_credits` | Lesen | Credits aus Streamer.bot |
@@ -140,7 +141,8 @@ Diese Infos bekommt der KI-Client beim Verbinden auch direkt vom Server (MCP-`in
 | `update_alert` | Bearbeiten | Felder ändern (Position und Testwerte werden zusammengeführt), umbenennen |
 | `write_media_text`, `rename_media` | Bearbeiten | HTML/SVG überschreiben, Dateien umbenennen (Alerts werden angepasst) |
 | `write_widget_files`, `update_widget_settings`, `update_widget_display` | Bearbeiten | Widget-Dateien, Standard-Einstellungen und Position der Einzelansicht |
-| `add_overlay_widget`, `update_overlay_widget`, `update_overlay` | Bearbeiten | Widget in ein Overlay einfügen, Instanz positionieren, einzelne Einstellungen überschreiben bzw. wieder erben (`inherit`), Alerts an/aus, umbenennen |
+| `add_overlay_widget`, `update_overlay_widget`, `update_overlay` | Bearbeiten | Widget in ein Overlay einfügen, Instanz positionieren, einzelne Einstellungen überschreiben bzw. wieder erben (`inherit`), Alert-Ziele (`alertTargets`) bzw. Alerts an/aus, umbenennen |
+| `manage_alert_targets` | Bearbeiten | Alert-Ziele anlegen, umbenennen, löschen |
 | `set_css` | Bearbeiten | CSS ersetzen |
 | `delete_alert`, `delete_media`, `delete_widget`, `delete_widget_file`, `remove_overlay_widget`, `delete_overlay`, `delete_view` | Löschen | Löschen |
 | `send_test_alert`, `send_event`, `start_widget`, `stop_widget`, `set_paused`, `skip_current_alert` | Live | wirkt sofort im Stream |

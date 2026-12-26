@@ -48,6 +48,8 @@ const verlauf = require('./lib/verlauf');
 const update = require('./lib/update');
 const canvas = require('./lib/canvas');
 canvas.init();
+const targets = require('./lib/targets');
+targets.init(); // vor Alerts, Overlays und Webansichten (die Ziele werden beim Laden geprüft)
 let lastAdminSeen = 0; // Verwaltung offen? (fragt alle 2 s /api/state ab)
 const { zip } = require('./lib/zip');
 const sicherung = require('./lib/sicherung');
@@ -124,6 +126,7 @@ netfilter.init();
 senders.init(freshInstall);
 alerts.init();
 queue.init();
+queue.setTargetCheck((overlayName, alertTargets) => targets.accepts(alertTargets, overlays.alertTargetsOf(overlayName)));
 auth.init();
 session.init();
 // Widgets: Änderungen sofort an alle Overlays, neue Overlays bekommen den aktuellen Stand
@@ -348,6 +351,17 @@ update.init({
 sicherung.init({ flush: flushAll, restart: restartSoon, migrateAlerts: (d) => alerts.migrateData(d) });
 // KI-Schnittstelle (MCP) – in der Verwaltung schaltbar
 mcp.init({ alerts, media, widgets, overlays, views, viewtypes, sbevents, queue, session, backups, chat, cssFile: CSS_FILE, logEvent, version: cfg.VERSION, widgetMediaUsage, renameMediaEverywhere, unknown, verlauf });
+
+/** Ziele mit Verwendung (für die Verwaltung: Umbenennen/Löschen) */
+function targetsWithUsage() {
+  const uses = (sel, id) => sel === targets.ALLE || (Array.isArray(sel) && sel.includes(id));
+  return targets.list().map((t) => ({
+    ...t,
+    alerts: alerts.list().filter((a) => Array.isArray(a.targets) && a.targets.includes(t.id)).map((a) => a.name),
+    overlays: overlays.list().filter((o) => Array.isArray(o.alertTargets) && o.alertTargets.includes(t.id)).map((o) => o.name),
+    views: views.list().filter((v) => v.alerts.mode === 'alle' && uses(v.alerts.targets, t.id) && v.alerts.targets !== targets.ALLE).map((v) => v.name),
+  }));
+}
 
 /**
  * Zentrale Leinwand geändert: Positionen (x/y) und Größen mit umrechnen – Alerts, Einzelansichten der Widgets,
@@ -674,7 +688,7 @@ async function handleApi(req, res, url, p) {
     return sendJson(res, 200, {
       ok: true, version: cfg.VERSION, maxUploadMb: cfg.MAX_UPLOAD_MB,
       defaultDuration: cfg.DEFAULT_DURATION / 1000, maxDuration: cfg.MAX_ALERT_MS / 1000, defaultLayout: alerts.DEFAULT_LAYOUT, endTolerance: alerts.END_TOLERANCE,
-      publicUrl: serverSettings.publicUrl, canvas: canvas.state(),
+      publicUrl: serverSettings.publicUrl, canvas: canvas.state(), targets: targets.list(),
     });
   }
   if (p === '/api/settings/public-url' && M === 'POST') {
@@ -887,6 +901,21 @@ async function handleApi(req, res, url, p) {
 
   // --- Stream-Protokoll
   if (p === '/api/session' && M === 'GET') return sendJson(res, 200, { ok: true, ...session.summary({ offset: parseInt(url.searchParams.get('offset') || '0', 10), limit: parseInt(url.searchParams.get('limit') || '500', 10) }) });
+  // --- Alert-Ziele
+  if (p === '/api/targets' && M === 'GET') return sendJson(res, 200, { ok: true, targets: targetsWithUsage() });
+  if (p === '/api/targets' && M === 'POST') {
+    const b = await readBody(req);
+    if (b.act === 'add') targets.add(b.name);
+    else if (b.act === 'rename') targets.rename(String(b.id || ''), b.name);
+    else if (b.act === 'delete') {
+      const id = String(b.id || '');
+      targets.remove(id);
+      alerts.removeTarget(id);
+      overlays.removeTarget(id);
+      views.removeTarget(id);
+    } else throw new HttpError(400, 'Unbekannte Aktion');
+    return sendJson(res, 200, { ok: true, targets: targetsWithUsage() });
+  }
   // --- Leinwand (Auflösung)
   if (p === '/api/canvas' && M === 'GET') return sendJson(res, 200, { ok: true, ...canvas.state() });
   if (p === '/api/canvas' && M === 'POST') {
@@ -1150,7 +1179,7 @@ async function handle(req, res) {
     // Nur Overlays mit eingeschalteten Alerts melden "fertig" und zählen für die Warteschlange
     const ov = url.searchParams.get('overlay');
     const ack = url.searchParams.get('ack') !== '0' && (!ov || overlays.alertsEnabled(ov));
-    return queue.addClient(req, res, ack);
+    return queue.addClient(req, res, ack, ov || 'standard');
   }
   if (p === '/done' && M === 'POST') {
     const b = await readBody(req);

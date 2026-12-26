@@ -741,6 +741,76 @@
     if (draft) { renderMediaPick(); renderSoundPick(); }
   }
 
+  // ================================================================ Alert-Ziele
+  let targetsList = [{ id: 'standard', name: 'Standard', fixed: true }];
+  const targetName = (id) => (targetsList.find((t) => t.id === id) || {}).name || id;
+  const targetsLabel = (v) => (v === 'alle' ? 'alle' : Array.isArray(v) && v.length ? v.map(targetName).join(', ') : '(keins)');
+  /** Auswahl „alle“ + je Ziel ein Häkchen; value = 'alle' | [ids] */
+  function renderTargetPick(box, value) {
+    const all = value === 'alle';
+    const sel = new Set(Array.isArray(value) ? value : []);
+    box.innerHTML = `<label class="alle"><input type="checkbox" data-t="alle" ${all ? 'checked' : ''}><span>alle <small class="hint">(auch künftige)</small></span></label>`
+      + targetsList.map((t) => `<label><input type="checkbox" data-t="${esc(t.id)}" ${all || sel.has(t.id) ? 'checked' : ''} ${all ? 'disabled' : ''}><span>${esc(t.name)}</span></label>`).join('');
+  }
+  function readTargetPick(box) {
+    if ($('input[data-t=alle]', box).checked) return 'alle';
+    return $$('input[data-t]:not([data-t=alle]):checked', box).map((i) => i.dataset.t);
+  }
+  /** „alle“ an/aus: einzelne Häkchen sperren bzw. freigeben */
+  function syncTargetPick(box, e) {
+    if (e && e.target.dataset.t === 'alle') renderTargetPick(box, e.target.checked ? 'alle' : targetsList.map((t) => t.id));
+  }
+  function renderTargetList() {
+    $('#targetList').innerHTML = targetsList.map((t) => {
+      const n = (t.alerts || []).length;
+      const m = (t.overlays || []).length + (t.views || []).length;
+      return `<li data-id="${esc(t.id)}"><span class="nm">${esc(t.name)}</span>
+        <span class="meta" title="Alerts · Overlays/Webansichten mit diesem Ziel (ohne „alle“)">${n} · ${m}</span>
+        ${t.fixed ? '<span class="meta">fest</span>' : '<button type="button" class="btn small sec" data-act="rename" title="Umbenennen">✎</button><button type="button" class="btn small sec" data-act="delete" title="Löschen">✕</button>'}</li>`;
+    }).join('');
+  }
+  async function loadTargets() {
+    try { targetsList = (await api('GET', '/api/targets')).targets; } catch (_) { return; }
+    renderTargetList();
+  }
+  async function targetAct(body, msg) {
+    try {
+      targetsList = (await api('POST', '/api/targets', body)).targets;
+      renderTargetList();
+      if (msg) toast(msg);
+      await Promise.all([loadAlerts().catch(() => {}), loadOverlays().catch(() => {}), loadViews().catch(() => {})]);
+      if (draft) { renderTargetPick($('#fTargets'), draft.targets ?? ['standard']); updateTargetHint(); }
+    } catch (e) { fail(e); }
+  }
+  $('#targetAdd').onclick = () => {
+    const name = $('#targetNew').value.trim();
+    if (!name) return $('#targetNew').focus();
+    $('#targetNew').value = '';
+    targetAct({ act: 'add', name }, `Ziel „${name}“ angelegt`);
+  };
+  $('#targetNew').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('#targetAdd').click(); } });
+  $('#targetList').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-act]');
+    if (!b) return;
+    const t = targetsList.find((x) => x.id === b.closest('li').dataset.id);
+    if (!t) return;
+    if (b.dataset.act === 'rename') {
+      const name = prompt(`Neuer Name für das Ziel „${t.name}“:`, t.name);
+      if (name && name.trim() && name.trim() !== t.name) targetAct({ act: 'rename', id: t.id, name: name.trim() }, 'Ziel umbenannt');
+      return;
+    }
+    const uses = [
+      ...(t.alerts || []).map((n) => `Alert „${n}“`), ...(t.overlays || []).map((n) => `Overlay „${n}“`), ...(t.views || []).map((n) => `Webansicht „${n}“`),
+    ];
+    const txt = uses.length ? `\n\nVerwendet in:\n${uses.slice(0, 15).join('\n')}${uses.length > 15 ? `\n… und ${uses.length - 15} weitere` : ''}\n\nDort wird das Ziel entfernt („alle“ bleibt).` : '\n\nDas Ziel wird nirgends verwendet.';
+    if (confirm(`Ziel „${t.name}“ löschen?${txt}`)) targetAct({ act: 'delete', id: t.id }, `Ziel „${t.name}“ gelöscht`);
+  });
+  function updateTargetHint() {
+    const v = readTargetPick($('#fTargets'));
+    $('#fTargetsHint').hidden = v === 'alle' || v.length > 0;
+  }
+  $('#fTargets').addEventListener('change', (e) => { syncTargetPick($('#fTargets'), e); updateTargetHint(); });
+
   // ================================================================ Alerts: Liste
   function renderAlertList() {
     const ul = $('#alertList');
@@ -782,6 +852,7 @@
       const testVarsClean = (o) => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => v !== ''));
       return [
         ...diffBy(ALERT_SPEC, { ...base, testVars: testVarsClean(base.testVars) }, { ...draft, testVars: testVarsClean(draft.testVars) }),
+        ...(JSON.stringify(base.targets ?? ['standard']) !== JSON.stringify(draft.targets) ? [{ label: 'Ziele', from: targetsLabel(base.targets ?? ['standard']), to: targetsLabel(draft.targets) }] : []),
         ...diffPos('Medium', (base.layout || LAYOUT_DEFAULT).media, draft.layout.media),
         ...diffPos('Text', (base.layout || LAYOUT_DEFAULT).text, draft.layout.text),
       ];
@@ -821,7 +892,7 @@
     draft = {
       name: '', enabled: true, media: [], text: '', volume: 100, duration: info.defaultDuration || 6,
       sounds: [], soundVolume: 100, mediaMuted: false, endWith: '',
-      source: 'link', wsEvent: '', filter: { mode: 'und', invert: false, conds: [] },
+      source: 'link', wsEvent: '', filter: { mode: 'und', invert: false, conds: [] }, targets: ['standard'],
       style: '', htmlParams: '', layout: { media: { ...LAYOUT_DEFAULT.media }, text: { ...LAYOUT_DEFAULT.text } },
       testVars: {}, lastVars: null, lastVarsAt: null, ...prefill,
     };
@@ -835,7 +906,7 @@
   $('#newAlertBtn').onclick = () => newAlert();
   // Vorlage: Aussehen und Ablauf eines anderen Alerts (Name, Variablen, Quelle und Trigger bleiben vom Ereignis)
   let newBase = null;
-  const TEMPLATE_KEYS = ['media', 'sounds', 'soundVolume', 'mediaMuted', 'text', 'style', 'layout', 'duration', 'volume', 'endWith', 'htmlParams'];
+  const TEMPLATE_KEYS = ['media', 'sounds', 'soundVolume', 'mediaMuted', 'text', 'style', 'layout', 'duration', 'volume', 'endWith', 'htmlParams', 'targets'];
   function fillTemplateSelect() {
     $('#fTemplateRow').hidden = selected !== '__new';
     if (selected !== '__new') return;
@@ -892,6 +963,8 @@
     geoFill($('#alertLayout [data-target=media]'), layoutEd.measured('media'), { mode: 'zoom' });
     geoFill($('#alertLayout [data-target=text]'), layoutEd.measured('text'), { mode: 'text' });
     $$('#alertLayout .size-warn').forEach((b) => { b.hidden = true; });
+    renderTargetPick($('#fTargets'), draft.targets ?? ['standard']);
+    updateTargetHint();
     $('#delBtn').hidden = selected === '__new';
     $('#dupBtn').hidden = selected === '__new';
     renderMediaPick();
@@ -1023,6 +1096,7 @@
     draft.soundVolume = parseInt($('#fSoundVolume').value, 10);
     draft.endWith = ($('#endAsk input[name=endWith]:checked') || {}).value || '';
     draft.source = $('#fSource').value;
+    draft.targets = readTargetPick($('#fTargets'));
     draft.wsEvent = $('#fWsEvent').value.trim();
     draft.filter = {
       mode: $('#fFilterMode').value, invert: $('#fFilterInvert').checked,
@@ -2706,7 +2780,7 @@
     $('#ovUrl').textContent = ovUrlOf(ovDraft.name);
     $('#ovRename').hidden = std;
     $('#ovDelete').hidden = std;
-    $('#ovAlerts').checked = ovDraft.alerts !== false;
+    renderTargetPick($('#ovTargets'), ovDraft.alertTargets ?? (ovDraft.alerts !== false ? ['standard'] : []));
     const oc = ovCanvas();
     $('#ovCanvasText').textContent = `${oc.w} × ${oc.h}`;
     $('#ovCanvasRow').hidden = !canvasIndividual();
@@ -2882,7 +2956,13 @@
     pushItem(it);
     renderOvItems();
   });
-  $('#ovAlerts').addEventListener('change', () => { ovDraft.alerts = $('#ovAlerts').checked; });
+  $('#ovTargets').addEventListener('change', (e) => {
+    if (!ovDraft) return;
+    syncTargetPick($('#ovTargets'), e);
+    ovDraft.alertTargets = readTargetPick($('#ovTargets'));
+    ovDraft.alerts = ovDraft.alertTargets === 'alle' || ovDraft.alertTargets.length > 0;
+    saveBar.refresh();
+  });
   function ovCanvasInput() {
     if (!ovDraft) return;
     if ($('#ovCanvasCentral').checked) ovDraft.ownCanvas = null;
@@ -3107,7 +3187,7 @@
     scope: () => `Overlay „${ovSel}“`,
     diff() {
       const out = [];
-      if ((ovBase.alerts !== false) !== (ovDraft.alerts !== false)) out.push({ label: 'Alerts', from: ovBase.alerts !== false, to: ovDraft.alerts !== false });
+      if (JSON.stringify(ovBase.alertTargets ?? null) !== JSON.stringify(ovDraft.alertTargets ?? null)) out.push({ label: 'Zeigt Alerts für', from: targetsLabel(ovBase.alertTargets), to: targetsLabel(ovDraft.alertTargets) });
       const cvT = (c) => (c ? `${c.w} × ${c.h}` : 'wie zentral');
       if (JSON.stringify(ovBase.ownCanvas || null) !== JSON.stringify(ovDraft.ownCanvas || null)) out.push({ label: 'Auflösung', from: cvT(ovBase.ownCanvas), to: cvT(ovDraft.ownCanvas) });
       for (const it of ovDraft.items) {
@@ -3143,7 +3223,7 @@
       return out;
     },
     async save() {
-      const r = await api('PUT', `/api/overlays/${encodeURIComponent(ovSel)}`, { alerts: ovDraft.alerts !== false, items: ovDraft.items, canvas: ovDraft.ownCanvas || null });
+      const r = await api('PUT', `/api/overlays/${encodeURIComponent(ovSel)}`, { alertTargets: ovDraft.alertTargets ?? ['standard'], items: ovDraft.items, canvas: ovDraft.ownCanvas || null });
       toast('Overlay gespeichert – gilt sofort in OBS');
       const i = ovList.findIndex((o) => o.name === ovSel);
       if (i >= 0) ovList[i] = r.overlay;
@@ -4146,6 +4226,8 @@
   }
   function renderVAlertList() {
     const mode = vDraft.alerts.mode;
+    $('#vAlertTargetsRow').hidden = mode !== 'alle';
+    if (mode === 'alle') renderTargetPick($('#vAlertTargets'), vDraft.alerts.targets ?? ['standard']);
     const box = $('#vAlertList');
     box.hidden = mode === 'keine';
     if (mode === 'keine') return;
@@ -4153,6 +4235,11 @@
     box.innerHTML = `<div class="hint" style="padding:2px 6px">${mode === 'alle' ? 'Angehakt = <b>ausgeschlossen</b> (alle anderen und später angelegte erscheinen)' : 'Angehakt = erscheint in dieser Ansicht'}</div>`
       + names.map((n) => `<label><input type="checkbox" value="${esc(n)}" ${vDraft.alerts.list.includes(n) ? 'checked' : ''}><span class="nm">${esc(n)}</span></label>`).join('');
   }
+  $('#vAlertTargets').addEventListener('change', (e) => {
+    syncTargetPick($('#vAlertTargets'), e);
+    vDraft.alerts.targets = readTargetPick($('#vAlertTargets'));
+    vChanged();
+  });
   $('#vAlertList').addEventListener('change', () => {
     vDraft.alerts.list = $$('#vAlertList input:checked').map((i) => i.value);
     vChanged();
@@ -4160,7 +4247,7 @@
 
   // Einstellungen der Ansicht
   $('#vEditor').addEventListener('input', (e) => {
-    if (!vDraft || e.target.closest('#vElEditor') || e.target.closest('#vAlertList')) return;
+    if (!vDraft || e.target.closest('#vElEditor') || e.target.closest('#vAlertList') || e.target.closest('#vAlertTargets')) return;
     const d = vDraft;
     d.name = $('#vName').value;
     d.width = Math.max(200, parseInt($('#vWidth').value, 10) || d.width);
@@ -4170,7 +4257,7 @@
     d.access = $('#vAccess').value;
     if ($('#vPassword').value) { d.password = $('#vPassword').value; d.clearPassword = false; } else delete d.password;
     const mode = $('#vAlertMode').value;
-    if (mode !== d.alerts.mode) { d.alerts.mode = mode; d.alerts.list = []; renderVAlertList(); }
+    if (mode !== d.alerts.mode) { d.alerts.mode = mode; d.alerts.list = []; if (!d.alerts.targets) d.alerts.targets = ['standard']; renderVAlertList(); }
     d.alerts.sound = $('#vAlertSound').checked;
     $('#vHeight').disabled = d.heightMode === 'dynamisch';
     updateVAccess();
@@ -4364,7 +4451,7 @@
       const out = diffBy([['name', 'Name'], ['width', 'Breite'], ['height', 'Höhe'], ['heightMode', 'Höhe fest/dynamisch'], ['background', 'Hintergrund'], ['access', 'Zugriff']], a, b);
       if (vDraft.password) out.push({ label: 'Eigenes Passwort', from: vBase && vBase.hasPassword ? 'gesetzt' : '–', to: 'neu gesetzt' });
       if (vDraft.clearPassword) out.push({ label: 'Eigenes Passwort', from: 'gesetzt', to: 'entfernt' });
-      if (JSON.stringify(a.alerts || null) !== JSON.stringify(b.alerts || null)) out.push({ label: 'Alerts', from: a.alerts ? a.alerts.mode : '–', to: `${b.alerts.mode}${b.alerts.list.length ? ` (${b.alerts.list.length})` : ''}${b.alerts.sound ? ', mit Ton' : ''}` });
+      if (JSON.stringify(a.alerts || null) !== JSON.stringify(b.alerts || null)) out.push({ label: 'Alerts', from: a.alerts ? `${a.alerts.mode}${a.alerts.mode === 'alle' ? ` · Ziele: ${targetsLabel(a.alerts.targets ?? ['standard'])}` : ''}` : '–', to: `${b.alerts.mode}${b.alerts.mode === 'alle' ? ` · Ziele: ${targetsLabel(b.alerts.targets ?? ['standard'])}` : ''}${b.alerts.list.length ? ` (${b.alerts.list.length})` : ''}${b.alerts.sound ? ', mit Ton' : ''}` });
       const ea = new Map((a.elements || []).map((e) => [e.id, e]));
       const eb = new Map((b.elements || []).map((e) => [e.id, e]));
       for (const [id, e] of eb) {
@@ -4924,6 +5011,8 @@
     } catch (e) { fail(e); }
     fillSetup();
     cvRender();
+    if (info.targets) { targetsList = info.targets; }
+    loadTargets();
     await Promise.all([loadAlerts().catch(fail), loadMedia().catch(fail)]);
     await refreshState();
     setInterval(refreshState, 2000);

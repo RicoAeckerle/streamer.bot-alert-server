@@ -62,7 +62,8 @@ Danach: [OBS einrichten](docs/obs.md) → [Streamer.bot verbinden und Alerts anl
 - **Alerts** mit Video, Bild, Ton, Text-Vorlagen (`Danke **{user}**!`) und eigenen **HTML-Animationen**, in einer
   Warteschlange; direkt aus Streamer.bot-Ereignissen mit Filtern (z. B. `bits ≥ 500`)
 - **Positionieren per Maus** in der Vorschau: Ecken und Seiten ziehen, Pixelfelder, Einrasten, einstellbare Leinwand
-- **Overlays:** mehrere Widgets, Medien und Alerts als eine Browserquelle pro Szene
+- **Overlays:** mehrere Widgets, Medien und Alerts als eine Browserquelle pro Szene; **Alert-Ziele** bestimmen,
+  welches Overlay welche Alerts zeigt
 - **Widgets:** eigene HTML/JS-Overlays (Intro, Abspann, Rahmen, Zähler …) mit Einstellungsformular – auch per
   KI-Prompt baubar
 - **Chat-Overlay** mit Emotes, Abzeichen, GIFs und Filtern

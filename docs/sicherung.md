@@ -40,6 +40,7 @@ config/sbevents.jsonl  Ereignisspeicher (Streamer.bot), config/session.jsonl Str
 verlauf/               Archive der Verlaufslisten nach jedem Stream (ZIP)
 config/update.json     Update-Einstellungen (Kanal, Modus bzw. Hinweis)
 config/canvas.json     Leinwand (Auflösung), ob pro Overlay einstellbar
+config/ziele.json      Alert-Ziele
 config/admin.json      Admin-Passwort als Hash (nur Windows-Installation; ADMIN_PASSWORD hat Vorrang)
 config/backups/        Sicherungen vor KI-Änderungen (die letzten 20)
 sicherungen/           automatische und eigene Sicherungen (ZIP)

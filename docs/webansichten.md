@@ -55,8 +55,9 @@ dem Augenwinkel bemerkt:
 
 ## Alerts in der Ansicht
 
-Pro Ansicht: **keine**, **nur ausgewählte** oder **alle (außer …)** – bei „alle“ erscheinen auch später angelegte Alerts,
-die Liste schließt dann einzelne aus. Die Alerts liegen wie im Overlay über der Ansicht (16:9, eingepasst, gleiche
+Pro Ansicht: **keine**, **nur ausgewählte** (nach Alert-Namen) oder **nach Zielen (außer …)** – dann erscheinen die
+Alerts der angehakten [Ziele](overlays.md#alert-ziele-welches-overlay-zeigt-welche-alerts) (Standard vorbelegt, „alle“
+schließt auch künftige Ziele ein), auch später angelegte Alerts; die Liste schließt einzelne aus. Die Alerts liegen wie im Overlay über der Ansicht (16:9, eingepasst, gleiche
 Positionen). Der Ton ist standardmäßig **aus** (ein Tablet neben dem Mikrofon würde ihn sonst in den Stream übertragen).
 Die Ansicht steuert die Warteschlange nie – sie meldet keinen Alert als „fertig“.
 

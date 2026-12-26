@@ -39,6 +39,10 @@ Der Code schickt den Alert-Namen und **alle Variablen des Triggers** mit.
 3. In der Liste der empfangenen Variablen fügt ein Klick auf `{user}` die Variable in die Text-Vorlage ein.
 4. Medien anhaken, **Vorschau** ansehen, **Speichern**.
 
+## Ziele (auf welchen Overlays der Alert erscheint)
+Jeder Alert hat **Ziele** (Standard: „Standard“, oder „alle“). Ein Overlay zeigt nur Alerts seiner Ziele – so spielt
+ein Alert z. B. nur in der Pause-Szene. Einrichten: [Alert-Ziele](overlays.md#alert-ziele-welches-overlay-zeigt-welche-alerts).
+
 ## Text-Vorlagen
 | Schreibweise | Bedeutung |
 |---|---|

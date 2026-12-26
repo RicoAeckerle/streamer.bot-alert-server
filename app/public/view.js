@@ -467,6 +467,7 @@
     const q = new URLSearchParams({ layers: 'alerts', ack: '0', view: '1', relay: '1' });
     if (a.mode === 'auswahl') q.set('nur', (a.list || []).join(','));
     if (a.mode === 'alle' && (a.list || []).length) q.set('ohne', a.list.join(','));
+    if (a.mode === 'alle') q.set('ziele', a.targets === 'alle' ? 'alle' : (Array.isArray(a.targets) ? a.targets : ['standard']).join(','));
     if (!a.sound || PREVIEW) q.set('ton', '0');
     const key = a.mode === 'keine' ? '' : q.toString();
     const { w, h } = stageSize();

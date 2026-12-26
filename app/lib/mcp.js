@@ -8,6 +8,7 @@
  * - Vor jeder Änderung wird automatisch eine Sicherung angelegt (backups.js), jede Aktion wird protokolliert.
  */
 const canvasMod = require('./canvas');
+const targetsMod = require('./targets');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -165,8 +166,10 @@ const POS_MEDIA = S.obj('Mittelpunkt x/y auf der Leinwand des Overlays (Pixel) u
   w: S.num('Breite in Pixeln (zusammen mit h)'), h: S.num('Höhe in Pixeln (zusammen mit w)'),
   scale: S.num('Größe in % der Originalgröße, wenn w/h fehlen'), lock: S.bool('Seitenverhältnis beim Skalieren in der Verwaltung beibehalten (Standard true)'),
 });
+const TARGETS = { description: 'Alert-Ziele: "alle" (auch künftig angelegte) oder Liste von Ziel-IDs aus list_alert_targets, z.B. ["standard"]; leer = nirgends', oneOf: [{ type: 'string', enum: ['alle'] }, { type: 'array', items: { type: 'string' } }] };
 const ALERT_FIELDS = {
   name: S.str('Name = alertName aus Streamer.bot (a–z, 0–9, - und _), z.B. "follow"'),
+  targets: TARGETS,
   source: { type: 'string', enum: ['link', 'ws', 'beide'], description: 'Auslöser: "link" (/alert bzw. C#-Skript, Standard), "ws" (Streamer.bot-WebSocket-Ereignis), "beide"' },
   wsEvent: S.str('Bei ws/beide: Streamer.bot-Ereignis "Quelle.Ereignis", z.B. "Twitch.Cheer" (Variablen: list_sb_events)'),
   filter: S.obj('Bei ws/beide: Filter über die Variablen des Ereignisses', {
@@ -327,12 +330,36 @@ const TOOLS = [
     run: (a) => deps.session.query({ kind: a.kind, type: a.type, since: a.since, limit: a.limit || 100 }),
   },
   {
+    name: 'list_alert_targets', level: 'read', title: 'Alert-Ziele auflisten', annotations: RO,
+    description: 'Alert-Ziele (frei benannt, „Standard“ gibt es immer): Ein Alert erscheint nur auf Overlays/Webansichten, die eines seiner Ziele zeigen ("alle" = jedes Ziel, auch künftige). Liefert id und name; Ziele anlegen/umbenennen/löschen: manage_alert_targets.',
+    inputSchema: S.obj('', {}),
+    run: () => ({ targets: targetsMod.list() }),
+  },
+  {
+    name: 'manage_alert_targets', level: 'edit', title: 'Alert-Ziele verwalten', annotations: WR,
+    description: 'Alert-Ziel anlegen (act "add", name), umbenennen (act "rename", id, name) oder löschen (act "delete", id – wird aus Alerts, Overlays und Webansichten entfernt). „Standard“ ist fest.',
+    inputSchema: S.obj('', { act: { type: 'string', enum: ['add', 'rename', 'delete'] }, id: S.str('Ziel-ID (rename/delete)'), name: S.str('Name (add/rename)') }, { required: ['act'] }),
+    run: (a) => {
+      const backupId = backup('manage_alert_targets', `Alert-Ziele: ${a.act}`, [{ path: targetsMod.FILE }, { path: path.join(cfg.CONFIG_DIR, 'alerts.json') }, { path: overlayFile() }]);
+      let t = null;
+      if (a.act === 'add') t = targetsMod.add(a.name);
+      else if (a.act === 'rename') t = targetsMod.rename(String(a.id || ''), a.name);
+      else if (a.act === 'delete') {
+        t = targetsMod.remove(String(a.id || ''));
+        deps.alerts.removeTarget(t.id);
+        deps.overlays.removeTarget(t.id);
+        deps.views.removeTarget(t.id);
+      } else throw new HttpError(400, 'act muss add, rename oder delete sein');
+      return { target: t, targets: targetsMod.list(), backupId };
+    },
+  },
+  {
     name: 'list_overlays', level: 'read', title: 'Overlays auflisten', annotations: RO,
     description: 'Overlays (Zusammenstellungen für je eine OBS-Browserquelle /overlay/<name>) mit Alerts an/aus und ihren Widget-Instanzen.',
     inputSchema: S.obj('', {}),
     run: () => ({
       overlays: deps.overlays.list().map((o) => ({
-        name: o.name, url: o.name === 'standard' ? '/overlay' : `/overlay/${o.name}`, alerts: o.alerts,
+        name: o.name, url: o.name === 'standard' ? '/overlay' : `/overlay/${o.name}`, alerts: o.alerts, alertTargets: o.alertTargets,
         items: o.items.map((i) => ({ iid: i.iid, widget: i.widget, layer: i.layer, order: i.order, layout: i.layout })),
       })),
     }),
@@ -558,15 +585,16 @@ const TOOLS = [
   },
   {
     name: 'update_overlay', level: 'edit', title: 'Overlay ändern', annotations: WR,
-    description: 'Alerts in einem Overlay ein-/ausschalten und/oder das Overlay umbenennen (nicht "standard"; die OBS-Adresse ändert sich dann).',
-    inputSchema: S.obj('', { name: S.str('Overlay-Name'), alerts: S.bool('Alerts anzeigen'), newName: S.str('neuer Name (optional)') }, { required: ['name'] }),
+    description: 'Festlegen, welche Alert-Ziele ein Overlay zeigt (alertTargets: "alle" oder Ziel-IDs, [] = keine Alerts), bzw. Alerts ein-/ausschalten (alerts) und/oder das Overlay umbenennen (nicht "standard"; die OBS-Adresse ändert sich dann).',
+    inputSchema: S.obj('', { name: S.str('Overlay-Name'), alertTargets: TARGETS, alerts: S.bool('Alerts anzeigen (true = bisherige Ziele bzw. „Standard“)'), newName: S.str('neuer Name (optional)') }, { required: ['name'] }),
     run: (a) => {
       const backupId = backup('update_overlay', `Overlay „${a.name}“ geändert`, [{ path: overlayFile() }]);
       let o = deps.overlays.get(needArg(a, 'name'));
       if (!o) throw new HttpError(404, `Overlay „${a.name}“ nicht gefunden`);
-      if (a.alerts !== undefined) o = deps.overlays.setAlerts(o.name, a.alerts);
+      if (a.alertTargets !== undefined) o = deps.overlays.setAlertTargets(o.name, a.alertTargets);
+      else if (a.alerts !== undefined) o = deps.overlays.setAlerts(o.name, a.alerts);
       if (a.newName) o = deps.overlays.rename(o.name, a.newName);
-      return { overlay: { name: o.name, alerts: o.alerts }, backupId };
+      return { overlay: { name: o.name, alerts: o.alerts, alertTargets: o.alertTargets }, backupId };
     },
   },
   {
@@ -590,7 +618,7 @@ const TOOLS = [
   },
   {
     name: 'create_view', level: 'create', title: 'Webansicht anlegen', annotations: WR,
-    description: 'Neue Webansicht anlegen. view = { name (Pflicht, ergibt den Link), width, height, heightMode "fest"|"dynamisch", background, access "frei"|"geschuetzt", alerts { mode "keine"|"auswahl"|"alle", list, sound }, elements [{ type, x, y, w, h, settings }] }. Typen und Felder: get_view → elementTypes (oder einfach Standardwerte nutzen). Knöpfe funktionieren nur bei access "geschuetzt".',
+    description: 'Neue Webansicht anlegen. view = { name (Pflicht, ergibt den Link), width, height, heightMode "fest"|"dynamisch", background, access "frei"|"geschuetzt", alerts { mode "keine"|"auswahl" (Alert-Namen in list)|"alle" (nach Zielen: targets "alle" oder Ziel-IDs, list = ausgenommene Alerts), list, sound, targets }, elements [{ type, x, y, w, h, settings }] }. Typen und Felder: get_view → elementTypes (oder einfach Standardwerte nutzen). Knöpfe funktionieren nur bei access "geschuetzt".',
     inputSchema: S.obj('', { view: S_OBJ('Die Webansicht') }, { required: ['view'] }),
     run: (a) => {
       if (!a.view || typeof a.view !== 'object') throw new HttpError(400, '"view" fehlt');
@@ -836,6 +864,7 @@ const INSTRUCTIONS = `Streamer.bot Alert-Server: selbst gehosteter Alert-Dienst 
 - Overlays: Zusammenstellungen für je eine OBS-Browserquelle (/overlay = "standard", /overlay/<name>), z.B. eins pro Szene.
   Jede Widget-Instanz im Overlay hat eigene Einstellungen, Position, Ebene, Reihenfolge; Alerts pro Overlay an/aus.
   Einzelnes Widget mit Standard-Einstellungen: /widget/<id>/view. Eingebaut: "chat" und "chat-gifs" (Chat aus Streamer.bot).
+- Alert-Ziele: Jeder Alert hat Ziele (targets, Standard ["standard"] oder "alle"); ein Overlay zeigt nur Alerts seiner Ziele (alertTargets). list_alert_targets / manage_alert_targets.
 - Position/Größe: Mittelpunkt x/y in Pixeln auf der Leinwand und scale in Prozent (Medien im Overlay auch w/h in Pixeln). Nicht über 100 % der Originalgröße skalieren, wenn es nicht gewünscht ist.
 - Zeitangaben in Sekunden.
 Arbeitsweise: zuerst server_info aufrufen. Vor dem Bauen von Widgets/HTML-Alerts die Ressourcen alertserver://docs/widgets und alertserver://docs/overlay-typen lesen.

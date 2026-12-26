@@ -1,12 +1,13 @@
 'use strict';
 /* Alert-Definitionen (config/alerts.json), Text-Vorlagen und Aufbau abspielbarer Alerts */
 const path = require('path');
+const targets = require('./targets');
 const cfg = require('./config');
 const media = require('./media');
 const { HttpError, log, clampInt, slugName, readJson, debouncedSaver } = require('./util');
 
 const FILE = path.join(cfg.CONFIG_DIR, 'alerts.json');
-const FORMAT = 4; // Formatversion von alerts.json – bei Änderungen hochzählen und unten migrieren
+const FORMAT = 5; // Formatversion von alerts.json – bei Änderungen hochzählen und unten migrieren
 let data = { alerts: [] };
 let saver = null;
 let changeHook = () => {};
@@ -71,6 +72,10 @@ function migrateData(d) {
       if (a.mediaMuted === undefined) a.mediaMuted = false;
       if (a.endWith === undefined) a.endWith = '';
     }
+  }
+  // Format 4 -> 5: Alert-Ziele (bisher zeigten alle Overlays mit Alerts jeden Alert -> „Standard“)
+  if (from < 5) {
+    for (const a of d.alerts) if (a.targets === undefined) a.targets = ['standard'];
   }
   d.version = FORMAT;
   return true;
@@ -296,6 +301,8 @@ function normalize(input, existing, { requireName = true } = {}) {
     htmlParams: String(input.htmlParams || '').replace(/[\r\n]/g, '').slice(0, 500),
     layout: normalizeLayout(input.layout),
     sizeNote: ['ignoriert', 'bestaetigt'].includes(input.sizeNote) ? input.sizeNote : '',
+    // Ziele: auf welchen Overlays/Webansichten der Alert erscheint ('alle' = auch künftige Ziele)
+    targets: targets.norm(input.targets, ['standard']),
     testVars,
     // Nur vom Server gepflegt:
     lastVars: existing ? existing.lastVars || null : null,
@@ -418,6 +425,7 @@ function buildPlayable(def, vars = {}, key = def.name || '') {
     duration: Math.round(durationSec(def.duration) * 1000), // ms (nur intern fürs Overlay)
     style: String(def.style || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40),
     layout: normalizeLayout(def.layout),
+    targets: targets.norm(def.targets, ['standard']),
   };
   if (def.mediaMuted === true) play.mediaMuted = true;
   if (soundPick) {
@@ -442,7 +450,7 @@ function buildPlayable(def, vars = {}, key = def.name || '') {
 const flush = () => saver && saver.flush();
 
 module.exports = {
-  init, reload, FILE, flush, migrateData, rawData: () => data, saveRaw: () => { saver.now(); changed(); }, END_TOLERANCE, onChange, evalFilter, exclusive, overlapsFor, wsTriggers, filterText, normFilter, OPS, SOURCES, placeholders, renderTemplate, renderParams, cleanVars, normalize, list, get, save, remove, DEFAULT_LAYOUT,
+  init, reload, FILE, flush, migrateData, removeTarget: (id) => { for (const a of data.alerts) a.targets = targets.without(a.targets, id); saver.now(); changed(); }, rawData: () => data, saveRaw: () => { saver.now(); changed(); }, END_TOLERANCE, onChange, evalFilter, exclusive, overlapsFor, wsTriggers, filterText, normFilter, OPS, SOURCES, placeholders, renderTemplate, renderParams, cleanVars, normalize, list, get, save, remove, DEFAULT_LAYOUT,
   recordReceived, recordUnknown, listUnknown, dismissUnknown,
   mediaUsage, renameMediaRefs, removeMediaRefs, buildPlayable,
 };

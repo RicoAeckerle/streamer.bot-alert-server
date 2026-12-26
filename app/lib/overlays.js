@@ -10,7 +10,7 @@
  * Einstellungen ERBT eine Instanz vom Widget (auch spätere Änderungen); gespeichert werden nur einzelne
  * überschriebene Felder ("overrides"). Wirksam = Standard des Widgets + overrides.
  * Starten/Stoppen bleibt pro Widget: eine Instanz ist sichtbar, wenn ihr Widget läuft.
- * "alerts" schaltet die Alert-Ebene (Warteschlange) für dieses Overlay ein oder aus.
+ * "alertTargets" = Ziele, deren Alerts dieses Overlay zeigt ('alle' oder Liste, leer = keine Alerts; früher "alerts": an/aus).
  *
  * Medien (kind: "media"): eine Datei aus den Medien (Bild, Video, Ton) direkt im Overlay, ohne Widget –
  * mit Position, Ebene, Reihenfolge, Start (immer / per Link /medium/<name>/start) und Abspiel-Modus.
@@ -20,6 +20,7 @@ const crypto = require('crypto');
 const cfg = require('./config');
 const { HttpError, log, slugName, clampInt, readJson, writeJsonAtomic } = require('./util');
 const media = require('./media');
+const targets = require('./targets');
 const canvasMod = require('./canvas');
 
 const FILE = path.join(cfg.CONFIG_DIR, 'overlays.json');
@@ -165,9 +166,11 @@ function get(name) {
   const n = nameOf(name) || STANDARD;
   const o = data.overlays[n];
   if (!o) return null;
+  const at = targetsOf(o);
   return {
     name: n,
-    alerts: o.alerts !== false,
+    alertTargets: at,
+    alerts: at === targets.ALLE || at.length > 0, // zeigt überhaupt Alerts (zählt für die Warteschlange)
     ownCanvas: o.canvas || null,
     canvas: canvasMod.effective(o.canvas), // wirksame Leinwand dieses Overlays
     alertCanvas: canvasMod.central(), // Alerts sind auf der zentralen Leinwand positioniert
@@ -186,9 +189,16 @@ function list() {
 }
 /** Für die Overlay-Seiten (SSE) */
 const publicList = () => Object.fromEntries(list().map((o) => [o.name, o]));
+/** Ziele eines gespeicherten Overlays (älteres Format: alerts an -> „Standard“) */
+function targetsOf(o) {
+  if (!o) return [targets.STANDARD];
+  if (o.alertTargets !== undefined) return targets.norm(o.alertTargets, []);
+  return o.alerts !== false ? [targets.STANDARD] : [];
+}
+const alertTargetsOf = (name) => targetsOf(data.overlays[nameOf(name) || STANDARD]);
 const alertsEnabled = (name) => {
-  const o = data.overlays[nameOf(name) || STANDARD];
-  return !o || o.alerts !== false;
+  const t = alertTargetsOf(name);
+  return t === targets.ALLE || t.length > 0;
 };
 /** In welchen Overlays steckt ein Widget? */
 function usage(widgetId) {
@@ -201,8 +211,8 @@ function create(name, copyFrom) {
   if (!n) throw new HttpError(400, 'Bitte einen Namen angeben (a–z, 0–9, -) – er wird Teil der Adresse /overlay/<name>');
   if (data.overlays[n]) throw new HttpError(409, `Overlay „${n}“ gibt es schon`);
   if (Object.keys(data.overlays).length >= MAX_OVERLAYS) throw new HttpError(400, `Höchstens ${MAX_OVERLAYS} Overlays`);
-  const src = copyFrom ? need(copyFrom) : { alerts: true, items: [] };
-  data.overlays[n] = { alerts: src.alerts, items: src.items.map((i) => ({ ...JSON.parse(JSON.stringify(i)), iid: iid() })) };
+  const src = copyFrom ? need(copyFrom) : { alertTargets: [targets.STANDARD], items: [] };
+  data.overlays[n] = { alertTargets: src.alertTargets, items: src.items.map((i) => ({ ...JSON.parse(JSON.stringify(i)), iid: iid() })) };
   log(`Overlay „${n}“ angelegt${copyFrom ? ` (Kopie von „${copyFrom}“)` : ''}`);
   changed();
   return get(n);
@@ -246,7 +256,9 @@ function put(name, input = {}) {
     clean.push(it);
   }
   const keepCanvas = 'canvas' in input ? (input.canvas ? canvasMod.norm(input.canvas) : null) : (data.overlays[n].canvas || null);
-  data.overlays[n] = { alerts: input.alerts !== false, items: clean, ...(keepCanvas ? { canvas: keepCanvas } : {}) };
+  // Ziele: aus der Eingabe, sonst unverändert (interne Aufrufe übergeben nur „alerts“)
+  const at = 'alertTargets' in input ? targets.norm(input.alertTargets, []) : targetsOf(data.overlays[n]);
+  data.overlays[n] = { alertTargets: at, items: clean, ...(keepCanvas ? { canvas: keepCanvas } : {}) };
   changed();
   return get(n);
 }
@@ -290,7 +302,12 @@ function removeItem(name, itemId) {
 }
 function setAlerts(name, on) {
   const o = need(name);
-  return put(o.name, { alerts: !!on, items: o.items });
+  const cur = o.alertTargets;
+  return put(o.name, { alertTargets: on ? (cur === targets.ALLE || cur.length ? cur : [targets.STANDARD]) : [], items: o.items });
+}
+function setAlertTargets(name, at) {
+  const o = need(name);
+  return put(o.name, { alertTargets: at, items: o.items });
 }
 /** Widget gelöscht: aus allen Overlays entfernen */
 function removeWidget(widgetId) {
@@ -369,6 +386,7 @@ function reload() {
 }
 
 module.exports = {
-  init, get, list, publicList, alertsEnabled, usage, create, rename, remove, put, addItem, updateItem, removeItem,
+  init, get, list, publicList, alertsEnabled, alertTargetsOf, setAlertTargets,
+  removeTarget: (id) => { for (const o of Object.values(data.overlays)) { const t = targetsOf(o); o.alertTargets = targets.without(t, id); delete o.alerts; } changed(); }, usage, create, rename, remove, put, addItem, updateItem, removeItem,
   setAlerts, removeWidget, reload, renameMediaRefs, rawData: () => data, saveRaw: () => changed(), removeMediaFile, mediaItemUsage, mediaNames, addMedia, updateMedia, MEDIA_MODES, FILE, STANDARD,
 };

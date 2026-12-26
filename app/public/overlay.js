@@ -21,6 +21,20 @@
   const OHNE = listParam('ohne');
   const MUTE = params.get('ton') === '0';
   const alertAllowed = (name) => (NUR ? NUR.has(name || '') : OHNE ? !OHNE.has(name || '') : true);
+  // Alert-Ziele: zeigt diese Seite einen Alert mit den Zielen t? (Webansicht: ?ziele=…, sonst Einstellung des Overlays)
+  const ZIELE = params.get('ziele') === null ? null : (params.get('ziele') === 'alle' ? 'alle' : params.get('ziele').split(',').filter(Boolean));
+  function targetShown(t) {
+    const at = t === undefined ? ['standard'] : t;
+    let dt = ZIELE;
+    if (dt === null) {
+      if (VIEWMODE) return true; // Auswahl nach Namen (nur=…) oder ältere Webansicht
+      const def = overlayDefs[OVERLAY];
+      dt = def ? (def.alertTargets !== undefined ? def.alertTargets : (def.alerts !== false ? ['standard'] : [])) : ['standard'];
+    }
+    if ((Array.isArray(dt) && !dt.length) || (Array.isArray(at) && !at.length)) return false;
+    if (at === 'alle' || dt === 'alle') return true;
+    return at.some((x) => dt.includes(x));
+  }
   const LOAD_TIMEOUT_MS = 10000;
 
   const box = document.getElementById('alert');
@@ -938,7 +952,8 @@
     let a = JSON.parse(e.data);
     if (VIEWMODE && !alertAllowed(a.name)) return; // Webansicht: dieser Alert ist nicht ausgewählt
     if (MUTE) a = { ...a, volume: 0, mediaMuted: true, sound: a.sound ? { ...a.sound, volume: 0 } : a.sound };
-    show(a);
+    // Nur Alerts der eigenen Ziele zeigen – Widgets bekommen trotzdem jeden Alert (eigene Einstellungen im Widget)
+    if (targetShown(a.targets)) show(a);
     broadcastToWidgets({ type: 'alert-playing', alert: { id: a.id, name: a.name, text: a.text, kind: a.kind } });
   });
   es.addEventListener('end', (e) => {

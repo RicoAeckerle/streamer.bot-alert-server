@@ -76,6 +76,12 @@
           <button id="newAlertBtn" class="btn small">+ Neu</button>
         </div>
         <ul id="alertList" class="alert-list"></ul>
+        <div id="targetsBox" class="targets-box">
+          <h3>Ziele <small class="hint">welche Overlays welche Alerts zeigen</small></h3>
+          <ul id="targetList" class="target-list"></ul>
+          <div class="target-add"><input id="targetNew" class="small-input" placeholder="Neues Ziel, z.B. Pause" maxlength="40"><button type="button" id="targetAdd" class="btn small">+</button></div>
+          <p class="hint">Im Alert wählst du die Ziele, im Overlay (und in Webansichten), welche Ziele es zeigt. „alle“ schließt später angelegte Ziele ein.</p>
+        </div>
         <div id="unknownWsBox" class="unknown" hidden>
           <h3>Neu von Streamer.bot</h3>
           <p class="hint">Über den WebSocket empfangen, aber noch von nichts verwendet. „Alert anlegen“ übernimmt Ereignis und Variablen; „Bestätigen“ = nicht mehr vorschlagen.</p>
@@ -106,6 +112,11 @@
             <label>Style <small>CSS-Klasse, optional</small>
               <input id="fStyle" placeholder="z.B. sub">
             </label>
+          </div>
+          <div class="sub-box">
+            <div class="label">Ziele <small>auf welchen Overlays der Alert erscheint (Overlay → „Zeigt Alerts für“)</small></div>
+            <div id="fTargets" class="target-pick"></div>
+            <p id="fTargetsHint" class="field-desc warn-text" hidden>Kein Ziel gewählt – der Alert erscheint auf keinem Overlay.</p>
           </div>
           <div class="sub-box ws-box">
             <div class="grid3">
@@ -294,7 +305,8 @@
             <input type="number" id="ovCanvasW" class="small-input" min="160" max="7680" style="width:90px"> × <input type="number" id="ovCanvasH" class="small-input" min="160" max="7680" style="width:90px">
             <label class="check inline"><input type="checkbox" id="ovCanvasCentral"> wie zentral</label></div>
           <div class="copy-row"><code id="ovUrl"></code><button class="btn small sec" data-copy="ovUrl">Kopieren</button></div>
-          <label class="switch-row"><input type="checkbox" id="ovAlerts"> Alerts in diesem Overlay anzeigen <small class="hint">(Warteschlange, Position pro Alert)</small></label>
+          <div class="ov-targets"><b>Zeigt Alerts für</b> <small class="hint">Ziele aus dem Tab Alerts · keins = keine Alerts in diesem Overlay</small>
+            <div id="ovTargets" class="target-pick"></div></div>
 
           <div class="sub-box">
             <h3>Widgets und Medien in diesem Overlay <small>anklicken zum Bearbeiten – auch in der Vorschau</small></h3>
@@ -589,9 +601,10 @@
             <div class="sub-box">
               <h3>Alerts in dieser Ansicht <small>liegen wie im Overlay über der Ansicht (16:9 eingepasst), steuern die Warteschlange nicht</small></h3>
               <div class="grid3">
-                <label>Alerts<select id="vAlertMode"><option value="keine">keine</option><option value="auswahl">nur ausgewählte</option><option value="alle">alle (außer …)</option></select></label>
+                <label>Alerts<select id="vAlertMode"><option value="keine">keine</option><option value="auswahl">nur ausgewählte</option><option value="alle">nach Zielen (außer …)</option></select></label>
                 <label class="switch-row" style="align-self:end"><input type="checkbox" id="vAlertSound"> Ton der Alerts <small>(Vorsicht: Mikrofon in der Nähe)</small></label>
               </div>
+              <div id="vAlertTargetsRow" hidden><div class="label">Ziele <small>Alerts dieser Ziele erscheinen</small></div><div id="vAlertTargets" class="target-pick"></div></div>
               <div id="vAlertList" class="media-pick" hidden></div>
             </div>
             <div class="sub-box">

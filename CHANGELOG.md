@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.7.6 – 2026-12-26 (beta)
+
+- **Alert-Ziele:** bestimmen, welche Overlays welche Alerts zeigen – z. B. ein Alert nur in der Pause-Szene, ohne
+  doppelten Ton in anderen Overlays
+  - Ziele verwalten im Tab **Alerts** (unter der Liste): anlegen, umbenennen, löschen; „Standard“ gibt es immer. Beim
+    Löschen zeigt die Verwaltung, wo das Ziel verwendet wird, und entfernt es dort
+  - **Alert:** ein oder mehrere Ziele oder **„alle“** (auch künftige); neue Alerts mit „Standard“, ohne Ziel ein
+    Hinweis. „Vorlage“ übernimmt die Ziele mit
+  - **Overlay:** „Zeigt Alerts für“ ersetzt den Schalter „Alerts in diesem Overlay anzeigen“ (ein oder mehrere Ziele
+    oder „alle“, keins = keine Alerts)
+  - **Webansichten:** Modus „nach Zielen (außer …)“ mit derselben Auswahl
+  - Eine gemeinsame Warteschlange; zeigt kein verbundenes Overlay die Ziele eines Alerts, wird er übersprungen
+    (Verlauf: „kein Ziel verbunden“). Kein Ziel per Link/C#-Skript – es gilt die Einstellung im Alert
+  - Widgets bekommen weiterhin alle Alerts; Stream-Protokoll unverändert
+  - Übernahme: bestehende Alerts → „Standard“, Overlays mit Alerts → „Standard“, ohne Alerts → keins, Webansichten
+    „alle (außer …)“ → „nach Zielen“ mit „Standard“. Neue Datei `config/ziele.json` (in der Sicherung enthalten)
+  - KI-Werkzeuge: `list_alert_targets`, `manage_alert_targets`, `targets` bei Alerts, `alertTargets` bei `update_overlay`
+- Doku-Abgleich vor dem Build: keine Änderungen (Streamer.bot-Doku dc78228, `@streamerbot/client` 2.0.2)
+
 ## Doku-Umbau – 2026-12-24 (ohne neue Version)
 
 - **README als schlanke Startseite:** Was ist das, für wen, Systeme und Voraussetzungen, Schnellstart (Unraid,

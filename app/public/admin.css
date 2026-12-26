@@ -513,3 +513,20 @@ span.lst-name { cursor: default; }
   color: #1a1a1a; background: #f6ad55; border-radius: 50%; width: 20px; height: 20px; font: 700 13px/20px system-ui, sans-serif; text-align: center; pointer-events: none;
 }
 .layout-handle.over.ack::after { width: 10px; height: 10px; content: ''; }
+
+/* Alert-Ziele */
+.targets-box { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border); }
+.targets-box h3 { margin: 0 0 6px; font-size: 14px; }
+.target-list { list-style: none; margin: 0 0 6px; padding: 0; }
+.target-list li { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 6px; }
+.target-list li:hover { background: rgba(255, 255, 255, 0.04); }
+.target-list .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.target-list .meta { font-size: 12px; color: var(--muted, #aaa); }
+.target-list button { padding: 2px 7px; }
+.target-add { display: flex; gap: 6px; }
+.target-add input { flex: 1; min-width: 0; }
+.target-pick { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 4px 0; }
+.target-pick label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.target-pick label.alle { font-weight: 600; }
+.target-pick input:disabled + span { opacity: 0.55; }
+.ov-targets { margin: 8px 0 4px; }

@@ -7,7 +7,10 @@ const { HttpError, log, readJson, debouncedSaver } = require('./util');
 
 const FILE = path.join(cfg.CONFIG_DIR, 'state.json');
 const FORMAT = 1;
-const clients = new Map(); // id -> { res, ack }
+const clients = new Map(); // id -> { res, ack, overlay }
+// Zeigt ein Overlay (Name) einen Alert mit diesen Zielen? (von server.js gesetzt)
+let showsTarget = () => true;
+const setTargetCheck = (fn) => { showsTarget = fn; };
 let queue = [];
 let current = null;
 let currentTimer = null;
@@ -39,7 +42,7 @@ function overlayCount() {
   return n;
 }
 
-function addClient(req, res, ack) {
+function addClient(req, res, ack, overlay = null) {
   const id = crypto.randomBytes(4).toString('hex');
   res.writeHead(200, {
     'Content-Type': 'text/event-stream; charset=utf-8',
@@ -48,7 +51,7 @@ function addClient(req, res, ack) {
     'X-Accel-Buffering': 'no',
   });
   res.write('retry: 2000\n\n');
-  clients.set(id, { res, ack });
+  clients.set(id, { res, ack, overlay });
   log(`Overlay verbunden (${id}${ack ? '' : ', nur Vorschau'}) – ${clients.size} aktiv`);
   sse(res, 'hello', { id, version: cfg.VERSION });
   if (connectHook) connectHook((ev, data) => sse(res, ev, data));
@@ -137,7 +140,17 @@ function pump() {
     return false;
   });
   if (!queue.length || overlayCount() === 0) return;
-
+  // Ziele: zeigt keines der verbundenen Overlays die Ziele dieses Alerts, wird er übersprungen (blockiert nicht)
+  while (queue.length) {
+    const next = queue[0];
+    let shown = false;
+    for (const c of clients.values()) if (c.ack && showsTarget(c.overlay, next.play.targets)) { shown = true; break; }
+    if (shown) break;
+    queue.shift();
+    historyStatus(next.id, 'kein Ziel verbunden');
+    log(`Alert ${next.id} übersprungen – kein verbundenes Overlay zeigt seine Ziele`);
+  }
+  if (!queue.length) return;
   current = queue.shift();
   historyStatus(current.id, 'läuft');
   log(`Spiele ${current.id} (noch ${queue.length} wartend)`);
@@ -251,5 +264,5 @@ const historyCount = () => state.history.length;
 module.exports = {
   setHistoryLimit, historyList, historyCount,
   init, addClient, onConnect, broadcast, enqueue, finish, skip, clear, removeQueued, setPaused, replay, clearHistory,
-  snapshot, reloadCss, shutdown, overlayCount, onState, publicState,
+  snapshot, reloadCss, shutdown, overlayCount, onState, publicState, setTargetCheck,
 };
