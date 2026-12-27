@@ -23,7 +23,21 @@ Tags: `dev` = neuester Build · `beta` = von Rico bestätigt · `latest` = nur a
 
 ## Geplant (noch nicht umgesetzt)
 
-_– noch nichts –_
+- **Link-Alerts mit Bedingungen („wenn …, sonst …“):**
+  - Neues Feld **„Link-Name“** im Alert (= `alertName` bzw. `/alert?alert=…`): Auswahl aus den bereits verwendeten
+    Link-Namen oder neu eingeben; vorbelegt mit dem Alert-Namen (bestehende Alerts unverändert). **Mehrere Alerts
+    dürfen denselben Link-Namen haben**, ihre eigenen Namen bleiben eindeutig. „Link für Streamer.bot“ und
+    „Empfangen, aber nicht angelegt“ arbeiten mit dem Link-Namen
+  - **Filter auch für Link/C#-Alerts** (wie bei WebSocket) über die mitgeschickten Parameter; Variablen-Vorschläge aus
+    den zuletzt empfangenen Parametern
+  - **Ohne Filter = „sonst“:** ein Alert ohne Filter spielt nur, wenn kein Alert mit Filter (gleicher Link-Name bzw.
+    gleiches WebSocket-Ereignis) passt. Passen mehrere gefilterte Alerts oder gibt es mehrere ohne Filter, werden
+    alle ausgelöst – mit Warnung (Überschneidung)
+  - Gilt genauso für **WebSocket-Alerts** (z. B. Cheer ab 1000 Bits Alert A, sonst Alert B). Achtung, Verhaltens-
+    änderung: bisher spielte ein ungefilterter WebSocket-Alert immer zusätzlich – im CHANGELOG erwähnen
+  - Passt nichts und kein „sonst“: nichts spielt, Hinweis „keine Bedingung erfüllt“ im Protokoll/Verlauf, der Name
+    erscheint nicht unter „Empfangen, aber nicht angelegt“
+  - Deaktivierte Alerts zählen bei der Auswahl nicht mit; KI-Werkzeuge (Feld `linkName`), Doku
 
 ## Nach dem nächsten Stream prüfen
 
