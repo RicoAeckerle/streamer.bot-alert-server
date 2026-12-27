@@ -23,7 +23,11 @@ brauchen die Verbindung zu Streamer.bot (**Verwaltung → Chat**).
 - **Hintergrund**, **Zugriff** (siehe unten), **Alerts** (siehe unten)
 - **Elemente** hinzufügen, in der Vorschau (Originalgröße, unter den Einstellungen) verschieben und an den Ecken in
   der Größe ändern. Sie rasten an den Rändern, der Mitte und an anderen Elementen ein – mit gedrückter **Alt**-Taste frei.
-  ▲/▼ legt Elemente nach vorne oder hinten, ⧉ verdoppelt.
+  ▲/▼ legt Elemente nach vorne oder hinten, ⧉ verdoppelt. Neue Elemente landen an der freien Stelle, die oben links am
+  nächsten liegt (direkt angrenzend); ist kein Platz, oben links – bei dynamischer Höhe unter den anderen Elementen.
+- **Webansichten leeren** (oben im Tab oder als Knopf-Funktion „Webansichten leeren“): Chat (nur in den Webansichten,
+  OBS bleibt), Ereignisliste und/oder die Zähler der Twitch-Infos – für alle Webansichten. Verlauf, Ereignisspeicher,
+  Stream-Protokoll und Archiv bleiben unberührt.
 - Speichern über die Speicherleiste (Strg+S)
 
 **Auf dem Gerät** wird die Ansicht immer ganz ins Fenster eingepasst (verkleinert oder vergrößert, ohne

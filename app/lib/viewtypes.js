@@ -79,7 +79,8 @@ const ACTIONS = [
   { value: 'widgetStart', label: 'Widget starten' },
   { value: 'widgetStop', label: 'Widget stoppen' },
   { value: 'widgetToggle', label: 'Widget starten/stoppen (umschalten)' },
-  { value: 'chatClear', label: 'Chat leeren' },
+  { value: 'chatClear', label: 'Chat leeren (überall, auch OBS)' },
+  { value: 'viewsClear', label: 'Webansichten leeren' },
 ];
 
 const TYPES = {
@@ -187,6 +188,9 @@ const TYPES = {
       aktion: { type: 'select', label: 'Aktion', default: 'sb', group: 'Aktion', options: ACTIONS },
       sbAktion: { type: 'sbaction', label: 'Streamer.bot-Aktion', default: '', group: 'Aktion', description: 'Liste kommt von Streamer.bot (Verbindung unter Verwaltung → Chat)' },
       widget: { type: 'widget', label: 'Widget (bei Widget-Aktionen)', default: '', group: 'Aktion' },
+      leerenChat: { type: 'checkbox', label: 'Leeren: Chat (nur Webansichten, OBS bleibt)', default: true, group: 'Aktion', description: 'nur bei „Webansichten leeren“ – gilt für alle Webansichten' },
+      leerenListe: { type: 'checkbox', label: 'Leeren: Ereignisliste', default: true, group: 'Aktion', description: 'nur bei „Webansichten leeren“' },
+      leerenZaehler: { type: 'checkbox', label: 'Leeren: Zähler der Twitch-Infos (Follower, Subs, Bits)', default: false, group: 'Aktion', description: 'nur bei „Webansichten leeren“' },
       abfrage: { type: 'checkbox', label: 'Vor dem Auslösen nachfragen', default: false, group: 'Aktion' },
       farbe: { type: 'color', label: 'Farbe', default: '#9146ff', group: 'Darstellung' },
       textFarbe: { type: 'color', label: 'Textfarbe', default: '#ffffff', group: 'Darstellung' },

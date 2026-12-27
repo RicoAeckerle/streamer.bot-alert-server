@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.7.9 – 2026-12-27 (dev)
+
+- **Link-Alerts mit Bedingungen („wenn …, sonst …“):**
+  - Neues Feld **Link-Name** (so ruft Streamer.bot den Alert auf; Vorschläge aus den vorhandenen Link-Namen, vorbelegt
+    mit dem Alert-Namen). Mehrere Alerts dürfen denselben Link-Namen haben; bestehende Alerts behalten ihren Link
+  - **Filter** jetzt auch für Link/C#-Alerts (über die mitgeschickten Parameter, Vorschläge aus den zuletzt empfangenen)
+  - Ein Alert **ohne Filter** gilt als **„sonst“**: spielt nur, wenn kein gefilterter Alert mit diesem Link-Namen passt.
+    Mehrere passende (oder mehrere ohne Filter) spielen alle – mit Warnung. Passt keiner: nichts, Protokoll „keine
+    Bedingung erfüllt“
+  - **Gilt auch für WebSocket-Alerts.** ⚠ Verhaltensänderung: Ein WebSocket-Alert ohne Filter spielt nicht mehr
+    zusätzlich, wenn ein gefilterter Alert auf dasselbe Ereignis passt
+  - KI-Werkzeuge: Feld `linkName`; Filter für alle Auslöser
+- **Webansichten leeren:** im Tab Webansichten und als Knopf-Funktion – Chat (nur Webansichten, OBS bleibt),
+  Ereignisliste, Zähler wahlweise; für alle Webansichten. Verlauf, Ereignisspeicher und Archiv bleiben
+- **Neue Elemente in Webansichten** landen an der freien Stelle, die oben links am nächsten liegt (direkt angrenzend);
+  kein Platz: oben links, bei dynamischer Höhe darunter. „Chat leeren“ heißt jetzt „Chat leeren (überall, auch OBS)“
+- Doku-Abgleich vor dem Build: keine Änderungen (Streamer.bot-Doku dc78228, `@streamerbot/client` 2.0.2)
+
 ## 0.7.8 – 2026-12-27 (dev)
 
 - **Webansicht – Chat ausblenden:** im Chat-Element Bots, bestimmte Nutzer und !Befehle ganz ausblenden (nur normale

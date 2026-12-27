@@ -840,7 +840,7 @@
   function setDirty() {
     saveBar.refresh();
   }
-  const ALERT_SPEC = [['name', 'Name'], ['enabled', 'aktiv'], ['text', 'Text-Vorlage'], ['volume', 'Lautstärke'], ['duration', 'Dauer (s)'],
+  const ALERT_SPEC = [['name', 'Name'], ['linkName', 'Link-Name'], ['enabled', 'aktiv'], ['text', 'Text-Vorlage'], ['volume', 'Lautstärke'], ['duration', 'Dauer (s)'],
     ['media', 'Medien'], ['mediaMuted', 'Originalton stumm'], ['sounds', 'Zusätzlicher Sound'], ['soundVolume', 'Lautstärke Sound'],
     ['endWith', 'Ende (Medium/Sound)'], ['source', 'Auslöser'], ['wsEvent', 'Streamer.bot-Ereignis'], ['filter', 'Filter'],
     ['htmlParams', 'HTML-Parameter'], ['style', 'Style'], ['testVars', 'Testwerte']];
@@ -937,6 +937,7 @@
     $('#editorTitle').textContent = selected === '__new' ? 'Neuer Alert' : draft.name;
     fillTemplateSelect();
     $('#fName').value = draft.name;
+    $('#fLinkName').value = draft.linkName && draft.linkName !== draft.name ? draft.linkName : (selected === '__new' ? '' : draft.linkName || '');
     $('#fEnabled').checked = draft.enabled;
     $('#fStyle').value = draft.style || '';
     $('#fText').value = draft.text || '';
@@ -1076,9 +1077,20 @@
   const templateKeys = () => [...new Set([...placeholders(draft.text), ...placeholders(draft.htmlParams)])];
 
   /** Link für Streamer.bot (Fetch URL): Alert-Name + jeder Platzhalter als Variable; {user} -> %userName% */
+  /** Andere Alerts mit demselben Link-Namen (für den Hinweis unter dem Feld) */
+  function updateLinkInfo() {
+    if (!draft) return;
+    const own = selected === '__new' ? null : selected;
+    const link = slugify($('#fLinkName').value) || slugify($('#fName').value);
+    $('#fLinkList').innerHTML = [...new Set(alerts.map((a) => a.linkName || a.name))].sort().map((n) => `<option value="${esc(n)}"></option>`).join('');
+    const others = alerts.filter((a) => a.name !== own && (a.linkName || a.name) === link && a.source !== 'ws');
+    $('#fLinkInfo').textContent = others.length
+      ? `Teilt den Link mit: ${others.map((a) => `${a.name}${(a.filter && a.filter.conds && a.filter.conds.length) ? '' : ' (sonst)'}`).join(', ')} – passende Bedingungen spielen, ohne Bedingung = „sonst“`
+      : '';
+  }
   function updateSbLink() {
     if (!draft) return;
-    const name = slugify($('#fName').value) || 'name';
+    const name = slugify($('#fLinkName').value) || slugify($('#fName').value) || 'name';
     const keys = [...new Set([...placeholders($('#fText').value), ...placeholders($('#fHtmlParams').value)])];
     const q = keys.map((k) => `&${encodeURIComponent(k)}=%${k === 'user' ? 'userName' : k}%`).join('');
     const key = $('#fSbKey').value;
@@ -1087,6 +1099,7 @@
 
   function readEditor() {
     draft.name = $('#fName').value.trim();
+    draft.linkName = slugify($('#fLinkName').value) || slugify(draft.name);
     draft.enabled = $('#fEnabled').checked;
     draft.style = $('#fStyle').value.trim();
     draft.text = $('#fText').value;
@@ -1115,7 +1128,8 @@
     if (e.target.id === 'fVolume') $('#volVal').textContent = e.target.value + ' %';
     if (e.target.id === 'fSoundVolume') $('#sndVolVal').textContent = e.target.value + ' %';
     if (e.target.closest('#fMedia, #fSounds, #endAsk') || e.target.id === 'fDuration') updateSoundOpts();
-    if (['fText', 'fHtmlParams', 'fName', 'fSbKey'].includes(e.target.id)) updateSbLink();
+    if (['fText', 'fHtmlParams', 'fName', 'fSbKey', 'fLinkName'].includes(e.target.id)) updateSbLink();
+    if (['fName', 'fLinkName'].includes(e.target.id)) updateLinkInfo();
     if (e.target.id === 'fText' || e.target.id === 'fHtmlParams') {
       readEditor();
       renderTestFields();
@@ -1283,10 +1297,17 @@
     const ws = src !== 'link';
     $('#fWsEventRow').hidden = !ws;
     $('#fWsTestRow').hidden = !ws;
-    $('#fFilterBox').hidden = !ws;
+    $('#fFilterBox').hidden = false; // Bedingungen gibt es für WebSocket und Link (ohne Bedingung = „sonst“)
+    $('#fLinkNameRow').hidden = src === 'ws';
+    updateLinkInfo();
     $('.sb-link').hidden = src === 'ws';
     loadLinkKeys();
-    if (!ws) { renderLastVars(); return; }
+    if (!ws) {
+      // Bedingungen für Link-Alerts: Vorschläge aus den zuletzt mitgeschickten Parametern
+      $('#fVarList').innerHTML = Object.keys((draft && draft.lastVars) || {}).map((k) => `<option value="${esc(k)}"></option>`).join('');
+      renderLastVars();
+      return;
+    }
     await loadWsTypes();
     const t = $('#fWsEvent').value.trim();
     if (t && (!wsTypes.length || wsTypes.includes(t))) {
@@ -4286,12 +4307,42 @@
       </li>`).join('') || '<li class="hint" style="cursor:default">Noch keine Elemente – oben Art wählen und „+ Hinzufügen“.</li>';
     renderVElEditor();
   }
+  /**
+   * Freie Stelle für ein neues Element (w×h): direkt angrenzend an vorhandene Elemente bzw. den Rand, möglichst nah an
+   * oben links. Dynamische Höhe: notfalls unter allen Elementen. Kein Platz: null (dann wie bisher oben links)
+   */
+  function freeSpot(w, h) {
+    const W = vDraft.width;
+    const dyn = vDraft.heightMode === 'dynamisch';
+    const H = dyn ? Infinity : vDraft.height;
+    const els = vDraft.elements;
+    const xs = [...new Set([0, ...els.map((e) => e.x + e.w)])];
+    const ys = [...new Set([0, ...els.map((e) => e.y + e.h)])];
+    const free = (x, y) => x >= 0 && y >= 0 && x + w <= W && y + h <= H
+      && els.every((e) => x >= e.x + e.w || x + w <= e.x || y >= e.y + e.h || y + h <= e.y);
+    let best = null;
+    for (const x of xs) for (const y of ys) {
+      if (!free(x, y)) continue;
+      const d = Math.hypot(x, y);
+      if (!best || d < best.d || (d === best.d && y < best.y)) best = { x, y, d };
+    }
+    if (!best && dyn) return { x: 0, y: Math.max(0, ...els.map((e) => e.y + e.h)) };
+    return best;
+  }
+  $('#vReset').onclick = async () => {
+    const body = { chat: $('#vResetChat').checked, entries: $('#vResetFeed').checked, counters: $('#vResetCounters').checked };
+    if (!body.chat && !body.entries && !body.counters) return toast('Bitte auswählen, was geleert werden soll', 'warn');
+    if (!confirm('Webansichten leeren? Gilt für alle Webansichten auf allen Geräten.')) return;
+    try { await api('POST', '/api/views/reset', body); toast('Webansichten geleert'); } catch (e) { fail(e); }
+  };
   $('#vAdd').onclick = () => {
     if (!vDraft) return;
     const type = $('#vAddType').value;
     const t = vType(type);
     const settings = Object.fromEntries(Object.entries(t.fields).map(([k, f]) => [k, clone(f.default)]));
-    const el = { id: Math.random().toString(16).slice(2, 10), type, name: '', x: 20, y: 20, w: Math.min(t.size.w, vDraft.width - 40), h: t.size.h, settings };
+    const w = Math.min(t.size.w, vDraft.width - 40);
+    const spot = freeSpot(w, t.size.h) || { x: 20, y: 20 };
+    const el = { id: Math.random().toString(16).slice(2, 10), type, name: '', x: spot.x, y: spot.y, w, h: t.size.h, settings };
     vDraft.elements.push(el);
     vElSel = el.id;
     renderVElements();

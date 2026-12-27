@@ -20,7 +20,7 @@ function init(broadcastFn, isActive) {
   broadcast = broadcastFn || broadcast;
   active = isActive || active;
   const d = readJson(FILE, null);
-  if (d && Array.isArray(d.entries)) data = { entries: d.entries, stats: { ...data.stats, ...(d.stats || {}) } };
+  if (d && Array.isArray(d.entries)) data = { entries: d.entries, stats: { ...data.stats, ...(d.stats || {}) }, chatSince: d.chatSince || 0 };
   // ältere Alert-Einträge (bis 0.7.7) hatten den Namen nur im Text
   for (const e of data.entries) {
     if (e.type === 'alert' && !e.alert) { const m = String(e.text || '').match(/Alert „(.+)“/); if (m) e.alert = m[1]; }
@@ -226,6 +226,20 @@ function clearAll() {
   saver.now();
   broadcast('stats', data.stats);
 }
+/**
+ * „Webansichten leeren“: Chat (nur in den Webansichten – OBS bleibt), Ereignisliste und/oder Zähler.
+ * Verlauf, Ereignisspeicher, Stream-Protokoll und Archiv bleiben unberührt.
+ */
+function resetViews({ chat = true, entries = true, counters = false } = {}) {
+  if (entries) data.entries = [];
+  if (counters) data.stats = { ...data.stats, follows: 0, subs: 0, bits: 0 };
+  if (chat) data.chatSince = Date.now();
+  saver.now();
+  broadcast('views-reset', { chat, entries, counters });
+  if (counters) broadcast('stats', data.stats);
+}
+/** Chatnachrichten vor diesem Zeitpunkt zeigen die Webansichten nicht mehr (nach „Webansichten leeren“) */
+const chatSince = () => data.chatSince || 0;
 const all = () => ({ entries: data.entries.slice(), stats: { ...data.stats } });
 const count = () => data.entries.length;
 /** Benötigte Streamer.bot-Ereignisse je Ereignisart der Liste bzw. je Zähler der Twitch-Infos */
@@ -235,4 +249,4 @@ const NEEDS = {
   zuschauer: ['ViewerCountUpdate', 'StreamOnline', 'StreamOffline'], laufzeit: ['StreamOnline', 'StreamOffline'],
   follower: ['Follow', 'StreamOnline'], subs: ['Sub', 'ReSub', 'GiftSub', 'StreamOnline'], bitsZaehler: ['Cheer', 'StreamOnline'],
 };
-module.exports = { setLimit, clearAll, all, count, init, onStreamerbot, onAlert, describe, snapshot, flush, SB_EVENTS, NEEDS, FILE };
+module.exports = { resetViews, chatSince, setLimit, clearAll, all, count, init, onStreamerbot, onAlert, describe, snapshot, flush, SB_EVENTS, NEEDS, FILE };

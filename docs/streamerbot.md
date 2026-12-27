@@ -83,6 +83,11 @@ Im Alert-Editor unter **Auslöser**:
 - **„▶ Mit Beispiel testen“:** nimmt das zuletzt angekommene Ereignis dieser Art (sonst Beispielwerte), zeigt
   „würde auslösen / würde nicht auslösen“ mit jeder Bedingung und spielt den Alert in der Vorschau.
 - Ein Alert mit Quelle „nur WebSocket“ ignoriert Aufrufe per Link.
+- **Mehrere Alerts auf ein Ereignis – „wenn …, sonst …“:** Alerts **mit Filter** spielen, wenn ihre Bedingungen passen.
+  Ein Alert **ohne Filter** gilt als **„sonst“** und spielt nur, wenn keiner der gefilterten passt – z. B. `Twitch.Cheer`:
+  „ab 1000 Bits“ (Filter `bits ≥ 1000`) und „normal“ (ohne Filter). Passen mehrere gefilterte oder gibt es mehrere ohne
+  Filter, spielen alle – mit Warnung. Dasselbe gilt für Link-Alerts mit gleichem **Link-Name**
+  ([Alerts](alerts.md#mehrere-alerts-auf-einem-link-bedingungen)).
 
 ## Warnungen und Ereignis-Infos
 

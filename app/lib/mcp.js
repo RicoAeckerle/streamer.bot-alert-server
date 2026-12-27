@@ -170,9 +170,10 @@ const TARGETS = { description: 'Alert-Ziele: "alle" (auch künftig angelegte) od
 const ALERT_FIELDS = {
   name: S.str('Name = alertName aus Streamer.bot (a–z, 0–9, - und _), z.B. "follow"'),
   targets: TARGETS,
+  linkName: S.str('Link-Name: so ruft Streamer.bot den Alert auf (/alert?alert=<linkName>, Standard = name). Mehrere Alerts dürfen denselben Link-Namen haben – dann entscheiden die Filter; ein Alert ohne Filter gilt als „sonst“'),
   source: { type: 'string', enum: ['link', 'ws', 'beide'], description: 'Auslöser: "link" (/alert bzw. C#-Skript, Standard), "ws" (Streamer.bot-WebSocket-Ereignis), "beide"' },
   wsEvent: S.str('Bei ws/beide: Streamer.bot-Ereignis "Quelle.Ereignis", z.B. "Twitch.Cheer" (Variablen: list_sb_events)'),
-  filter: S.obj('Bei ws/beide: Filter über die Variablen des Ereignisses', {
+  filter: S.obj('Bedingungen über die Variablen des Ereignisses (WebSocket) bzw. die mitgeschickten Parameter (Link). Passen bei mehreren Alerts desselben Ereignisses/Link-Namens die Bedingungen, spielen sie; Alerts ohne Bedingung nur, wenn keiner passt („sonst“)', {
     mode: { type: 'string', enum: ['und', 'oder'] },
     invert: S.bool('alles außer (Filter umkehren)'),
     conds: { type: 'array', items: S.obj('Bedingung', { var: S.str('Variable, z.B. "bits" oder "user.name"'), op: { type: 'string', enum: ['gleich', 'ungleich', 'enthaelt', 'beginnt', 'groesser', 'groessergleich', 'kleiner', 'kleinergleich', 'leer', 'nichtleer'] }, value: S.str('Vergleichswert') }) },

@@ -126,6 +126,9 @@
                 <input id="fWsEvent" list="fWsEventList" placeholder="Ereignis wählen …" spellcheck="false"><datalist id="fWsEventList"></datalist>
                 <span id="fWsGuess" class="field-desc warn-text" hidden>automatisch gewählt – bitte prüfen</span></label>
               <div id="fWsTestRow" class="field" style="align-self:end"><button type="button" class="btn small sec" id="fWsTest">▶ Mit Beispiel testen</button></div>
+              <label id="fLinkNameRow">Link-Name <small>so ruft Streamer.bot den Alert auf – mehrere Alerts dürfen denselben haben</small>
+                <input id="fLinkName" list="fLinkList" spellcheck="false" placeholder="wie der Name"><datalist id="fLinkList"></datalist>
+                <span id="fLinkInfo" class="field-desc"></span></label>
             </div>
             <div id="fFilterBox">
               <div class="label">Filter <small>leer = jedes Ereignis dieser Art</small>
@@ -571,6 +574,12 @@
         <label class="switch"><input type="checkbox" id="vEnabled"><span>Webansichten aktiv</span></label>
       </div>
       <p id="vEnabledHint" class="hint"></p>
+      <div class="btn-row" id="vResetRow"><b>Webansichten leeren</b>
+        <label class="check inline"><input type="checkbox" id="vResetChat" checked> Chat <small class="hint">(nur Webansichten)</small></label>
+        <label class="check inline"><input type="checkbox" id="vResetFeed" checked> Ereignisliste</label>
+        <label class="check inline"><input type="checkbox" id="vResetCounters"> Zähler</label>
+        <button type="button" class="btn small sec" id="vReset">Leeren</button>
+        <small class="hint">gilt für alle Webansichten · Verlauf, Ereignisspeicher und Archiv bleiben</small></div>
     </div>
     <div id="vBody">
       <div class="alerts-layout">

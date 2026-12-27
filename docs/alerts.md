@@ -39,6 +39,22 @@ Der Code schickt den Alert-Namen und **alle Variablen des Triggers** mit.
 3. In der Liste der empfangenen Variablen fügt ein Klick auf `{user}` die Variable in die Text-Vorlage ein.
 4. Medien anhaken, **Vorschau** ansehen, **Speichern**.
 
+## Mehrere Alerts auf einem Link (Bedingungen)
+Der **Link-Name** im Alert (unter *Auslöser*) ist der Name, mit dem Streamer.bot den Alert aufruft
+(`/alert?alert=<Link-Name>` bzw. `alertName` im C#-Skript). Vorbelegt ist der Alert-Name; das Feld schlägt die schon
+verwendeten Link-Namen vor. **Mehrere Alerts dürfen denselben Link-Namen haben** – dann entscheiden **Filter** über die
+mitgeschickten Parameter:
+
+- Alerts **mit Filter** spielen, wenn ihre Bedingungen passen
+- ein Alert **ohne Filter** gilt als **„sonst“**: er spielt nur, wenn keiner der gefilterten passt
+- passen mehrere gefilterte (oder gibt es mehrere ohne Filter), spielen alle – mit Warnung
+- passt keiner und es gibt kein „sonst“, spielt nichts (Protokoll: „keine Bedingung erfüllt“)
+
+Beispiel: Streamer.bot ruft `/alert?alert=ichbinda&user=%userName%&counter=%counter%` auf.
+Alert `ichbinda-erster` (Link-Name `ichbinda`, Filter `counter = 1`) und Alert `ichbinda` (ohne Filter): beim ersten
+Mal spielt `ichbinda-erster`, sonst `ichbinda`. Unter dem Feld zeigt der Editor, mit welchen Alerts der Link geteilt wird.
+Das Ziel wird nie per Link übergeben – für eine andere Anzeige einen eigenen Alert anlegen.
+
 ## Ziele (auf welchen Overlays der Alert erscheint)
 Jeder Alert hat **Ziele** (Standard: „Standard“, oder „alle“). Ein Overlay zeigt nur Alerts seiner Ziele – so spielt
 ein Alert z. B. nur in der Pause-Szene. Einrichten: [Alert-Ziele](overlays.md#alert-ziele-welches-overlay-zeigt-welche-alerts).

@@ -196,7 +196,8 @@ function noteTrigger(name, via) {
 }
 function onWsEvent(type, d, flat) {
   const vars = alerts.cleanVars(flat);
-  const hits = alerts.list().filter((a) => a.enabled && a.source !== 'link' && a.wsEvent === type && alerts.evalFilter(a.filter, flat).match);
+  // gefilterte Alerts, deren Bedingungen passen – sonst die ohne Bedingungen („sonst“)
+  const hits = alerts.pick(alerts.list().filter((a) => a.enabled && a.source !== 'link' && a.wsEvent === type), flat);
   for (const a of hits) {
     alerts.recordReceived(a, vars);
     const built = alerts.buildPlayable(a, vars);
@@ -225,7 +226,7 @@ function applyAlertConsumers() {
 alerts.onChange(() => { applyAlertConsumers(); setTimeout(purgeUnknown, 0); });
 /** Erledigte Einträge aus „Neu …“ entfernen: Alert gibt es jetzt bzw. Ereignis wird jetzt verwendet */
 function purgeUnknown() {
-  unknown.purge((name) => !!alerts.get(name), (type) => chat.activeUse(type));
+  unknown.purge((name) => alerts.hasLink(name), (type) => chat.activeUse(type));
 }
 setInterval(purgeUnknown, 30000).unref();
 // Gleiches Ereignis über C#/Link UND WebSocket? -> Hinweis, einen Weg abzuschalten
@@ -506,24 +507,40 @@ async function handleAlert(req, res, url) {
   const name = slugName(p.alert || p.alertName || '');
   if (name || p.video || p.text || vars.alertVideo || vars.alertText) logEvent('alert', name || 'direkt', vars);
 
-  // 1) Angelegter Alert
-  const def = name ? alerts.get(name) : null;
-  if (def) {
-    if (def.source === 'ws') {
-      log(`Alert „${def.name}“ per Link empfangen, hört aber nur auf den WebSocket – ignoriert`);
+  // 1) Angelegte Alerts mit diesem Link-Namen (mehrere möglich: Bedingungen, ohne Bedingung = „sonst“)
+  if (name && alerts.hasLink(name)) {
+    const all = alerts.linkCandidates(name, true);
+    if (!all.length) {
+      log(`Alert-Link „${name}“ empfangen, die Alerts hören aber nur auf den WebSocket – ignoriert`);
       return sendJson(res, 200, { ok: true, played: false, reason: 'Dieser Alert wird nur über den Streamer.bot-WebSocket ausgelöst (Quelle im Alert ändern)' });
     }
-    alerts.recordReceived(def, vars);
-    if (!def.enabled) {
-      log(`Alert „${def.name}“ empfangen, ist aber deaktiviert`);
+    for (const a of all) alerts.recordReceived(a, vars);
+    const active = all.filter((a) => a.enabled);
+    if (!active.length) {
+      log(`Alert-Link „${name}“ empfangen, die Alerts sind aber deaktiviert`);
       return sendJson(res, 200, { ok: true, played: false, reason: 'deaktiviert' });
     }
-    const built = alerts.buildPlayable(def, vars);
-    built.warnings.forEach((w) => log(`Warnung (${def.name}): ${w}`));
-    const r = queue.enqueue({ play: built.play, name: def.name, source: 'streamerbot', media: built.media, vars });
-    feed.onAlert(def.name, { text: built.play.text, vars });
-    noteTrigger(def.name, 'link');
-    return sendJson(res, 200, { ok: true, played: true, ...r, warnings: built.warnings });
+    const hits = alerts.pick(active, vars);
+    if (!hits.length) {
+      log(`Alert-Link „${name}“: keine Bedingung erfüllt (${active.map((a) => `${a.name}: ${alerts.filterText(a.filter)}`).join(' · ')})`);
+      return sendJson(res, 200, { ok: true, played: false, reason: 'keine Bedingung erfüllt' });
+    }
+    const out = [];
+    const warnings = [];
+    for (const def of hits) {
+      const built = alerts.buildPlayable(def, vars);
+      built.warnings.forEach((w) => { log(`Warnung (${def.name}): ${w}`); warnings.push(`${def.name}: ${w}`); });
+      out.push({ name: def.name, ...queue.enqueue({ play: built.play, name: def.name, source: 'streamerbot', media: built.media, vars }) });
+      feed.onAlert(def.name, { text: built.play.text, vars });
+      noteTrigger(def.name, 'link');
+    }
+    if (hits.length > 1) {
+      notices.warn(`mehrfach|link:${name}|${hits.map((a) => a.name).join(',')}`, `${hits.length} Alerts auf einen Link (${name})`, {
+        link: name, alerts: hits.map((a) => `${a.name}: ${alerts.filterText(a.filter)}`),
+        hinweis: 'Alle passenden Alerts wurden abgespielt. Filter so einstellen, dass sie sich ausschließen (ein Alert ohne Filter gilt als „sonst“).',
+      });
+    }
+    return sendJson(res, 200, { ok: true, played: true, ...out[0], alerts: out.map((x) => x.name), warnings });
   }
 
   // 2) Direktmodus: Video und/oder Text werden direkt mitgeschickt
@@ -631,6 +648,12 @@ async function runViewButton(el) {
       return r && r.running === false ? 'Widget gestoppt' : 'Widget gestartet';
     }
     case 'chatClear': chat.clearHistory(); return 'Chat geleert';
+    case 'viewsClear': {
+      const what = { chat: s.leerenChat !== false, entries: s.leerenListe !== false, counters: s.leerenZaehler === true };
+      if (!what.chat && !what.entries && !what.counters) throw new HttpError(400, 'Am Knopf ist nichts zum Leeren ausgewählt');
+      feed.resetViews(what);
+      return `Webansichten geleert (${[what.chat && 'Chat', what.entries && 'Ereignisliste', what.counters && 'Zähler'].filter(Boolean).join(', ')})`;
+    }
     default: throw new HttpError(400, 'Unbekannte Aktion');
   }
 }
@@ -685,7 +708,7 @@ async function handleView(req, res, url, name, sub) {
   }
   if (!acc.ok) throw new HttpError(401, 'Nicht freigegeben');
   if (sub === 'daten' && M === 'GET') {
-    return sendJson(res, 200, { ok: true, ...feed.snapshot(), queue: queue.publicState(), chat: chat.getHistory(150) }, { 'Cache-Control': 'no-store' });
+    return sendJson(res, 200, { ok: true, ...feed.snapshot(), queue: queue.publicState(), chat: chat.getHistory(150).filter((m) => (m.at || 0) > feed.chatSince()) }, { 'Cache-Control': 'no-store' });
   }
   if (sub === 'knopf' && M === 'POST') {
     if (req.headers['x-view'] !== '1') throw new HttpError(403, 'Fehlender Header');
@@ -745,9 +768,9 @@ async function handleApi(req, res, url, p) {
     const overlaps = alerts.overlapsFor(a);
     for (const o of overlaps) {
       const pair = [a.name, o.name].sort();
-      notices.warn(`ueberschneidung|${a.wsEvent}|${pair.join(',')}`, `Alerts „${pair[0]}“ und „${pair[1]}“ können gleichzeitig auslösen (${a.wsEvent})`, {
-        ereignis: a.wsEvent, alerts: [`${a.name}: ${alerts.filterText(a.filter)}`, `${o.name}: ${o.filter}`],
-        hinweis: 'Die Filter schließen sich nicht aus – bei einem passenden Ereignis spielen beide.',
+      notices.warn(`ueberschneidung|${o.via}|${pair.join(',')}`, `Alerts „${pair[0]}“ und „${pair[1]}“ können gleichzeitig auslösen (${o.via})`, {
+        ausloeser: o.via, alerts: [`${a.name}: ${alerts.filterText(a.filter)}`, `${o.name}: ${o.filter}`],
+        hinweis: 'Die Filter schließen sich nicht aus – es spielen beide. Ein Alert ohne Filter gilt als „sonst“ (nur wenn kein gefilterter passt).',
       });
     }
     if (b.infoId) notices.alertDone(String(b.infoId), a.name, alerts.wsTriggers()[a.wsEvent] || []);
@@ -1123,7 +1146,13 @@ async function handleApi(req, res, url, p) {
     });
   }
   if (p === '/api/views/daten' && M === 'GET') {
-    return sendJson(res, 200, { ok: true, ...feed.snapshot(), queue: queue.publicState(), chat: chat.getHistory(150) });
+    return sendJson(res, 200, { ok: true, ...feed.snapshot(), queue: queue.publicState(), chat: chat.getHistory(150).filter((m) => (m.at || 0) > feed.chatSince()) });
+  }
+  if (p === '/api/views/reset' && M === 'POST') {
+    const b = await readBody(req);
+    feed.resetViews({ chat: !!b.chat, entries: !!b.entries, counters: !!b.counters });
+    log(`Webansichten geleert (Chat ${b.chat ? 'ja' : 'nein'}, Ereignisliste ${b.entries ? 'ja' : 'nein'}, Zähler ${b.counters ? 'ja' : 'nein'})`);
+    return sendJson(res, 200, { ok: true });
   }
   if (p === '/api/views/enabled' && M === 'POST') {
     const b = await readBody(req);

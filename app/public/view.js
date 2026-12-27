@@ -584,6 +584,16 @@
     es.addEventListener('stats', (e) => { store.stats = JSON.parse(e.data); each((a) => a.stats && a.stats()); });
     // Nach dem Archivieren (Stream vorbei): Ereignisliste leer neu aufbauen
     es.addEventListener('feed-clear', () => { store.feed.length = 0; loadConfig(true); });
+    // „Webansichten leeren“: betroffene Listen leeren und alle Elemente neu aufbauen
+    es.addEventListener('views-reset', (e) => {
+      const w = JSON.parse(e.data);
+      if (w.chat) store.chat.length = 0;
+      if (w.entries) store.feed.length = 0;
+      mounted.forEach((item) => { if (item.api.destroy) item.api.destroy(); });
+      mounted.clear();
+      elsBox.innerHTML = '';
+      render();
+    });
     es.addEventListener('queue-state', (e) => { store.queue = JSON.parse(e.data); each((a) => a.queue && a.queue(store.queue)); });
     if (!PREVIEW) es.addEventListener('views', () => loadConfig(true));
     // Warnungen des Servers (z.B. mehrere Alerts auf ein Ereignis) kurz einblenden
