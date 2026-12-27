@@ -23,7 +23,24 @@ Tags: `dev` = neuester Build · `beta` = von Rico bestätigt · `latest` = nur a
 
 ## Geplant (noch nicht umgesetzt)
 
-_– noch nichts –_
+- **Webansicht – Chat: Nachrichten ausblenden** (pro Chat-Element): Gruppe „Ausblenden“ mit „Bots ausblenden“
+  (Bot-Liste), „Diese Nutzer ausblenden“ (frei), optional „!Befehle ausblenden“. Betrifft nur normale Nachrichten –
+  Chat-Ereignisse dieser Nutzer (Resub, Serie …) bleiben sichtbar
+- **Webansicht – Ereignisliste nach Alerts:**
+  - Auswahl der Alerts „alle außer …“ oder „nur gewählte“ (nach Alert-Namen)
+  - Pro Element: Eintrag zeigt **Alert-Text** oder **Systemnachricht** (echte Twitch-Systemnachricht bei Sub, Resub,
+    Gift-Sub, Ankündigung; sonst der bisherige deutsche Text)
+  - Schalter „Ereignisse ohne Alert anzeigen“: diese Einträge farblich hinterlegt, mit Systemnachricht
+  - Zusammenführen: C#/Link-Alert und Twitch-Ereignis = ein Eintrag bei gleichem Nutzer innerhalb von 5 Sekunden
+    (dazu Trigger-Typ, falls mitgeschickt); WebSocket-Alerts sind eindeutig zugeordnet
+  - Ausblenden nach Ereignisart (Follow, Sub, First Words …) bleibt
+  - Blinken/Ton: weiter nach Ereignisart, dazu Schalter „Blinken/Ton bei Ereignissen ohne Alert“ und einzelne Alerts
+    vom Blinken ausnehmbar
+- **Deaktivierter Alert zählt als zugeordnet:** Ereignis eines deaktivierten WebSocket-Alerts meldet sich nicht mehr
+  als „Neu von Streamer.bot“ (spielt aber nicht); Streamer.bot-Seite zeigt „Alert „x“ (deaktiviert)“
+- **Webansichten fordern nur benötigte Ereignisse an:** statt pauschal aller Ereignisse nur die, die ihre Elemente
+  brauchen (Ereignisliste: gezeigte Arten; Twitch-Infos: z. B. „Zuschauer live“ → ViewerCountUpdate, Zähler →
+  Follow/Sub/Cheer, „Stream läuft seit“ → StreamOnline/Offline). Alles andere ist in Streamer.bot wieder abwählbar
 
 ## Nach dem nächsten Stream prüfen
 
