@@ -19,7 +19,7 @@ Tags: `dev` = neuester Build · `beta` = von Rico bestätigt · `latest` = nur a
 
 ---
 
-## Nächste Version: 0.7.7
+## Nächste Version: 0.7.8
 
 ## Geplant (noch nicht umgesetzt)
 

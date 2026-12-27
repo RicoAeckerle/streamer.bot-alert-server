@@ -544,12 +544,15 @@
     return `${arr.length} ${arr.length === 1 ? 'Eintrag' : 'Einträge'}${on !== arr.length ? `, ${on} an` : ''}`;
   }
   /** Vergleicht zwei Objekte anhand einer Liste [schlüssel, beschriftung] */
+  const isBlank = (v) => v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length);
   function diffBy(spec, base, cur) {
     const out = [];
     for (const [k, label] of spec) {
       const a = base ? base[k] : undefined;
       const b = cur ? cur[k] : undefined;
       if (JSON.stringify(a ?? null) === JSON.stringify(b ?? null)) continue;
+      // „leer“ ist gleich „nicht vorhanden“ (ältere Daten ohne das Feld, z.B. HTML-Parameter)
+      if (isBlank(a) && isBlank(b)) continue;
       const isList = (v) => Array.isArray(v) && v.some((x) => x && typeof x === 'object');
       if (isList(a) || isList(b)) {
         const fa = listSummary(a);

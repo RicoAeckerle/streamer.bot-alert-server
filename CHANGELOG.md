@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.7 – 2026-12-27 (dev)
+
+- **Speicherleiste:** zeigte bei älteren Alerts ohne gespeicherte HTML-Parameter (bzw. ohne Style oder zusätzlichen
+  Sound) eine Änderung „HTML-Parameter: –“, obwohl nichts geändert wurde. Leer und „nicht vorhanden“ gelten jetzt als
+  gleich – überall, wo die Speicherleiste Änderungen auflistet
+- Doku-Abgleich vor dem Build: keine Änderungen (Streamer.bot-Doku dc78228, `@streamerbot/client` 2.0.2)
+
 ## 0.7.6 – 2026-12-26 (beta)
 
 - **Alert-Ziele:** bestimmen, welche Overlays welche Alerts zeigen – z. B. ein Alert nur in der Pause-Szene, ohne
