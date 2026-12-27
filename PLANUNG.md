@@ -23,7 +23,21 @@ Tags: `dev` = neuester Build · `beta` = von Rico bestätigt · `latest` = nur a
 
 ## Geplant (noch nicht umgesetzt)
 
-_– noch nichts –_
+- **Variablen im Alert festlegen:**
+  - Bereich „Variablen“: automatisch alle aus Text-Vorlage, HTML-Parametern **und Bedingungen** (markiert, nicht
+    entfernbar), dazu von Hand hinzufügen/entfernen
+  - Pro Variable der Streamer.bot-Wert, vorbelegt `%name%` (bei `user` `%userName%`), änderbar
+  - „Link für Streamer.bot“ wird aus der Liste gebaut; bei geteiltem Link-Namen enthält er die Variablen **aller**
+    beteiligten Alerts (in allen derselbe Link)
+  - Fehlt eine Variable im Aufruf: wie bisher, die Bedingung gilt als nicht erfüllt (kein zusätzlicher Hinweis)
+- **Warnungen neu prüfen:** bei jeder Änderung (Alerts, Streamer.bot-Abos, Einstellungen) und alle 5 Minuten; ist die
+  Ursache weg, verschwindet die Warnung komplett (kommt wieder, wenn die Ursache wieder auftritt)
+  - Überschneidung: Filter schließen sich aus, „sonst“, deaktiviert/gelöscht, Ereignis/Link-Name nicht mehr gleich
+  - Mehrere Alerts gespielt: beteiligte Alerts können sich nicht mehr überschneiden
+  - Per Link und WebSocket ausgelöst: Alert hat nur noch eine Quelle
+  - Ereignis über C#/Link und WebSocket: Ereignis nicht mehr abonniert
+  - „Neu von Streamer.bot“ / „Empfangen, aber nicht angelegt“: sofort bei der Änderung statt bis zu 30 s später
+  - **Bestätigte Warnungen verschwinden ebenfalls** (keine erledigten Einträge mehr in der Liste)
 
 ## Nach dem nächsten Stream prüfen
 
