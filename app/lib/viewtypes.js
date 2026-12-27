@@ -46,8 +46,26 @@ const CHAT_EXCEPT = {
 /** Ereignisarten der Ereignisliste */
 const FEED_TYPES = [
   ['follow', 'Follow'], ['sub', 'Sub/Resub'], ['gift', 'Gift-Subs'], ['raid', 'Raid'], ['bits', 'Bits'],
-  ['first', 'First Words'], ['hype', 'Hype-Train'], ['alert', 'Ausgelöste Alerts'],
+  ['first', 'First Words'], ['hype', 'Hype-Train'], ['alert', 'Alerts ohne Twitch-Ereignis (z. B. eigene Aktionen)'],
 ];
+/** Ereignisliste nach Alerts: Auswahl, Text, Ereignisse ohne Alert */
+const FEED_ALERTS = {
+  alertModus: { type: 'select', label: 'Alerts in der Liste', default: 'alle', group: 'Alerts', options: [{ value: 'alle', label: 'alle außer …' }, { value: 'auswahl', label: 'nur gewählte' }] },
+  alertListe: { type: 'textarea', label: 'Alerts (Namen)', default: '', group: 'Alerts', alertNames: true, description: 'einer pro Zeile oder mit Komma – bei „alle außer …“ ausgenommen, bei „nur gewählte“ angezeigt' },
+  textArt: { type: 'select', label: 'Text bei Alerts', default: 'alert', group: 'Alerts', options: [{ value: 'alert', label: 'Alert-Text (deine Vorlage)' }, { value: 'system', label: 'Twitch-Systemnachricht' }] },
+  ohneAlert: { type: 'checkbox', label: 'Ereignisse ohne Alert anzeigen (farblich hinterlegt, mit Systemnachricht)', default: true, group: 'Alerts' },
+  farbeOhneAlert: { type: 'color', label: 'Hintergrund für Ereignisse ohne Alert', default: '#3a2f12', group: 'Alerts' },
+};
+const FEED_BLINK_ALERTS = {
+  blinkOhneAlert: { type: 'checkbox', label: 'Blinken/Ton bei Ereignissen ohne Alert', default: true, group: 'Ausnahmen (Blinken & Ton)' },
+  blinkNichtAlerts: { type: 'textarea', label: 'Nicht blinken bei diesen Alerts', default: '', group: 'Ausnahmen (Blinken & Ton)', alertNames: true, description: 'Alert-Namen, einer pro Zeile oder mit Komma' },
+};
+/** Chat: Nachrichten ganz ausblenden (nur normale Nachrichten, Chat-Ereignisse bleiben) */
+const CHAT_HIDE = {
+  ausBots: { type: 'checkbox', label: 'Bots ausblenden (Bot-Namen unter „Ausnahmen“)', default: false, group: 'Ausblenden' },
+  ausNutzer: { type: 'textarea', label: 'Diese Nutzer ausblenden', default: '', group: 'Ausblenden', description: 'einer pro Zeile oder mit Komma – nur normale Nachrichten, Chat-Ereignisse (Resub, Serie …) bleiben sichtbar' },
+  ausBefehle: { type: 'checkbox', label: '!Befehle ausblenden', default: false, group: 'Ausblenden' },
+};
 const feedShow = Object.fromEntries(FEED_TYPES.map(([k, l]) => [`zeige_${k}`, { type: 'checkbox', label: `Zeigen: ${l}`, default: true, group: 'Inhalt' }]));
 const feedBlink = Object.fromEntries(FEED_TYPES.map(([k, l]) => [`blink_${k}`, { type: 'checkbox', label: `Blinken/Ton bei: ${l}`, default: k !== 'alert', group: 'Ausnahmen (Blinken & Ton)' }]));
 
@@ -76,6 +94,7 @@ const TYPES = {
       geloeschte: { type: 'select', label: 'Gelöschte Nachrichten', default: 'durchgestrichen', group: 'Inhalt', options: [{ value: 'durchgestrichen', label: 'durchgestrichen' }, { value: 'entfernen', label: 'entfernen' }] },
       neueOben: { type: 'checkbox', label: 'Neue Nachrichten oben', default: false, group: 'Inhalt' },
       maxNachrichten: { type: 'number', label: 'Maximale Anzahl', min: 10, max: 1000, step: 10, default: 300, group: 'Inhalt' },
+      ...CHAT_HIDE,
       ...blink(true),
       ...CHAT_EXCEPT,
     },
@@ -87,9 +106,11 @@ const TYPES = {
       uhrzeit: { type: 'checkbox', label: 'Uhrzeit anzeigen', default: true, group: 'Inhalt' },
       neueOben: { type: 'checkbox', label: 'Neue Ereignisse oben', default: true, group: 'Inhalt' },
       maxEintraege: { type: 'number', label: 'Maximale Anzahl', min: 10, max: 500, step: 10, default: 100, group: 'Inhalt' },
+      ...FEED_ALERTS,
       ...feedShow,
       ...blink(true),
       ...feedBlink,
+      ...FEED_BLINK_ALERTS,
     },
   },
   queue: {

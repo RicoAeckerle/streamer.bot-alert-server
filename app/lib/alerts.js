@@ -260,9 +260,10 @@ function overlapsFor(alert) {
     .map((o) => ({ name: o.name, filter: filterText(o.filter) }));
 }
 /** Aktive Alerts mit WebSocket-Auslöser, gruppiert nach Ereignis */
-function wsTriggers() {
+/** Ereignis -> Alert-Namen (WebSocket-Auslöser); withDisabled = auch deaktivierte (zählen als Zuordnung) */
+function wsTriggers(withDisabled = false) {
   const out = {};
-  for (const a of data.alerts) if (a.enabled && a.source !== 'link' && a.wsEvent) (out[a.wsEvent] = out[a.wsEvent] || []).push(a.name);
+  for (const a of data.alerts) if ((a.enabled || withDisabled) && a.source !== 'link' && a.wsEvent) (out[a.wsEvent] = out[a.wsEvent] || []).push(a.name);
   return out;
 }
 

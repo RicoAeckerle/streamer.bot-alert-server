@@ -221,7 +221,18 @@
       item.root.querySelector('.content').appendChild(list);
       const bots = new Set(listOf(s.botListe));
       const blocked = new Set(listOf(s.ohneNutzer));
+      const hidden = new Set(listOf(s.ausNutzer));
+      // Ausblenden: nur normale Nachrichten – Chat-Ereignisse (Resub, Serie …) bleiben sichtbar
+      const hide = (m) => {
+        if (m.event) return false;
+        const login = (m.user.login || '').toLowerCase();
+        const nm = (m.user.name || '').toLowerCase();
+        if (s.ausBots && (bots.has(login) || bots.has(nm))) return true;
+        if (hidden.has(login) || hidden.has(nm)) return true;
+        return !!(s.ausBefehle && /^!\S/.test((m.text || '').trim()));
+      };
       const row = (m) => {
+        if (hide(m)) return null;
         const r = document.createElement('div');
         r.className = 'row';
         r.dataset.id = m.id;
@@ -276,16 +287,51 @@
       const list = document.createElement('div');
       list.className = 'list';
       item.root.querySelector('.content').appendChild(list);
+      const alertSel = new Set(listOf(s.alertListe));
+      const noBlink = new Set(listOf(s.blinkNichtAlerts));
+      const modus = s.alertModus || 'alle';
+      /** Zeigt dieses Element den Eintrag? */
+      const visible = (e) => {
+        if (s[`zeige_${e.type}`] === false) return false;
+        if (e.alert) {
+          const inList = alertSel.has(String(e.alert).toLowerCase());
+          return modus === 'auswahl' ? inList : !inList;
+        }
+        return s.ohneAlert !== false; // Ereignis ohne Alert
+      };
+      const textOf = (e) => {
+        if (e.alert && (s.textArt || 'alert') === 'alert' && e.alertText) return `🔔 ${e.alertText}`;
+        return e.sys || e.text;
+      };
+      const fill = (r, e) => {
+        r.classList.toggle('noalert', !e.alert);
+        r.style.background = e.alert ? '' : (s.farbeOhneAlert || '#3a2f12');
+        r.innerHTML = `${s.uhrzeit ? `<span class="time">${hhmm(e.at)}</span>` : ''}${esc(textOf(e))}${e.message ? `<span class="msg">${esc(e.message)}</span>` : ''}`;
+      };
+      const rows = new Map(); // id -> Zeile
+      const blinks = (e) => s[`blink_${e.type}`] !== false && (e.alert ? !noBlink.has(String(e.alert).toLowerCase()) : s.blinkOhneAlert !== false);
       const add = (e, live) => {
-        if (!s[`zeige_${e.type}`]) return;
+        const old = rows.get(e.id);
+        // Ergänzt (Alert + Ereignis zusammengeführt): Zeile ersetzen, nicht erneut blinken
+        if (old) {
+          if (!visible(e)) { old.remove(); rows.delete(e.id); return; }
+          fill(old, e);
+          return;
+        }
+        if (!visible(e)) return;
         const r = document.createElement('div');
         r.className = 'row';
-        r.innerHTML = `${s.uhrzeit ? `<span class="time">${hhmm(e.at)}</span>` : ''}${esc(e.text)}${e.message ? `<span class="msg">${esc(e.message)}</span>` : ''}`;
+        fill(r, e);
+        rows.set(e.id, r);
         const keep = scrollList(list, s.neueOben);
         if (s.neueOben) list.prepend(r); else list.appendChild(r);
-        while (list.children.length > (s.maxEintraege || 100)) (s.neueOben ? list.lastElementChild : list.firstElementChild).remove();
+        while (list.children.length > (s.maxEintraege || 100)) {
+          const gone = s.neueOben ? list.lastElementChild : list.firstElementChild;
+          for (const [id, el] of rows) if (el === gone) rows.delete(id);
+          gone.remove();
+        }
         keep();
-        if (live && s[`blink_${e.type}`]) notify(item, s);
+        if (live && blinks(e)) notify(item, s);
       };
       store.feed.forEach((e) => add(e, false));
       list.scrollTop = s.neueOben ? 0 : list.scrollHeight;
@@ -526,8 +572,13 @@
     });
     es.addEventListener('feed', (e) => {
       const f = JSON.parse(e.data);
-      store.feed.push(f);
-      if (store.feed.length > 500) store.feed.shift();
+      // update = Alert und Ereignis wurden zusammengeführt: vorhandenen Eintrag ersetzen
+      const i = f.update ? store.feed.findIndex((x) => x.id === f.id) : -1;
+      if (i >= 0) store.feed[i] = f;
+      else {
+        store.feed.push(f);
+        if (store.feed.length > 500) store.feed.shift();
+      }
       each((a) => a.feed && a.feed(f));
     });
     es.addEventListener('stats', (e) => { store.stats = JSON.parse(e.data); each((a) => a.stats && a.stats()); });

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.7.8 – 2026-12-27 (dev)
+
+- **Webansicht – Chat ausblenden:** im Chat-Element Bots, bestimmte Nutzer und !Befehle ganz ausblenden (nur normale
+  Nachrichten – Chat-Ereignisse wie Resub oder Serie bleiben sichtbar)
+- **Webansicht – Ereignisliste nach Alerts:**
+  - Alerts „alle außer …“ oder „nur gewählte“; Text wahlweise **Alert-Text** oder **Twitch-Systemnachricht**
+    (echte Systemnachricht bei Sub, Resub, Gift-Sub, sonst der deutsche Text)
+  - „Ereignisse ohne Alert anzeigen“: farblich hinterlegt (Farbe einstellbar), mit Systemnachricht
+  - Alert und Twitch-Ereignis = ein Eintrag: WebSocket-Alerts eindeutig, C#/Link-Alerts mit dem Ereignis desselben
+    Nutzers innerhalb von 5 Sekunden (und der Ereignisart, falls mitgeschickt)
+  - Ausblenden je Ereignisart bleibt; Blinken/Ton zusätzlich „bei Ereignissen ohne Alert“ und „nicht bei diesen Alerts“
+- **Deaktivierter Alert zählt als Zuordnung:** sein Ereignis erscheint nicht mehr unter „Neu von Streamer.bot“ (gespielt
+  wird er natürlich nicht); auf der Streamer.bot-Seite steht „Alert „x“ (deaktiviert)“
+- **Webansichten fordern nur benötigte Ereignisse an:** z. B. ViewerCountUpdate nur, wenn Twitch-Infos die Zuschauerzahl
+  zeigen – alles andere ist in Streamer.bot wieder abwählbar
+- Enthält auch 0.7.7 (Speicherleiste: kein falsches „HTML-Parameter: –“ mehr)
+- Doku-Abgleich vor dem Build: keine Änderungen (Streamer.bot-Doku dc78228, `@streamerbot/client` 2.0.2)
+
 ## 0.7.7 – 2026-12-27 (dev)
 
 - **Speicherleiste:** zeigte bei älteren Alerts ohne gespeicherte HTML-Parameter (bzw. ohne Style oder zusätzlichen

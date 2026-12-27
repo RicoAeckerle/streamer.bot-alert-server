@@ -171,7 +171,7 @@ unknown.init((ev, data) => queue.broadcast(ev, data));
 // Streamer.bot (WebSocket): zentrale Verbindung, Ereignisspeicher + Bibliothek, Chat, Alerts per WebSocket
 sbevents.init({
   affectedAlerts: (type) => alerts.wsTriggers()[type] || [],
-  relevant: (type) => !!alerts.wsTriggers()[type] || chat.getSelected().includes(type),
+  relevant: (type) => !!alerts.wsTriggers(true)[type] || chat.getSelected().includes(type),
   sourceEnabled: (src) => chat.sourceEnabled(src),
 });
 chat.init((ev, data) => queue.broadcast(ev, data), {
@@ -202,7 +202,7 @@ function onWsEvent(type, d, flat) {
     const built = alerts.buildPlayable(a, vars);
     try {
       queue.enqueue({ play: built.play, name: a.name, source: 'websocket', media: built.media, vars });
-      feed.onAlert(a.name);
+      feed.onAlert(a.name, { text: built.play.text, vars, sbType: type, data: d });
       noteTrigger(a.name, 'ws');
     } catch (e) { log(`Alert ${a.name} (WebSocket): ${e.message}`); }
   }
@@ -215,8 +215,12 @@ function onWsEvent(type, d, flat) {
   }
 }
 function applyAlertConsumers() {
-  const t = alerts.wsTriggers();
-  chat.setConsumer('alerts', Object.keys(t), onWsEvent, 'Alerts', Object.fromEntries(Object.entries(t).map(([k, names]) => [k, names.map((n) => `Alert „${n}“`)])));
+  // auch deaktivierte Alerts zählen als Zuordnung (Ereignis gilt nicht als „neu“), gespielt werden nur aktive
+  const t = alerts.wsTriggers(true);
+  chat.setConsumer('alerts', Object.keys(t), onWsEvent, 'Alerts', Object.fromEntries(Object.entries(t).map(([k, names]) => [k, names.map((n) => {
+    const a = alerts.get(n);
+    return `Alert „${n}“${a && !a.enabled ? ' (deaktiviert)' : ''}`;
+  })])));
 }
 alerts.onChange(() => { applyAlertConsumers(); setTimeout(purgeUnknown, 0); });
 /** Erledigte Einträge aus „Neu …“ entfernen: Alert gibt es jetzt bzw. Ereignis wird jetzt verwendet */
@@ -304,9 +308,28 @@ applyWidgetConsumers();
 // Webansichten (Monitoring): nur eingeschaltet laufen Ereignisliste, Zähler und Warteschlangen-Meldungen
 feed.init((ev, data) => queue.broadcast(ev, data), () => views.isEnabled());
 views.init(applyViews);
+/** Streamer.bot-Ereignisse, die die Webansichten wirklich brauchen (Ereignisliste: gezeigte Arten, Twitch-Infos: Zähler) */
+function viewSbNeeds() {
+  const need = {}; // Ereignis -> [wer]
+  const add = (list, who) => list.forEach((e) => { (need[`Twitch.${e}`] = need[`Twitch.${e}`] || new Set()).add(who); });
+  const statKeys = { zuschauer: 'zuschauer', laufzeit: 'laufzeit', follower: 'follower', subs: 'subs', bits: 'bitsZaehler' };
+  for (const v of views.list()) {
+    for (const el of v.elements || []) {
+      const s = el.settings || {};
+      const who = `Webansicht „${v.name}“`;
+      if (el.type === 'feed') {
+        for (const k of Object.keys(feed.NEEDS)) if (s[`zeige_${k}`] && ['follow', 'bits', 'sub', 'gift', 'raid', 'first', 'hype'].includes(k)) add(feed.NEEDS[k], `${who} (Ereignisliste)`);
+      } else if (el.type === 'stats') {
+        for (const [k, nk] of Object.entries(statKeys)) if (s[k]) add(feed.NEEDS[nk], `${who} (Twitch-Infos)`);
+      }
+    }
+  }
+  return Object.fromEntries(Object.entries(need).map(([k, w]) => [k, [...w]]));
+}
 function applyViews() {
   const on = views.isEnabled();
-  chat.setConsumer('views', on ? feed.SB_EVENTS.map((e) => `Twitch.${e}`) : [], (type, d) => feed.onStreamerbot(type, d), 'Webansichten');
+  const need = on ? viewSbNeeds() : {};
+  chat.setConsumer('views', Object.keys(need), (type, d) => feed.onStreamerbot(type, d), 'Webansichten', need);
   queue.onState(on ? (st) => queue.broadcast('queue-state', st) : null);
   queue.broadcast('views', { t: Date.now(), enabled: on }); // offene Webansichten laden ihre Einstellungen neu
 }
@@ -498,7 +521,7 @@ async function handleAlert(req, res, url) {
     const built = alerts.buildPlayable(def, vars);
     built.warnings.forEach((w) => log(`Warnung (${def.name}): ${w}`));
     const r = queue.enqueue({ play: built.play, name: def.name, source: 'streamerbot', media: built.media, vars });
-    feed.onAlert(def.name);
+    feed.onAlert(def.name, { text: built.play.text, vars });
     noteTrigger(def.name, 'link');
     return sendJson(res, 200, { ok: true, played: true, ...r, warnings: built.warnings });
   }
@@ -518,7 +541,7 @@ async function handleAlert(req, res, url) {
       htmlParams: Object.keys(vars).slice(0, 50).map((k) => `${k}={${k}}`).join('&'),
     }, vars, '__direkt');
     const r = queue.enqueue({ play: built.play, name: null, source: 'direkt', media: built.media, vars });
-    feed.onAlert('direkt');
+    feed.onAlert('direkt', { text: built.play.text, vars });
     return sendJson(res, 200, { ok: true, played: true, ...r });
   }
 

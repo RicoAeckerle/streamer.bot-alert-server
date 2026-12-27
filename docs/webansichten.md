@@ -11,7 +11,9 @@ Tablet / Handy / zweiter Monitor  ──►  http://UNRAID-IP:8787/ansicht/tisch
 ## Einschalten
 
 Ganz oben auf der Seite: **„Webansichten aktiv“**. Ausgeschaltet sind alle Links gesperrt, und der Server abonniert
-keine zusätzlichen Ereignisse bei Streamer.bot (Ressourcen schonen). Chat, Ereignisse und Streamer.bot-Knöpfe
+keine zusätzlichen Ereignisse bei Streamer.bot (Ressourcen schonen). Eingeschaltet fordern die Webansichten nur an,
+was ihre Elemente brauchen – z. B. die Zuschauerzahl (ViewerCountUpdate) nur, wenn Twitch-Infos sie anzeigen; die
+Ereignisliste nur die gezeigten Arten. Alles andere bleibt in *Streamer.bot → Ereignisse* abwählbar. Chat, Ereignisse und Streamer.bot-Knöpfe
 brauchen die Verbindung zu Streamer.bot (**Verwaltung → Chat**).
 
 ## Ansicht anlegen
@@ -32,8 +34,8 @@ eingepasst, dann kann man scrollen.
 
 | Element | Inhalt |
 |---|---|
-| 💬 **Chat** | langer Verlauf zum Scrollen, Uhrzeit, Abzeichen, Emotes, Chat-Ereignisse (Serie, Resub, Ankündigung … mit den Kopfzeilen aus dem Chat-Widget), gelöschte Nachrichten durchgestrichen oder entfernt |
-| 📋 **Ereignisliste** | Follow, Sub/Resub, Gift-Subs, Raid, Bits, First Words, Hype-Train, ausgelöste Alerts – je Art ein-/ausschaltbar |
+| 💬 **Chat** | langer Verlauf zum Scrollen, Uhrzeit, Abzeichen, Emotes, Chat-Ereignisse (Serie, Resub, Ankündigung … mit den Kopfzeilen aus dem Chat-Widget), gelöschte Nachrichten durchgestrichen oder entfernt. **Ausblenden:** Bots, bestimmte Nutzer, !Befehle – nur normale Nachrichten, Chat-Ereignisse dieser Nutzer bleiben sichtbar |
+| 📋 **Ereignisliste** | die **Alerts** (alle außer … oder nur gewählte) mit **Alert-Text** oder **Twitch-Systemnachricht**; Ereignisse ohne Alert wahlweise dazu, farblich hinterlegt (mit Systemnachricht); zusätzlich je Ereignisart (Follow, Sub/Resub, Gift-Subs, Raid, Bits, First Words, Hype-Train) ausblendbar – siehe unten |
 | ⏳ **Warteschlange** | als Zahl (wartend + was gerade läuft) oder als Liste |
 | 📈 **Twitch-Infos** | Zuschauer live, Stream läuft seit, neue Follower / Subs / Bits **in diesem Stream** (Neustart bei „Stream online“) |
 | 🕒 **Uhr** | mit oder ohne Sekunden und Datum |
@@ -52,6 +54,24 @@ dem Augenwinkel bemerkt:
   Ereignisliste je Ereignisart
 - **Ton:** 4 eingebaute Pings (im Browser erzeugt) oder eine Datei aus *Medien*, mit Lautstärke. Browser spielen Ton
   erst nach einer Berührung ab – die Ansicht zeigt dafür einmal „Antippen für Ton“.
+
+
+## Ereignisliste: Alerts und Ereignisse
+
+Die Ereignisliste zeigt in erster Linie die **ausgelösten Alerts**:
+
+- **Alerts in der Liste:** „alle außer …“ oder „nur gewählte“ – die Namen unter *Alerts (Namen)* eintragen (die
+  vorhandenen stehen darunter).
+- **Text bei Alerts:** dein **Alert-Text** (die ausgewertete Vorlage) oder die **Twitch-Systemnachricht**. Eine echte
+  Systemnachricht schickt Twitch bei Sub, Resub und Gift-Sub; bei Follow, Raid, Bits, First Words und Hype-Train steht
+  der deutsche Text (z. B. „Max folgt jetzt“).
+- **Ereignisse ohne Alert anzeigen:** Twitch-Ereignisse, zu denen kein Alert lief, erscheinen farblich hinterlegt mit
+  der Systemnachricht (Farbe einstellbar) – oder gar nicht.
+- **Zuordnung:** Bei Alerts mit Auslöser *WebSocket* ist das Ereignis eindeutig. Kommt ein Alert per C#-Skript oder
+  Link, wird er mit dem Twitch-Ereignis **desselben Nutzers** zusammengeführt, das innerhalb von **5 Sekunden**
+  ankommt (dazu die Ereignisart, falls das Skript sie mitschickt) – so steht nichts doppelt in der Liste.
+- **Je Ereignisart ausblenden** (Follow, Sub, First Words …) geht weiterhin.
+- **Blinken/Ton:** je Ereignisart wie bisher, dazu „bei Ereignissen ohne Alert“ und „nicht blinken bei diesen Alerts“.
 
 ## Alerts in der Ansicht
 

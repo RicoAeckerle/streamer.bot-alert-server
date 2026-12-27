@@ -4319,6 +4319,10 @@
   /** Sondertypen (overlay, widget, sbaction) als Auswahl mit den aktuellen Möglichkeiten */
   function vFieldDef(f, value) {
     if (f.type === 'overlay') return { ...f, type: 'select', options: (vData.overlays || []).map((o) => ({ value: o, label: o })) };
+    if (f.alertNames) {
+      const names = (vData.alerts || []).slice().sort();
+      return { ...f, description: `${f.description || ''}${names.length ? ` · vorhanden: ${names.join(', ')}` : ''}` };
+    }
     if (f.type === 'widget') return { ...f, type: 'select', options: [{ value: '', label: '– keins –' }, ...(vData.widgets || []).map((w) => ({ value: w.id, label: w.name }))] };
     if (f.type === 'sbaction') {
       const opts = (vSbActions || []).map((a) => ({ value: a.id, label: `${a.group ? a.group + ' / ' : ''}${a.name}` }));

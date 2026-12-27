@@ -27,7 +27,8 @@ Quelle bleibt aus, bis du sie anhakst. Daten abgewählter Quellen bleiben erhalt
    unter **„Neu von Streamer.bot“** (mit letzten Daten, Anzahl, Zeitpunkt) und oben als Knopf „ℹ️ … neue Ereignisse“.
    Auf den Webansichten: 5 Sekunden gut sichtbar (nur beim ersten Empfang), danach ein kleines ℹ️-Symbol mit Anzahl,
    bis alles erledigt ist. Chat und die Ereignisliste der Webansichten zählen dabei nicht als „verwendet“ – sie
-   zeigen das Ereignis nur an.
+   zeigen das Ereignis nur an. Ein **deaktivierter** Alert zählt dagegen als Zuordnung (spielt aber nicht); unter
+   „verwendet von“ steht dann „Alert „x“ (deaktiviert)“.
 3. **„Alert anlegen“**: Quelle WebSocket, Ereignis gewählt, Variablen als Testwerte, Name aus dem Ereignis
    (`follow`, ist er vergeben `twitch-follow`). Über **„Vorlage“** übernimmst du Aussehen und Ablauf eines anderen
    Alerts (Medien, Sound, Text, Stil, Position, Dauer, Lautstärke, Ende-Regel) – Name, Variablen und Auslöser bleiben
