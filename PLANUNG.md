@@ -30,6 +30,11 @@ Tags: `dev` = neuester Build · `beta` = von Rico bestätigt · `latest` = nur a
   - „Link für Streamer.bot“ wird aus der Liste gebaut; bei geteiltem Link-Namen enthält er die Variablen **aller**
     beteiligten Alerts (in allen derselbe Link)
   - Fehlt eine Variable im Aufruf: wie bisher, die Bedingung gilt als nicht erfüllt (kein zusätzlicher Hinweis)
+  - **Auswahl beim Hinzufügen:** durchsuchbare Liste mit allen Variablen des gewählten WebSocket-Ereignisses (aus der
+    Ereignisbibliothek: Doku + bei dir gesehen, mit Beispielwert, auch verschachtelte wie `user.name`) bzw. bei
+    Link-Alerts den zuletzt mitgeschickten Parametern; freie Eingabe bleibt möglich
+  - Je Variable: **„in Text einfügen“** (`{name}` an der Cursorposition) und **„kopieren“** – kein Umweg mehr über eine
+    Bedingung
 - **Warnungen neu prüfen:** bei jeder Änderung (Alerts, Streamer.bot-Abos, Einstellungen) und alle 5 Minuten; ist die
   Ursache weg, verschwindet die Warnung komplett (kommt wieder, wenn die Ursache wieder auftritt)
   - Überschneidung: Filter schließen sich aus, „sonst“, deaktiviert/gelöscht, Ereignis/Link-Name nicht mehr gleich
