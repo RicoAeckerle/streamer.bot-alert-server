@@ -91,7 +91,10 @@ Im Alert-Editor unter **Auslöser**:
 
 ## Warnungen und Ereignis-Infos
 
-Oben in der Verwaltung erscheint ein Knopf, bis die Meldung bestätigt ist:
+Oben in der Verwaltung erscheint ein Knopf, solange es offene Meldungen gibt. **Bestätigte Meldungen verschwinden.**
+Warnungen prüft der Server bei jeder Änderung (Alerts, Abos, Einstellungen) und alle 5 Minuten neu – ist die Ursache
+behoben (Filter schließen sich jetzt aus, Alert hat nur noch eine Quelle, Ereignis nicht mehr abonniert …),
+verschwindet die Warnung von selbst. Tritt die Ursache wieder auf, kommt sie neu.
 
 - **⚠ Warnungen** – zusätzlich 2 Sekunden auf den Webansichten:
   - beim Speichern: zwei Alerts hören auf dasselbe Ereignis und ihre Filter schließen sich nicht aus

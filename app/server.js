@@ -126,16 +126,21 @@ netfilter.init();
 senders.init(freshInstall);
 alerts.init();
 queue.init();
+queue.setRebuild((name, vars) => {
+  const def = alerts.get(name);
+  return def ? alerts.buildPlayable(def, vars) : null; // auch deaktiviert: ausdrücklich wiederholt
+});
 queue.setTargetCheck((overlayName, alertTargets) => targets.accepts(alertTargets, overlays.alertTargetsOf(overlayName)));
 auth.init();
 session.init();
 // Widgets: Änderungen sofort an alle Overlays, neue Overlays bekommen den aktuellen Stand
-widgets.init((list) => { queue.broadcast('widgets', { list }); applyWidgetConsumers(); });
+widgets.init((list) => { queue.broadcast('widgets', { list }); applyWidgetConsumers(); if (typeof scheduleRecheck === 'function') scheduleRecheck(); });
 // Overlays = Zusammenstellungen von Widget-Instanzen (/overlay/<name>); beim Update von 0.3 entsteht "standard"
 overlays.init(widgets, (all) => {
   queue.broadcast('overlays', { overlays: all });
   // Ereignis-Felder in Overlay-Instanzen: Abos und Weiterleitung an die Widgets anpassen
   if (typeof applyWidgetConsumers === 'function') { applyWidgetConsumers(); queue.broadcast('widgets', { list: widgets.runningList() }); }
+  scheduleRecheck();
 });
 queue.onConnect((send) => {
   send('widgets', { list: widgets.runningList() });
@@ -223,7 +228,41 @@ function applyAlertConsumers() {
     return `Alert „${n}“${a && !a.enabled ? ' (deaktiviert)' : ''}`;
   })])));
 }
-alerts.onChange(() => { applyAlertConsumers(); setTimeout(purgeUnknown, 0); });
+alerts.onChange(() => { applyAlertConsumers(); scheduleRecheck(); });
+/**
+ * Warnungen neu prüfen: besteht die Ursache nicht mehr, verschwindet die Warnung (bei Änderungen und alle 5 Minuten)
+ *   ueberschneidung|<Auslöser>|a,b   – a und b können sich nicht mehr überschneiden (Filter, sonst, deaktiviert …)
+ *   mehrfach|<Ereignis|link:Name>|… – keine zwei der beteiligten Alerts können sich noch überschneiden
+ *   doppelt|<Alert>                  – Alert hat nur noch eine Quelle (oder gibt es nicht mehr)
+ *   zweiwege|<Ereignis>              – Ereignis ist in Streamer.bot nicht mehr abonniert
+ */
+function recheckNotices() {
+  const overlaps = (a, b) => {
+    const A = alerts.get(a);
+    return !!(A && alerts.get(b) && alerts.overlapsFor(A).some((o) => o.name === b));
+  };
+  notices.resolve((w) => {
+    const [kind, , names = ''] = String(w.key || '').split('|');
+    if (kind === 'ueberschneidung') { const [a, b] = names.split(','); return !overlaps(a, b); }
+    if (kind === 'mehrfach') {
+      const list = names.split(',').filter(Boolean);
+      return !list.some((a, i) => list.slice(i + 1).some((b) => overlaps(a, b)));
+    }
+    if (kind === 'doppelt') { const a = alerts.get(String(w.key).split('|')[1]); return !a || a.source !== 'beide'; }
+    if (kind === 'zweiwege') {
+      const type = String(w.key).split('|')[1];
+      return !(chat.getSelected().includes(type) || type in chat.requiredBy());
+    }
+    return false;
+  });
+  purgeUnknown();
+}
+var recheckTimer = null; // var: kann schon vor dieser Zeile gebraucht werden
+function scheduleRecheck() {
+  clearTimeout(recheckTimer);
+  recheckTimer = setTimeout(recheckNotices, 300);
+}
+setInterval(recheckNotices, 5 * 60 * 1000).unref();
 /** Erledigte Einträge aus „Neu …“ entfernen: Alert gibt es jetzt bzw. Ereignis wird jetzt verwendet */
 function purgeUnknown() {
   unknown.purge((name) => alerts.hasLink(name), (type) => chat.activeUse(type));
@@ -331,6 +370,7 @@ function applyViews() {
   const on = views.isEnabled();
   const need = on ? viewSbNeeds() : {};
   chat.setConsumer('views', Object.keys(need), (type, d) => feed.onStreamerbot(type, d), 'Webansichten', need);
+  scheduleRecheck();
   queue.onState(on ? (st) => queue.broadcast('queue-state', st) : null);
   queue.broadcast('views', { t: Date.now(), enabled: on }); // offene Webansichten laden ihre Einstellungen neu
 }
@@ -635,7 +675,7 @@ async function runViewButton(el) {
     }
     case 'skip': return queue.skip() ? 'Alert übersprungen' : 'Kein Alert läuft';
     case 'replay': {
-      const h = queue.snapshot().history.find((x) => x.source !== 'test');
+      const h = queue.snapshot().history.find((x) => x.source !== 'test' && x.source !== 'wiederholt');
       if (!h) throw new HttpError(404, 'Noch kein Alert im Verlauf');
       queue.replay(h.id);
       return `„${h.name || 'Alert'}“ wird wiederholt`;
@@ -810,6 +850,7 @@ async function handleApi(req, res, url, p) {
     const TYPICAL = /^(Follow|Cheer|Sub|ReSub|GiftSub|GiftBomb|Raid|RewardRedemption|HypeTrainStart|HypeTrainLevelUp|HypeTrainEnd|ShoutoutReceived|ShoutoutCreated|NewSubscriber|SuperChat|SuperSticker|MembershipGift|NewSponsor|GiftSubscription|Subscription|Resubscription|Donation|Tip|KofiDonation)$/;
     const types = [...knownSbSet()].filter((t) => { const [src, ev] = t.split('.'); return chat.sourceEnabled(src) && TYPICAL.test(ev) && !unknown.isNoisy(t); });
     const sel = chat.selectTypes(types);
+    scheduleRecheck();
     return sendJson(res, 200, { ok: true, added: types, selected: sel });
   }
 
@@ -1027,7 +1068,11 @@ async function handleApi(req, res, url, p) {
 
   // --- Chat (Streamer.bot)
   if (p === '/api/chat' && M === 'GET') return sendJson(res, 200, { ok: true, ...chat.adminState() });
-  if (p === '/api/chat/settings' && M === 'POST') return sendJson(res, 200, { ok: true, ...chat.saveSettings(await readBody(req)) });
+  if (p === '/api/chat/settings' && M === 'POST') {
+    const r = chat.saveSettings(await readBody(req));
+    scheduleRecheck();
+    return sendJson(res, 200, { ok: true, ...r });
+  }
   if (p === '/api/chat/test' && M === 'POST') return sendJson(res, 200, { ok: true, message: chat.testMessage(await readBody(req)) });
   if (p === '/api/chat/clear' && M === 'POST') {
     chat.clearHistory();

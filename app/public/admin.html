@@ -149,6 +149,12 @@
             <small><code>{user}</code> Variable · <code>{user|Jemand}</code> mit Ersatzwert · <code>**…**</code> hervorheben · Enter = neue Zeile</small>
             <textarea id="fText" rows="3" placeholder="Danke für den Follow, **{user}**!"></textarea>
           </label>
+          <div class="sub-box var-box">
+            <div class="label">Variablen <small>automatisch aus Text, HTML-Parametern und Bedingungen · weitere von Hand · der Streamer.bot-Wert gilt für den Link</small></div>
+            <table id="fVars" class="var-table"></table>
+            <div class="var-add"><input id="fVarNew" list="fVarPick" class="small-input" placeholder="Variable suchen oder eingeben …" spellcheck="false"><datalist id="fVarPick"></datalist>
+              <button type="button" class="btn small sec" id="fVarAdd">+ Variable</button></div>
+          </div>
           <div class="grid2">
             <div class="field">
               <label>Lautstärke Medium: <b id="volVal"></b>

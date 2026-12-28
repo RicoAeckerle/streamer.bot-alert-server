@@ -258,6 +258,18 @@ const filterText = (f) => {
   return `${n.invert ? 'alles außer: ' : ''}${n.conds.map(condText).join(n.mode === 'oder' ? ' ODER ' : ' UND ')}`;
 };
 /** Andere aktive Alerts, die beim selben Ereignis ebenfalls auslösen können */
+function normVariables(v) {
+  const o = v && typeof v === 'object' ? v : {};
+  const key = (k) => String(k || '').trim().replace(/[^A-Za-z0-9_.-]/g, '').slice(0, 60);
+  const manual = [...new Set((Array.isArray(o.manual) ? o.manual : []).map(key).filter(Boolean))].slice(0, 50);
+  const sb = {};
+  for (const [k, val] of Object.entries(o.sb && typeof o.sb === 'object' ? o.sb : {}).slice(0, 80)) {
+    const kk = key(k);
+    const vv = String(val || '').trim().slice(0, 100);
+    if (kk && vv) sb[kk] = vv;
+  }
+  return { manual, sb };
+}
 /** Hat der Alert Bedingungen? Ohne Bedingungen gilt er als „sonst“ */
 const hasFilter = (a) => normFilter(a.filter).conds.length > 0;
 /**
@@ -336,6 +348,8 @@ function normalize(input, existing, { requireName = true } = {}) {
     htmlParams: String(input.htmlParams || '').replace(/[\r\n]/g, '').slice(0, 500),
     layout: normalizeLayout(input.layout),
     sizeNote: ['ignoriert', 'bestaetigt'].includes(input.sizeNote) ? input.sizeNote : '',
+    // Variablen: von Hand hinzugefügte (manual) und eigene Streamer.bot-Werte für den Link (sb: name -> "%wert%")
+    variables: normVariables(input.variables),
     // Link-Name: so ruft Streamer.bot den Alert auf (/alert?alert=…) – mehrere Alerts dürfen ihn teilen
     linkName: slugName(input.linkName) || (existing && existing.linkName) || name,
     // Ziele: auf welchen Overlays/Webansichten der Alert erscheint ('alle' = auch künftige Ziele)

@@ -97,9 +97,12 @@ function historyAdd(item) {
 }
 function historyStatus(id, status) {
   changed();
-  const h = state.history.find((x) => x.id === id);
+  // Wiederholung: Status beim ursprünglichen Eintrag vermerken (kein eigener Eintrag)
+  const rep = [current, ...queue].find((x) => x && x.id === id && x.replayOf);
+  const h = state.history.find((x) => x.id === (rep ? rep.replayOf : id));
   if (h) {
-    h.status = status;
+    if (rep) h.replayStatus = status;
+    else h.status = status;
     saver.later();
   }
 }
@@ -119,7 +122,10 @@ function enqueue(item) {
   item.id = `${++seq}-${crypto.randomBytes(3).toString('hex')}`;
   item.created = Date.now();
   queue.push(item);
-  historyAdd(item);
+  if (item.replayOf) {
+    const h = state.history.find((x) => x.id === item.replayOf);
+    if (h) { h.replays = (h.replays || 0) + 1; h.lastReplay = Date.now(); h.replayStatus = 'wartet'; saver.later(); changed(); }
+  } else historyAdd(item);
   log(`Alert ${item.id} eingereiht [${item.source}${item.name ? ': ' + item.name : ''}] ${item.media || ''} "${item.play.text}"`);
   pump();
   return {
@@ -146,8 +152,8 @@ function pump() {
     let shown = false;
     for (const c of clients.values()) if (c.ack && showsTarget(c.overlay, next.play.targets)) { shown = true; break; }
     if (shown) break;
-    queue.shift();
     historyStatus(next.id, 'kein Ziel verbunden');
+    queue.shift();
     log(`Alert ${next.id} übersprungen – kein verbundenes Overlay zeigt seine Ziele`);
   }
   if (!queue.length) return;
@@ -215,10 +221,23 @@ function setPaused(p) {
   }
 }
 
+/** Baut einen Alert aus seiner aktuellen Einstellung neu (von server.js gesetzt): (name, vars) -> { play, media } | null */
+let rebuild = () => null;
+const setRebuild = (fn) => { rebuild = fn; };
+/**
+ * Wiederholen: aktueller Stand des Alerts mit den Werten von damals (gelöscht/umbenannt: gespeicherte Fassung).
+ * Kein neuer Verlaufseintrag – der ursprüngliche zeigt „wiederholt“.
+ */
 function replay(historyId) {
   const h = state.history.find((x) => x.id === historyId);
   if (!h || !h.play) throw new HttpError(404, 'Eintrag nicht im Verlauf');
-  return enqueue({ play: { ...h.play }, name: h.name, source: 'wiederholt', media: h.media, vars: h.vars });
+  let built = null;
+  try { built = h.name ? rebuild(h.name, h.vars || {}) : null; } catch (e) { log(`Wiederholen „${h.name}“: ${e.message} – gespeicherte Fassung`); }
+  const r = enqueue({
+    play: built ? built.play : { ...h.play }, name: h.name, source: 'wiederholt', media: built ? built.media : h.media,
+    vars: h.vars, replayOf: h.id,
+  });
+  return { ...r, stored: !built };
 }
 
 function clearHistory() {
@@ -264,5 +283,5 @@ const historyCount = () => state.history.length;
 module.exports = {
   setHistoryLimit, historyList, historyCount,
   init, addClient, onConnect, broadcast, enqueue, finish, skip, clear, removeQueued, setPaused, replay, clearHistory,
-  snapshot, reloadCss, shutdown, overlayCount, onState, publicState, setTargetCheck,
+  snapshot, reloadCss, shutdown, overlayCount, onState, publicState, setTargetCheck, setRebuild,
 };

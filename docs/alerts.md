@@ -55,6 +55,31 @@ Alert `ichbinda-erster` (Link-Name `ichbinda`, Filter `counter = 1`) und Alert `
 Mal spielt `ichbinda-erster`, sonst `ichbinda`. Unter dem Feld zeigt der Editor, mit welchen Alerts der Link geteilt wird.
 Das Ziel wird nie per Link übergeben – für eine andere Anzeige einen eigenen Alert anlegen.
 
+## Variablen
+Im Alert unter der Text-Vorlage stehen alle **Variablen** des Alerts:
+- **automatisch** aus Text-Vorlage, HTML-Parametern und **Bedingungen**
+- **von Hand** über „+ Variable“: die Auswahl zeigt alle Variablen des gewählten Streamer.bot-Ereignisses (aus der
+  Ereignisbibliothek, mit Beispielwert – auch verschachtelte wie `targetUser.name`) bzw. bei Link-Alerts die zuletzt
+  mitgeschickten Parameter; freie Eingabe geht auch
+- je Variable **„in Text“** (fügt `{name}` an der Cursorposition ein) und **„kopieren“**
+- bei Link-Alerts der **Streamer.bot-Wert** für den Link (Standard `%name%`, bei `user` `%userName%`)
+
+Der **„Link für Streamer.bot“** enthält alle Variablen – bei geteiltem Link-Namen die **aller** beteiligten Alerts,
+denn derselbe Aufruf muss alles liefern, was einer von ihnen braucht. Fehlt eine Variable im Aufruf, gilt eine
+Bedingung darauf als nicht erfüllt.
+
+## Testen und Vorschau
+Für jede Variable nimmt die Vorschau: das **Testfeld**, wenn es ausgefüllt ist – sonst die Daten des **letzten Aufrufs
+dieses Alerts** – sonst (WebSocket) das **letzte Ereignis dieser Art** – sonst leer. Leere Testfelder zeigen den
+übernommenen Wert grau; „Letzte echte Werte übernehmen“ trägt sie fest ein. Gilt für die automatische Vorschau,
+„Vorschau“ und „Live an OBS senden“.
+
+## Wiederholen (Verlauf)
+„↻“ im Verlauf spielt den Alert mit dem **aktuellen Stand** seiner Einstellungen (Medien, Text-Vorlage, Position, Ziele)
+und den **Werten von damals**. Es entsteht kein neuer Eintrag; der ursprüngliche zeigt „↻ 2× wiederholt · Uhrzeit“.
+Gelöschte oder umbenannte Alerts spielen in der gespeicherten Fassung, deaktivierte trotzdem (ausdrücklich gewünscht).
+Gilt auch für den Knopf „Letzten Alert wiederholen“ in den Webansichten.
+
 ## Ziele (auf welchen Overlays der Alert erscheint)
 Jeder Alert hat **Ziele** (Standard: „Standard“, oder „alle“). Ein Overlay zeigt nur Alerts seiner Ziele – so spielt
 ein Alert z. B. nur in der Pause-Szene. Einrichten: [Alert-Ziele](overlays.md#alert-ziele-welches-overlay-zeigt-welche-alerts).

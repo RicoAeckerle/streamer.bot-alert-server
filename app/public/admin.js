@@ -756,7 +756,9 @@
       + targetsList.map((t) => `<label><input type="checkbox" data-t="${esc(t.id)}" ${all || sel.has(t.id) ? 'checked' : ''} ${all ? 'disabled' : ''}><span>${esc(t.name)}</span></label>`).join('');
   }
   function readTargetPick(box) {
-    if ($('input[data-t=alle]', box).checked) return 'alle';
+    const all = $('input[data-t=alle]', box);
+    if (!all) return box.id === 'fTargets' && draft ? (draft.targets ?? ['standard']) : ['standard']; // noch nicht aufgebaut
+    if (all.checked) return 'alle';
     return $$('input[data-t]:not([data-t=alle]):checked', box).map((i) => i.dataset.t);
   }
   /** „alle“ an/aus: einzelne Häkchen sperren bzw. freigeben */
@@ -856,6 +858,7 @@
       return [
         ...diffBy(ALERT_SPEC, { ...base, testVars: testVarsClean(base.testVars) }, { ...draft, testVars: testVarsClean(draft.testVars) }),
         ...(JSON.stringify(base.targets ?? ['standard']) !== JSON.stringify(draft.targets) ? [{ label: 'Ziele', from: targetsLabel(base.targets ?? ['standard']), to: targetsLabel(draft.targets) }] : []),
+        ...(JSON.stringify(base.variables || { manual: [], sb: {} }) !== JSON.stringify(draft.variables || { manual: [], sb: {} }) ? [{ label: 'Variablen', from: (manualKeysOf(base).join(', ') || '–'), to: (manualKeysOf(draft).join(', ') || '–') + (Object.keys((draft.variables && draft.variables.sb) || {}).length ? ' · eigene Streamer.bot-Werte' : '') }] : []),
         ...diffPos('Medium', (base.layout || LAYOUT_DEFAULT).media, draft.layout.media),
         ...diffPos('Text', (base.layout || LAYOUT_DEFAULT).text, draft.layout.text),
       ];
@@ -895,7 +898,7 @@
     draft = {
       name: '', enabled: true, media: [], text: '', volume: 100, duration: info.defaultDuration || 6,
       sounds: [], soundVolume: 100, mediaMuted: false, endWith: '',
-      source: 'link', wsEvent: '', filter: { mode: 'und', invert: false, conds: [] }, targets: ['standard'],
+      source: 'link', wsEvent: '', filter: { mode: 'und', invert: false, conds: [] }, targets: ['standard'], variables: { manual: [], sb: {} },
       style: '', htmlParams: '', layout: { media: { ...LAYOUT_DEFAULT.media }, text: { ...LAYOUT_DEFAULT.text } },
       testVars: {}, lastVars: null, lastVarsAt: null, ...prefill,
     };
@@ -1054,6 +1057,8 @@
     if (!draft) return;
     const run = ++positionRun;
     try {
+      await ensureLib();
+      if (run !== positionRun || !draft) return;
       const r = await api('POST', '/api/alerts/render', { alert: readEditor(), vars: testVars() });
       if (run !== positionRun || !draft) return; // inzwischen anderer Alert gewählt
       if (!auto) (r.warnings || []).forEach((w) => toast(w, 'warn'));
@@ -1074,7 +1079,94 @@
   // Variablen-Klick fügt in das zuletzt benutzte Feld ein (Text-Vorlage oder HTML-Parameter)
   let insertTarget = 'fText';
   ['fText', 'fHtmlParams'].forEach((id) => $('#' + id).addEventListener('focus', () => (insertTarget = id)));
-  const templateKeys = () => [...new Set([...placeholders(draft.text), ...placeholders(draft.htmlParams)])];
+  // ---------------- Variablen: automatisch (Text, HTML-Parameter, Bedingungen) + von Hand
+  const condKeys = (a) => ((a.filter && a.filter.conds) || []).map((c) => c.var).filter(Boolean);
+  const autoKeysOf = (a) => [...new Set([...placeholders(a.text), ...placeholders(a.htmlParams), ...condKeys(a)])];
+  const manualKeysOf = (a) => ((a.variables && a.variables.manual) || []);
+  const varKeysOf = (a) => [...new Set([...autoKeysOf(a), ...manualKeysOf(a)])];
+  const defaultSb = (k) => `%${k === 'user' ? 'userName' : k}%`;
+  const sbOf = (a, k) => (a.variables && a.variables.sb && a.variables.sb[k]) || defaultSb(k);
+  const templateKeys = () => varKeysOf(draft);
+  /** Bibliothek des WebSocket-Ereignisses laden (für die Werte des letzten Ereignisses) */
+  async function ensureLib() {
+    if (draft && draft.source !== 'link' && draft.wsEvent && !sbLibCache[draft.wsEvent]) { try { await libEntry(draft.wsEvent); } catch (_) { /* egal */ } }
+  }
+  /** Werte für Vorschau/Test: Testfeld (wenn ausgefüllt) → letzter Aufruf dieses Alerts → letztes Ereignis dieser Art → leer */
+  function knownValues() {
+    const en = draft.source !== 'link' && draft.wsEvent && sbLibCache[draft.wsEvent];
+    const lib = en ? Object.fromEntries(en.vars.filter((v) => v.seen && v.example !== undefined).map((v) => [v.path, v.example])) : {};
+    return { ...lib, ...(draft.lastVars || {}) };
+  }
+  function renderVars() {
+    if (!draft) return;
+    const auto = new Set(autoKeysOf(draft));
+    const keys = varKeysOf(draft);
+    const vals = knownValues();
+    const link = draft.source !== 'ws';
+    $('#fVars').innerHTML = keys.length ? keys.map((k) => `<tr data-key="${esc(k)}">
+        <td class="k"><code>{${esc(k)}}</code>${auto.has(k) ? '<span class="tag">automatisch</span>' : '<span class="tag">von Hand</span>'}</td>
+        <td class="val" title="${esc(vals[k] ?? '')}">${esc(vals[k] ?? '')}</td>
+        <td>${link ? `<input data-sb="${esc(k)}" class="small-input" value="${esc((draft.variables && draft.variables.sb && draft.variables.sb[k]) || '')}" placeholder="${esc(defaultSb(k))}" title="Streamer.bot-Wert im Link">` : ''}</td>
+        <td class="acts"><button type="button" class="btn small sec" data-act="insert" title="An der Cursorposition in den Text einfügen">in Text</button>
+          <button type="button" class="btn small sec" data-act="copy" title="{${esc(k)}} kopieren">kopieren</button>
+          ${auto.has(k) ? '' : '<button type="button" class="btn small sec" data-act="remove" title="Entfernen">✕</button>'}</td></tr>`).join('')
+      : '<tr><td class="hint">Noch keine Variablen – unten auswählen oder im Text {name} schreiben.</td></tr>';
+    // Auswahl: Variablen des Ereignisses (Bibliothek) bzw. zuletzt mitgeschickte Parameter
+    const en = draft.source !== 'link' && draft.wsEvent && sbLibCache[draft.wsEvent];
+    const opts = new Map();
+    if (en) for (const v of en.vars) opts.set(v.path, v.example ?? '');
+    for (const [k, v] of Object.entries(draft.lastVars || {})) if (!opts.has(k)) opts.set(k, v);
+    $('#fVarPick').innerHTML = [...opts].filter(([k]) => !keys.includes(k)).sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([k, v]) => `<option value="${esc(k)}">${esc(String(v).slice(0, 60))}</option>`).join('');
+  }
+  function insertVar(k) {
+    const ta = $('#' + insertTarget);
+    const ins = `{${k}}`;
+    const s = ta.selectionStart ?? ta.value.length;
+    ta.value = ta.value.slice(0, s) + ins + ta.value.slice(ta.selectionEnd ?? s);
+    ta.focus();
+    ta.selectionStart = ta.selectionEnd = s + ins.length;
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  $('#fVars').addEventListener('click', async (e) => {
+    const b = e.target.closest('button[data-act]');
+    if (!b || !draft) return;
+    const k = b.closest('tr').dataset.key;
+    if (b.dataset.act === 'insert') insertVar(k);
+    else if (b.dataset.act === 'copy') {
+      try { await navigator.clipboard.writeText(`{${k}}`); toast(`{${k}} kopiert`); } catch (_) { prompt('Kopieren:', `{${k}}`); }
+    } else if (b.dataset.act === 'remove') {
+      readEditor();
+      draft.variables = { ...(draft.variables || {}), manual: manualKeysOf(draft).filter((x) => x !== k) };
+      setDirty(true);
+      renderVars(); renderTestFields(); updateSbLink();
+    }
+  });
+  $('#fVars').addEventListener('input', (e) => {
+    if (!e.target.dataset.sb || !draft) return;
+    e.stopPropagation();
+    const sb = { ...((draft.variables && draft.variables.sb) || {}) };
+    const v = e.target.value.trim();
+    if (v) sb[e.target.dataset.sb] = v; else delete sb[e.target.dataset.sb];
+    draft.variables = { manual: manualKeysOf(draft), sb };
+    setDirty(true);
+    updateSbLink();
+  });
+  function addVar() {
+    const k = $('#fVarNew').value.trim().replace(/^\{|\}$/g, '').replace(/[^A-Za-z0-9_.-]/g, '');
+    if (!k || !draft) return;
+    readEditor();
+    if (!varKeysOf(draft).includes(k)) {
+      draft.variables = { sb: (draft.variables && draft.variables.sb) || {}, manual: [...manualKeysOf(draft), k] };
+      setDirty(true);
+    }
+    $('#fVarNew').value = '';
+    renderVars(); renderTestFields(); updateSbLink();
+  }
+  $('#fVarAdd').onclick = addVar;
+  $('#fVarNew').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addVar(); } });
+  $('#fVarNew').addEventListener('change', () => { if (opts0().includes($('#fVarNew').value.trim())) addVar(); });
+  const opts0 = () => [...$('#fVarPick').options].map((o) => o.value);
 
   /** Link für Streamer.bot (Fetch URL): Alert-Name + jeder Platzhalter als Variable; {user} -> %userName% */
   /** Andere Alerts mit demselben Link-Namen (für den Hinweis unter dem Feld) */
@@ -1091,8 +1183,13 @@
   function updateSbLink() {
     if (!draft) return;
     const name = slugify($('#fLinkName').value) || slugify($('#fName').value) || 'name';
-    const keys = [...new Set([...placeholders($('#fText').value), ...placeholders($('#fHtmlParams').value)])];
-    const q = keys.map((k) => `&${encodeURIComponent(k)}=%${k === 'user' ? 'userName' : k}%`).join('');
+    // Variablen dieses Alerts und aller anderen mit demselben Link-Namen – derselbe Aufruf muss alle liefern
+    const cur = { ...draft, text: $('#fText').value, htmlParams: $('#fHtmlParams').value, filter: draft.filter };
+    const own = selected === '__new' ? null : selected;
+    const group = [cur, ...alerts.filter((a) => a.name !== own && (a.linkName || a.name) === name && a.source !== 'ws')];
+    const map = new Map();
+    for (const a of group) for (const k of varKeysOf(a)) if (!map.has(k) || (a === cur && a.variables && a.variables.sb && a.variables.sb[k])) map.set(k, sbOf(a, k));
+    const q = [...map].map(([k, v]) => `&${encodeURIComponent(k)}=${v}`).join('');
     const key = $('#fSbKey').value;
     $('#fSbLink').textContent = `${pubBase()}/alert?alert=${encodeURIComponent(name)}${q}${key ? `&key=${encodeURIComponent(key)}` : ''}`;
   }
@@ -1130,6 +1227,7 @@
     if (e.target.closest('#fMedia, #fSounds, #endAsk') || e.target.id === 'fDuration') updateSoundOpts();
     if (['fText', 'fHtmlParams', 'fName', 'fSbKey', 'fLinkName'].includes(e.target.id)) updateSbLink();
     if (['fName', 'fLinkName'].includes(e.target.id)) updateLinkInfo();
+    if (e.target.closest('#fConds')) { readEditor(); renderTestFields(); updateSbLink(); }
     if (e.target.id === 'fText' || e.target.id === 'fHtmlParams') {
       readEditor();
       renderTestFields();
@@ -1306,6 +1404,7 @@
       // Bedingungen für Link-Alerts: Vorschläge aus den zuletzt mitgeschickten Parametern
       $('#fVarList').innerHTML = Object.keys((draft && draft.lastVars) || {}).map((k) => `<option value="${esc(k)}"></option>`).join('');
       renderLastVars();
+      if (draft) { readEditor(); renderTestFields(); }
       return;
     }
     await loadWsTypes();
@@ -1317,6 +1416,7 @@
       } catch (_) { /* egal */ }
     }
     renderLastVars();
+    if (draft) { readEditor(); renderTestFields(); }
   }
   /** Passendes Streamer.bot-Ereignis erraten: __source / triggerName aus den Variablen, sonst eindeutiger Alert-Name */
   async function guessWsEvent(d) {
@@ -1396,10 +1496,13 @@
     const keys = templateKeys();
     const box = $('#testFields');
     const last = draft.lastVars || {};
+    const known = knownValues();
+    // leer = echte Werte (letzter Aufruf bzw. letztes Ereignis) – grau als Platzhalter
     box.innerHTML = keys.map((k) => {
-      const v = draft.testVars[k] ?? last[k] ?? '';
-      return `<label><code>{${esc(k)}}</code><input data-key="${esc(k)}" value="${esc(v)}"></label>`;
+      const v = draft.testVars[k] ?? '';
+      return `<label><code>{${esc(k)}}</code><input data-key="${esc(k)}" value="${esc(v)}" placeholder="${esc(known[k] ?? '')}"></label>`;
     }).join('');
+    renderVars();
     $('#testHint').textContent = keys.length
       ? 'Testwerte werden mit dem Alert gespeichert.'
       : 'Text-Vorlage und HTML-Parameter enthalten keine Variablen – füge z.B. {user} ein, dann erscheinen hier Testfelder.';
@@ -1453,13 +1556,18 @@
 
   function testVars() {
     readEditor();
-    const vars = {};
-    for (const k of templateKeys()) vars[k] = draft.testVars[k] ?? '';
-    return { ...(draft.lastVars || {}), ...vars };
+    const vars = { ...knownValues() };
+    for (const k of templateKeys()) {
+      const t = draft.testVars[k];
+      if (t !== undefined && t !== null && t !== '') vars[k] = t;
+      else if (!(k in vars)) vars[k] = '';
+    }
+    return vars;
   }
 
   $('#previewBtn').onclick = async () => {
     try {
+      await ensureLib();
       const r = await api('POST', '/api/alerts/render', { alert: readEditor(), vars: testVars() });
       (r.warnings || []).forEach((w) => toast(w, 'warn'));
       previewPlay(r.alert);
@@ -1467,6 +1575,7 @@
   };
   $('#liveBtn').onclick = async () => {
     try {
+      await ensureLib();
       const r = await api('POST', '/api/alerts/live', { alert: readEditor(), vars: testVars() });
       (r.warnings || []).forEach((w) => toast(w, 'warn'));
       if (r.paused) toast('Eingereiht – Alerts sind aber pausiert.', 'warn');
@@ -1828,7 +1937,7 @@
           <td class="tx">${esc(plainText(h.text))}
             ${h.vars && Object.keys(h.vars).length ? `<details class="vars-detail"><summary>${Object.keys(h.vars).length} Variablen</summary><pre>${esc(JSON.stringify(h.vars, null, 1))}</pre></details>` : ''}</td>
           <td><small>${esc(h.media || '')}</small></td>
-          <td><span class="status ${esc(h.status)}">${esc(h.status)}</span></td>
+          <td><span class="status ${esc(h.status)}">${esc(h.status)}</span>${h.replays ? `<br><span class="status replay" title="Wiederholt – zuletzt ${esc(new Date(h.lastReplay).toLocaleString('de-DE'))}">↻ ${h.replays}× wiederholt · ${fmtTime(h.lastReplay)}${['wartet', 'läuft'].includes(h.replayStatus) ? ` · ${esc(h.replayStatus)}` : ''}</span>` : ''}</td>
           <td class="actions">${replay ? '<button class="btn small sec" data-act="replay" title="Erneut abspielen (live)">↻</button>' : ''}</td>
         </tr>`).join('')
       : '<tr><td colspan="6" class="hint">Noch keine Alerts.</td></tr>';

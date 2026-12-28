@@ -1,7 +1,8 @@
 'use strict';
 /*
  * Meldungen: Warnungen (z.B. Alerts, die sich überschneiden) und Ereignis-Infos (neue/geänderte Streamer.bot-Ereignisse).
- * Unbestätigte Meldungen zeigt die Verwaltung oben als Knopf, bis sie bestätigt sind.
+ * Meldungen zeigt die Verwaltung oben als Knopf. Bestätigte verschwinden; Warnungen, deren Ursache nicht mehr besteht,
+ * entfernt der Server selbst (resolve, bei jeder Änderung und alle 5 Minuten).
  * Warnungen erscheinen zusätzlich 2 s lang auf den Webansichten.  Datei: config/notices.json
  */
 const path = require('path');
@@ -19,6 +20,9 @@ function init(broadcastFn) {
   broadcast = broadcastFn || broadcast;
   const d = readJson(FILE, null);
   if (d) data = { warnings: Array.isArray(d.warnings) ? d.warnings : [], infos: Array.isArray(d.infos) ? d.infos : [] };
+  // bestätigte Meldungen werden nicht mehr aufgehoben
+  data.warnings = data.warnings.filter((w) => !w.confirmed);
+  data.infos = data.infos.filter((i) => !i.confirmed);
   saver = debouncedSaver(FILE, () => data, 1000);
 }
 
@@ -60,21 +64,34 @@ function info(type, kind, details = {}) {
   return i;
 }
 
+/** Bestätigen = Meldung verschwindet */
 function confirm(id) {
-  const n = [...data.warnings, ...data.infos].find((x) => x.id === id);
-  if (n) { n.confirmed = true; n.confirmedAt = Date.now(); saver.now(); }
-  return !!n;
+  const before = data.warnings.length + data.infos.length;
+  data.warnings = data.warnings.filter((x) => x.id !== id);
+  data.infos = data.infos.filter((x) => x.id !== id);
+  const hit = before !== data.warnings.length + data.infos.length;
+  if (hit) saver.now();
+  return hit;
 }
 function confirmAll(kind) {
-  for (const n of kind === 'info' ? data.infos : data.warnings) if (!n.confirmed) { n.confirmed = true; n.confirmedAt = Date.now(); }
+  if (kind === 'info') data.infos = [];
+  else data.warnings = [];
   saver.now();
+}
+/** Warnungen entfernen, deren Ursache nicht mehr besteht (gone(w) = true). Gibt die Anzahl zurück */
+function resolve(gone) {
+  const before = data.warnings.length;
+  data.warnings = data.warnings.filter((w) => { try { return !gone(w); } catch (_) { return true; } });
+  const n = before - data.warnings.length;
+  if (n) { saver.now(); broadcast('notice', { kind: 'erledigt', count: n }); }
+  return n;
 }
 /** Info zu einem Alert erledigt (gespeichert); sind alle betroffenen Alerts erledigt, ist die Info bestätigt */
 function alertDone(infoId, alertName, affected) {
   const i = data.infos.find((x) => x.id === infoId);
   if (!i) return;
   if (!i.doneAlerts.includes(alertName)) i.doneAlerts.push(alertName);
-  if (!affected.length || affected.every((a) => i.doneAlerts.includes(a))) { i.confirmed = true; i.confirmedAt = Date.now(); }
+  if (!affected.length || affected.every((a) => i.doneAlerts.includes(a))) data.infos = data.infos.filter((x) => x !== i);
   saver.now();
 }
 /** Alte Infos einer Art entfernen (z.B. "neu" ab 0.6.4) */
@@ -87,4 +104,4 @@ const counts = () => ({ warnings: data.warnings.filter((w) => !w.confirmed).leng
 const list = () => ({ warnings: data.warnings.slice().reverse(), infos: data.infos.slice().reverse() });
 const flush = () => saver && saver.flush();
 
-module.exports = { init, warn, info, confirm, confirmAll, alertDone, counts, list, flush, dropKind, FILE };
+module.exports = { init, warn, info, confirm, confirmAll, resolve, alertDone, counts, list, flush, dropKind, FILE };

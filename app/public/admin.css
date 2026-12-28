@@ -530,3 +530,15 @@ span.lst-name { cursor: default; }
 .target-pick label.alle { font-weight: 600; }
 .target-pick input:disabled + span { opacity: 0.55; }
 .ov-targets { margin: 8px 0 4px; }
+
+/* Variablen im Alert */
+.var-table { width: 100%; border-collapse: collapse; margin: 4px 0; }
+.var-table td { padding: 3px 6px; border-top: 1px solid var(--border); vertical-align: middle; }
+.var-table td.k code { white-space: nowrap; }
+.var-table input { width: 100%; min-width: 120px; }
+.var-table .tag { font-size: 11px; padding: 1px 6px; border-radius: 8px; background: rgba(255,255,255,0.08); margin-left: 4px; }
+.var-table .val { font-size: 12px; color: var(--muted, #aaa); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.var-table .acts { white-space: nowrap; text-align: right; }
+.var-add { display: flex; gap: 6px; margin-top: 4px; }
+.var-add input { flex: 1; min-width: 0; }
+.status.replay { display: inline-block; margin-top: 3px; background: rgba(145, 70, 255, 0.18); }

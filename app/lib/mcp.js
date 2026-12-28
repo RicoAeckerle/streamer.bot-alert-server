@@ -170,6 +170,7 @@ const TARGETS = { description: 'Alert-Ziele: "alle" (auch künftig angelegte) od
 const ALERT_FIELDS = {
   name: S.str('Name = alertName aus Streamer.bot (a–z, 0–9, - und _), z.B. "follow"'),
   targets: TARGETS,
+  variables: S.obj('Variablen: manual = zusätzlich von Hand festgelegte Variablen (Text, HTML-Parameter und Bedingungen zählen automatisch), sb = eigene Streamer.bot-Werte für den Link, z.B. { "counter": "%counter2%" } (Standard %name%, bei user %userName%)', { manual: { type: 'array', items: { type: 'string' } }, sb: { type: 'object' } }),
   linkName: S.str('Link-Name: so ruft Streamer.bot den Alert auf (/alert?alert=<linkName>, Standard = name). Mehrere Alerts dürfen denselben Link-Namen haben – dann entscheiden die Filter; ein Alert ohne Filter gilt als „sonst“'),
   source: { type: 'string', enum: ['link', 'ws', 'beide'], description: 'Auslöser: "link" (/alert bzw. C#-Skript, Standard), "ws" (Streamer.bot-WebSocket-Ereignis), "beide"' },
   wsEvent: S.str('Bei ws/beide: Streamer.bot-Ereignis "Quelle.Ereignis", z.B. "Twitch.Cheer" (Variablen: list_sb_events)'),

@@ -19,35 +19,11 @@ Tags: `dev` = neuester Build · `beta` = von Rico bestätigt · `latest` = nur a
 
 ---
 
-## Nächste Version: 0.7.10
+## Nächste Version: 0.7.11
 
 ## Geplant (noch nicht umgesetzt)
 
-- **Variablen im Alert festlegen:**
-  - Bereich „Variablen“: automatisch alle aus Text-Vorlage, HTML-Parametern **und Bedingungen** (markiert, nicht
-    entfernbar), dazu von Hand hinzufügen/entfernen
-  - Pro Variable der Streamer.bot-Wert, vorbelegt `%name%` (bei `user` `%userName%`), änderbar
-  - „Link für Streamer.bot“ wird aus der Liste gebaut; bei geteiltem Link-Namen enthält er die Variablen **aller**
-    beteiligten Alerts (in allen derselbe Link)
-  - Fehlt eine Variable im Aufruf: wie bisher, die Bedingung gilt als nicht erfüllt (kein zusätzlicher Hinweis)
-  - **Auswahl beim Hinzufügen:** durchsuchbare Liste mit allen Variablen des gewählten WebSocket-Ereignisses (aus der
-    Ereignisbibliothek: Doku + bei dir gesehen, mit Beispielwert, auch verschachtelte wie `user.name`) bzw. bei
-    Link-Alerts den zuletzt mitgeschickten Parametern; freie Eingabe bleibt möglich
-  - Je Variable: **„in Text einfügen“** (`{name}` an der Cursorposition) und **„kopieren“** – kein Umweg mehr über eine
-    Bedingung
-- **Testwerte und Vorschau mit echten Daten:** Reihenfolge je Variable: ausgefülltes Testfeld → Daten des letzten
-  Aufrufs dieses Alerts → (WebSocket) letztes Ereignis dieser Art aus dem Ereignisspeicher → leer. Gilt für die
-  automatische Vorschau, „In der Vorschau anzeigen & positionieren“, „Vorschau“ und „Live an OBS senden“. Fehler
-  beheben: gespeichertes leeres Testfeld überschreibt die echten Daten nicht mehr. Leere Testfelder bleiben leer und
-  zeigen den übernommenen Wert grau als Platzhalter; „Letzte Werte übernehmen“ füllt sie auf Wunsch fest
-- **Warnungen neu prüfen:** bei jeder Änderung (Alerts, Streamer.bot-Abos, Einstellungen) und alle 5 Minuten; ist die
-  Ursache weg, verschwindet die Warnung komplett (kommt wieder, wenn die Ursache wieder auftritt)
-  - Überschneidung: Filter schließen sich aus, „sonst“, deaktiviert/gelöscht, Ereignis/Link-Name nicht mehr gleich
-  - Mehrere Alerts gespielt: beteiligte Alerts können sich nicht mehr überschneiden
-  - Per Link und WebSocket ausgelöst: Alert hat nur noch eine Quelle
-  - Ereignis über C#/Link und WebSocket: Ereignis nicht mehr abonniert
-  - „Neu von Streamer.bot“ / „Empfangen, aber nicht angelegt“: sofort bei der Änderung statt bis zu 30 s später
-  - **Bestätigte Warnungen verschwinden ebenfalls** (keine erledigten Einträge mehr in der Liste)
+_– noch nichts –_
 
 ## Nach dem nächsten Stream prüfen
 

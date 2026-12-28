@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.7.10 – 2026-12-28 (dev)
+
+- **Variablen im Alert:** automatisch aus Text, HTML-Parametern und **Bedingungen**, dazu von Hand – mit Auswahlliste
+  aller Variablen des Streamer.bot-Ereignisses (Bibliothek, mit Beispielwert) bzw. der zuletzt mitgeschickten
+  Parameter; je Variable „in Text“ und „kopieren“ (kein Umweg mehr über eine Bedingung). Bei Link-Alerts eigener
+  Streamer.bot-Wert pro Variable. Der „Link für Streamer.bot“ enthält alle Variablen – bei geteiltem Link-Namen die
+  aller beteiligten Alerts
+- **Testwerte und Vorschau mit echten Daten:** Testfeld → letzter Aufruf des Alerts → letztes Ereignis dieser Art.
+  Fehler behoben: ein gespeichertes leeres Testfeld überschrieb die echten Daten (z. B. leerer Name bei „Live an OBS
+  senden“). Leere Testfelder zeigen den übernommenen Wert grau
+- **Wiederholen aus dem Verlauf:** kein neuer Eintrag oben, der ursprüngliche zeigt „↻ wiederholt“; gespielt wird der
+  aktuelle Stand des Alerts mit den Werten von damals (gelöscht/umbenannt: gespeicherte Fassung)
+- **Warnungen prüfen sich selbst:** bei jeder Änderung und alle 5 Minuten – behobene verschwinden; bestätigte
+  Meldungen verschwinden ebenfalls aus der Liste
+- KI-Werkzeuge: Feld `variables` bei Alerts
+- Doku-Abgleich vor dem Build: keine Änderungen (Streamer.bot-Doku dc78228, `@streamerbot/client` 2.0.2)
+
 ## 0.7.9 – 2026-12-27 (dev)
 
 - **Link-Alerts mit Bedingungen („wenn …, sonst …“):**
