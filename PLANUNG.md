@@ -35,6 +35,11 @@ Tags: `dev` = neuester Build · `beta` = von Rico bestätigt · `latest` = nur a
     Link-Alerts den zuletzt mitgeschickten Parametern; freie Eingabe bleibt möglich
   - Je Variable: **„in Text einfügen“** (`{name}` an der Cursorposition) und **„kopieren“** – kein Umweg mehr über eine
     Bedingung
+- **Testwerte und Vorschau mit echten Daten:** Reihenfolge je Variable: ausgefülltes Testfeld → Daten des letzten
+  Aufrufs dieses Alerts → (WebSocket) letztes Ereignis dieser Art aus dem Ereignisspeicher → leer. Gilt für die
+  automatische Vorschau, „In der Vorschau anzeigen & positionieren“, „Vorschau“ und „Live an OBS senden“. Fehler
+  beheben: gespeichertes leeres Testfeld überschreibt die echten Daten nicht mehr. Leere Testfelder bleiben leer und
+  zeigen den übernommenen Wert grau als Platzhalter; „Letzte Werte übernehmen“ füllt sie auf Wunsch fest
 - **Warnungen neu prüfen:** bei jeder Änderung (Alerts, Streamer.bot-Abos, Einstellungen) und alle 5 Minuten; ist die
   Ursache weg, verschwindet die Warnung komplett (kommt wieder, wenn die Ursache wieder auftritt)
   - Überschneidung: Filter schließen sich aus, „sonst“, deaktiviert/gelöscht, Ereignis/Link-Name nicht mehr gleich
