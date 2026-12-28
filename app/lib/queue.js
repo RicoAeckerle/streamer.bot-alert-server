@@ -122,7 +122,7 @@ function enqueue(item) {
   item.id = `${++seq}-${crypto.randomBytes(3).toString('hex')}`;
   item.created = Date.now();
   queue.push(item);
-  if (item.replayOf) {
+  if (item.noHistory) { /* erneut eingespielt (Archiv): kein Verlaufseintrag */ } else if (item.replayOf) {
     const h = state.history.find((x) => x.id === item.replayOf);
     if (h) { h.replays = (h.replays || 0) + 1; h.lastReplay = Date.now(); h.replayStatus = 'wartet'; saver.later(); changed(); }
   } else historyAdd(item);

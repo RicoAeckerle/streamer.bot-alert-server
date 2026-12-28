@@ -80,6 +80,14 @@ und den **Werten von damals**. Es entsteht kein neuer Eintrag; der ursprünglich
 Gelöschte oder umbenannte Alerts spielen in der gespeicherten Fassung, deaktivierte trotzdem (ausdrücklich gewünscht).
 Gilt auch für den Knopf „Letzten Alert wiederholen“ in den Webansichten.
 
+## Aus dem Archiv erneut einspielen
+Lädst du ein Archiv (Einrichtung → Verlauf und Archiv), haben Verlauf (Tab Warteschlange) und Ereignisspeicher
+(Streamer.bot) einen Knopf **„▶ erneut einspielen“**. Die damals empfangenen Werte laufen **wie neu empfangen** durch
+die **heutigen** Alerts – Link-Name bzw. Ereignis, Bedingungen, „sonst“, nur aktive Alerts. So prüfst du offstream, ob
+geänderte Alerts jetzt richtig greifen. Gespielt wird live an OBS, **ohne Eintrag im Verlauf** und nur für die Alerts
+(keine Widgets, Ereignisliste, Zähler oder Stream-Protokoll). Passt kein Alert, zeigt die Verwaltung die geprüften
+Bedingungen.
+
 ## Ziele (auf welchen Overlays der Alert erscheint)
 Jeder Alert hat **Ziele** (Standard: „Standard“, oder „alle“). Ein Overlay zeigt nur Alerts seiner Ziele – so spielt
 ein Alert z. B. nur in der Pause-Szene. Einrichten: [Alert-Ziele](overlays.md#alert-ziele-welches-overlay-zeigt-welche-alerts).

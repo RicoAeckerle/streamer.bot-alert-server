@@ -19,17 +19,11 @@ Tags: `dev` = neuester Build · `beta` = von Rico bestätigt · `latest` = nur a
 
 ---
 
-## Nächste Version: 0.7.11
+## Nächste Version: 0.7.12
 
 ## Geplant (noch nicht umgesetzt)
 
-- **Aus dem Archiv erneut einspielen** (zum Prüfen geänderter Alerts, meist offstream):
-  - In geladenen Archiven ein Knopf **„▶ erneut einspielen“** – im Verlauf (Alerts) und im Ereignisspeicher
-  - Die empfangenen Werte laufen **wie neu empfangen** durch die heutigen Alerts: Link-Name bzw. Streamer.bot-Ereignis,
-    Bedingungen, „sonst“, nur aktive Alerts – es kann also ein anderer Alert spielen als damals
-  - Spielt **live** an OBS; **kein neuer Eintrag im Verlauf**; nur Alerts (keine Widgets, Ereignisliste, Zähler,
-    Stream-Protokoll)
-  - Passt kein Alert: Meldung „kein Alert passt“ mit den geprüften Bedingungen
+_– noch nichts –_
 
 ## Nach dem nächsten Stream prüfen
 

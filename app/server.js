@@ -416,6 +416,49 @@ sicherung.init({ flush: flushAll, restart: restartSoon, migrateAlerts: (d) => al
 // KI-Schnittstelle (MCP) – in der Verwaltung schaltbar
 mcp.init({ alerts, media, widgets, overlays, views, viewtypes, sbevents, queue, session, backups, chat, cssFile: CSS_FILE, logEvent, version: cfg.VERSION, widgetMediaUsage, renameMediaEverywhere, unknown, verlauf });
 
+/**
+ * Erneut einspielen (Archiv): b = { kind: 'event', type, data } (Ereignisspeicher) oder
+ * { kind: 'alert', name, source, vars } (Verlauf). Läuft wie neu empfangen durch die heutigen Alerts
+ * (Link-Name bzw. Ereignis, Bedingungen, „sonst“, nur aktive) und spielt live – ohne Verlaufseintrag, nur Alerts.
+ */
+function reinject(b = {}) {
+  let cands = [];
+  let vars = {};
+  let via = '';
+  if (b.kind === 'event') {
+    const type = String(b.type || '');
+    if (!/^[A-Za-z0-9]+\.[A-Za-z0-9]+$/.test(type)) throw new HttpError(400, 'Ereignisart fehlt');
+    const data = b.data && typeof b.data === 'object' ? b.data : {};
+    vars = alerts.cleanVars(sbevents.flatten(data));
+    cands = alerts.list().filter((a) => a.enabled && a.source !== 'link' && a.wsEvent === type);
+    via = type;
+  } else {
+    vars = alerts.cleanVars(b.vars && typeof b.vars === 'object' ? b.vars : {});
+    const def = b.name ? alerts.get(String(b.name)) : null;
+    if (b.source === 'websocket' && def && def.wsEvent) {
+      cands = alerts.list().filter((a) => a.enabled && a.source !== 'link' && a.wsEvent === def.wsEvent);
+      via = def.wsEvent;
+    } else {
+      const link = def ? (def.linkName || def.name) : slugName(String(b.name || ''));
+      if (!link) throw new HttpError(400, 'Kein Alert-Name im Eintrag');
+      cands = alerts.linkCandidates(link);
+      via = `Link „${link}“`;
+    }
+  }
+  const checks = cands.map((a) => ({ name: a.name, filter: alerts.filterText(a.filter), ...(alerts.hasFilter(a) ? { match: alerts.evalFilter(a.filter, vars).match } : { sonst: true }) }));
+  const hits = alerts.pick(cands, vars);
+  if (!hits.length) {
+    log(`Erneut einspielen (${via}): kein Alert passt`);
+    return { played: [], via, checks, reason: cands.length ? 'kein Alert passt' : 'kein aktiver Alert für diesen Auslöser' };
+  }
+  for (const def of hits) {
+    const built = alerts.buildPlayable(def, vars);
+    queue.enqueue({ play: built.play, name: def.name, source: 'eingespielt', media: built.media, vars, noHistory: true });
+  }
+  log(`Erneut eingespielt (${via}): ${hits.map((a) => a.name).join(', ')}`);
+  return { played: hits.map((a) => a.name), via, checks };
+}
+
 /** Ziele mit Verwendung (für die Verwaltung: Umbenennen/Löschen) */
 function targetsWithUsage() {
   const uses = (sel, id) => sel === targets.ALLE || (Array.isArray(sel) && sel.includes(id));
@@ -866,6 +909,8 @@ async function handleApi(req, res, url, p) {
   }
   if (p === '/api/queue/skip' && M === 'POST') return sendJson(res, 200, { ok: true, skipped: queue.skip() });
   if (p === '/api/queue/clear' && M === 'POST') return sendJson(res, 200, { ok: true, removed: queue.clear() });
+  // Aus dem Archiv erneut einspielen: wie neu empfangen durch die heutigen Alerts, live, ohne Verlaufseintrag
+  if (p === '/api/reinject' && M === 'POST') return sendJson(res, 200, { ok: true, ...reinject(await readBody(req)) });
   if (p === '/api/history/replay' && M === 'POST') {
     const b = await readBody(req);
     return sendJson(res, 200, { ok: true, ...queue.replay(String(b.id || '')) });

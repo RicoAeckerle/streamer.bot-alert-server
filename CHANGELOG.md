@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.11 – 2026-12-28 (dev)
+
+- **Aus dem Archiv erneut einspielen:** in geladenen Archiven im Verlauf und im Ereignisspeicher der Knopf „▶ erneut
+  einspielen“ – die damaligen Werte laufen wie neu empfangen durch die heutigen Alerts (Link-Name bzw. Ereignis,
+  Bedingungen, „sonst“), live an OBS, ohne Verlaufseintrag, nur Alerts. Passt keiner: Meldung mit den geprüften
+  Bedingungen
+- Doku-Abgleich vor dem Build: keine Änderungen (Streamer.bot-Doku dc78228, `@streamerbot/client` 2.0.2)
+
 ## 0.7.10 – 2026-12-28 (dev)
 
 - **Variablen im Alert:** automatisch aus Text, HTML-Parametern und **Bedingungen**, dazu von Hand – mit Auswahlliste

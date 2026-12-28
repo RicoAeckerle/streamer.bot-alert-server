@@ -1928,6 +1928,7 @@
       $('#historyInfo').textContent = total > items.length ? `${items.length} von ${total}` : '';
     }
   }
+  /** replay: true = ↻ (aktueller Verlauf), 'archiv' = ▶ erneut einspielen (geladenes Archiv) */
   function historyRows(items, replay = true) {
     return items.length
       ? items.map((h) => `
@@ -1938,7 +1939,7 @@
             ${h.vars && Object.keys(h.vars).length ? `<details class="vars-detail"><summary>${Object.keys(h.vars).length} Variablen</summary><pre>${esc(JSON.stringify(h.vars, null, 1))}</pre></details>` : ''}</td>
           <td><small>${esc(h.media || '')}</small></td>
           <td><span class="status ${esc(h.status)}">${esc(h.status)}</span>${h.replays ? `<br><span class="status replay" title="Wiederholt – zuletzt ${esc(new Date(h.lastReplay).toLocaleString('de-DE'))}">↻ ${h.replays}× wiederholt · ${fmtTime(h.lastReplay)}${['wartet', 'läuft'].includes(h.replayStatus) ? ` · ${esc(h.replayStatus)}` : ''}</span>` : ''}</td>
-          <td class="actions">${replay ? '<button class="btn small sec" data-act="replay" title="Erneut abspielen (live)">↻</button>' : ''}</td>
+          <td class="actions">${replay === 'archiv' ? `<button class="btn small sec" data-act="reinject" title="Erneut einspielen: wie neu empfangen durch die heutigen Alerts (live, ohne Verlaufseintrag)">▶</button>` : replay ? '<button class="btn small sec" data-act="replay" title="Erneut abspielen (live)">↻</button>' : ''}</td>
         </tr>`).join('')
       : '<tr><td colspan="6" class="hint">Noch keine Alerts.</td></tr>';
   }
@@ -1969,7 +1970,7 @@
     try {
       const r = await vlList('history', 'geladen', 0);
       histLoaded = r.items;
-      $('#historyTable').innerHTML = historyRows(histLoaded, false);
+      $('#historyTable').innerHTML = historyRows(histLoaded, 'archiv');
       $('#historyMore').hidden = histLoaded.length >= r.total;
       $('#historyInfo').textContent = `Archiv · ${r.total} Einträge`;
     } catch (e) { fail(e); }
@@ -1979,7 +1980,7 @@
       if (histSrc === 'geladen') {
         const r = await vlList('history', 'geladen', histLoaded.length);
         histLoaded.push(...r.items);
-        $('#historyTable').innerHTML = historyRows(histLoaded, false);
+        $('#historyTable').innerHTML = historyRows(histLoaded, 'archiv');
         $('#historyMore').hidden = histLoaded.length >= r.total;
       } else {
         const r = await vlList('history', 'aktuell', srv.history.length + histExtra.length);
@@ -1995,7 +1996,20 @@
     await api('POST', '/api/queue/remove', { id: b.closest('li').dataset.id }).catch(fail);
     refreshState();
   });
+  /** Ergebnis von „erneut einspielen“ anzeigen */
+  function reinjectResult(r) {
+    if (r.played.length) toast(`Live eingespielt (${r.via}): ${r.played.join(', ')}`);
+    else toast(`${r.reason} (${r.via})${r.checks.length ? ' – ' + r.checks.map((c) => `${c.name}: ${c.sonst ? 'sonst' : `${c.filter} ${c.match ? '✓' : '✗'}`}`).join(' · ') : ''}`, 'warn', 8000);
+  }
   $('#historyTable').addEventListener('click', async (e) => {
+    const ri = e.target.closest('[data-act=reinject]');
+    if (ri) {
+      const h = histLoaded.find((x) => x.id === ri.closest('tr').dataset.id);
+      if (!h) return;
+      try { reinjectResult(await api('POST', '/api/reinject', { kind: 'alert', name: h.name, source: h.source, vars: h.vars || {} })); } catch (err) { fail(err); }
+      refreshState();
+      return;
+    }
     const b = e.target.closest('[data-act=replay]');
     if (!b) return;
     try {
@@ -4831,13 +4845,23 @@
       sbStoreItems = items;
       const box = $('#sbStore');
       const open = new Set($$('details[open]', box).map((d) => d.dataset.id));
-      box.innerHTML = items.length ? items.map((e) => `<details data-id="${e.id}" ${open.has(e.id) ? 'open' : ''}><summary>${esc(fmtTime(e.at))} · <code>${esc(e.type)}</code></summary><pre class="mono code-block">${esc(JSON.stringify(e.data, null, 2))}</pre></details>`).join('')
+      const arch = src === 'geladen';
+      box.innerHTML = items.length ? items.map((e) => `<details data-id="${e.id}" ${open.has(e.id) ? 'open' : ''}><summary>${esc(fmtTime(e.at))} · <code>${esc(e.type)}</code>${arch ? ' <button type="button" class="btn small sec" data-act="reinject" title="Erneut einspielen: wie neu empfangen durch die heutigen Alerts (live, ohne Verlaufseintrag)">▶ erneut einspielen</button>' : ''}</summary><pre class="mono code-block">${esc(JSON.stringify(e.data, null, 2))}</pre></details>`).join('')
         : '<p class="hint">Noch keine Ereignisse gespeichert.</p>';
       // „mehr laden“, solange es weitere gibt (bei gefilterter Art: wenn die Seite voll war)
       $('#sbStoreMore').hidden = !(r.events.length >= 500 || (r.total && items.length < r.total && !type));
     } catch (e) { fail(e); }
   }
   $('#sbStoreMore').onclick = () => loadSbStore(true);
+  $('#sbStore').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-act=reinject]');
+    if (!b) return;
+    e.preventDefault(); // <summary> nicht auf-/zuklappen
+    const ev = sbStoreItems.find((x) => x.id === b.closest('details').dataset.id);
+    if (!ev) return;
+    try { reinjectResult(await api('POST', '/api/reinject', { kind: 'event', type: ev.type, data: ev.data })); } catch (err) { fail(err); }
+    refreshState();
+  });
   $('#sbStoreSrc').addEventListener('change', () => { sbStoreSig = ''; loadSbStore(); });
   $('#sbStoreType').addEventListener('change', () => { sbStoreSig = ''; loadSbStore(); });
   $('#sbStoreRefresh').onclick = () => { sbStoreSig = ''; loadSbStore(); };
