@@ -23,7 +23,10 @@ Tags: `dev` = neuester Build · `beta` = von Rico bestätigt · `latest` = nur a
 
 ## Geplant (noch nicht umgesetzt)
 
-_– noch nichts –_
+- **Webansicht-Editor: Schalter „Vorschau einpassen“** über der Vorschau – aus (Standard) = Originalgröße wie bisher,
+  an = verkleinert, bis die Vorschau in die Breite passt (feste Höhe: auch in die Fensterhöhe; nie vergrößert).
+  Verschieben, Ziehen, Einrasten und Pixelfelder wie gewohnt (echte Pixel); Maßstab wird angezeigt (z. B. „67 %“).
+  Nur die Vorschau in der Verwaltung, pro Browser gemerkt
 
 ## Nach dem nächsten Stream prüfen
 
