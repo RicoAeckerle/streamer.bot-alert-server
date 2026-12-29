@@ -23,6 +23,17 @@ Tags: `dev` = neuester Build · `beta` = von Rico bestätigt · `latest` = nur a
 
 ## Geplant (noch nicht umgesetzt)
 
+- **Ereignisliste: Geld-Ereignisse hervorheben und eigener Text pro Alert:**
+  - „Geld“: Sub, Resub, Gift-Sub, Gift-Bomb, Bits, Twitch-Charity-Spende, YouTube Super Chat/Super Sticker/
+    Mitgliedschaften, Kick-Subs/Gifts und Spenden der Spendendienste in Streamer.bot (StreamElements, Streamlabs,
+    Ko-fi, Tipeee, Fourthwall … – allgemein: Betrag, Währung, Name, Nachricht; noch ohne echte Daten getestet)
+  - Spenden neu in der Ereignisliste („💸 Max spendet 5,00 €“ + Nachricht), nur in der Liste (keine Zähler)
+  - Pro Ereignisliste: „Geld-Ereignisse hervorheben“ (Hintergrundfarbe einstellbar + fett; Geld schlägt „ohne
+    Alert“) und Filter „alle / nur Geld / ohne Geld“ – z. B. zwei Listen nebeneinander
+  - Im Alert: Einstellung „Geld-Ereignis“ – bei WebSocket-Alerts auf Geld-Ereignisse automatisch, bei Link/C# von Hand
+  - Im Alert: Feld „Text in der Ereignisliste“ (Variablen wie in der Text-Vorlage, Hinweis was es tut); leer = Alert-Text
+    (grau als Vorlage, Knopf „Alert-Text übernehmen“). Ereignisliste „Text bei Alerts“: Ereignislisten-Text (sonst
+    Alert-Text) oder Twitch-Systemnachricht
 - **Webansicht-Editor: Schalter „Vorschau einpassen“** über der Vorschau – aus (Standard) = Originalgröße wie bisher,
   an = verkleinert, bis die Vorschau in die Breite passt (feste Höhe: auch in die Fensterhöhe; nie vergrößert).
   Verschieben, Ziehen, Einrasten und Pixelfelder wie gewohnt (echte Pixel); Maßstab wird angezeigt (z. B. „67 %“).
