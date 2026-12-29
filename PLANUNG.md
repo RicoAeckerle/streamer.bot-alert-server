@@ -23,7 +23,15 @@ Tags: `dev` = neuester Build · `beta` = von Rico bestätigt · `latest` = nur a
 
 ## Geplant (noch nicht umgesetzt)
 
-_– noch nichts –_
+- **Ereignis-Infos nur noch, wenn etwas zu tun ist:**
+  - Neue Werte aus **empfangenen** Ereignissen (Emotes, Antworten, Abzeichen …) melden sich nicht mehr, der Server merkt
+    sie sich still; offene Hinweise dieser Art verschwinden mit dem Update
+  - Es bleiben: laut Doku entfernte/umbenannte Variable, **die ein Alert benutzt**, und „Neue Quelle verfügbar“.
+    Doku-Änderungen, die nur neue Variablen bringen oder keinen Alert betreffen: kein Hinweis
+  - Ereignisbibliothek: je Variable „bekannt seit“ und Markierung „neu“ (letzte 7 Tage). Schon bekannte Variablen haben
+    kein Datum und gelten nicht als neu
+- **Gift-Bomb = eine Zeile in der Ereignisliste** („Lena verschenkt 20 Abos“): Gift-Subs aus einer Bomb (`fromSubBomb`)
+  bekommen keine eigene Zeile, die Zähler zählen weiter alle mit; einzeln verschenkte Abos wie bisher
 
 ## Nach dem nächsten Stream prüfen
 
