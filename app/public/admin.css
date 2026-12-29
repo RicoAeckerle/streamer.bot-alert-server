@@ -391,8 +391,8 @@ a.pill-link:hover { border-color: var(--accent); }
 #vBody.v-off { opacity: .4; pointer-events: none; filter: grayscale(.6); }
 .warn-text { color: var(--warn); }
 .view-preview-scroll { overflow: auto; max-height: 85vh; border: 1px solid var(--border); border-radius: 8px; background: repeating-conic-gradient(#1b1b20 0% 25%, #141418 0% 50%) 50% / 24px 24px; }
-.view-preview-wrap { position: relative; }
-.view-frame { display: block; border: 0; background: transparent; }
+.view-preview-wrap { position: relative; overflow: hidden; }
+.view-frame { display: block; border: 0; background: transparent; transform-origin: 0 0; }
 .layout-handle.t-view { border-color: #00bcd4; }
 .dev-req { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px; border: 1px solid var(--warn); border-radius: 8px; margin-bottom: 8px; background: rgba(154, 103, 0, .1); }
 .dev-req .code { font-size: 28px; font-weight: 800; letter-spacing: .1em; color: #f2cc60; }
@@ -542,3 +542,6 @@ span.lst-name { cursor: default; }
 .var-add { display: flex; gap: 6px; margin-top: 4px; }
 .var-add input { flex: 1; min-width: 0; }
 .status.replay { display: inline-block; margin-top: 3px; background: rgba(145, 70, 255, 0.18); }
+
+.feed-box textarea { width: 100%; }
+.feed-box .inline-label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }

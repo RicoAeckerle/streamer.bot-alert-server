@@ -151,6 +151,15 @@
           </label>
           <label class="font-max">max. Schriftgröße (px) <small>gilt, wenn das Textfeld in der Vorschau eine Höhe hat (an Ecken/Seiten ziehen): die Schrift wird kleiner, bis der Text passt · leer = wie unter Aussehen</small>
             <input type="number" id="fFontMax" min="1" max="1000" step="1" placeholder="wie Aussehen" style="max-width:140px"></label>
+          <div class="sub-box feed-box">
+            <label>Text in der Ereignisliste <small>erscheint in der Ereignisliste <b>aller Webansichten</b> statt des Alert-Texts (nicht im Overlay) · Variablen wie oben · leer = Alert-Text</small>
+              <textarea id="fFeedText" rows="2"></textarea></label>
+            <div class="btn-row">
+              <button type="button" class="btn small sec" id="fFeedTake" title="Den aktuellen Alert-Text hier eintragen und anpassen">Alert-Text übernehmen</button>
+              <label class="inline-label">Geld-Ereignis <select id="fMoney" class="small-input"><option value="">automatisch</option><option value="ja">ja – hervorheben</option><option value="nein">nein</option></select></label>
+              <small class="hint" id="fMoneyInfo"></small>
+            </div>
+          </div>
           <div class="sub-box var-box">
             <div class="label">Variablen <small>automatisch aus Text, HTML-Parametern und Bedingungen · weitere von Hand · der Streamer.bot-Wert gilt für den Link</small></div>
             <table id="fVars" class="var-table"></table>
@@ -647,7 +656,8 @@
         </div>
       </div>
       <div class="panel" id="vPreviewPanel" hidden>
-        <div class="panel-head"><h2>Vorschau <small class="hint">Originalgröße · Knöpfe lösen hier nichts aus</small></h2></div>
+        <div class="panel-head"><h2>Vorschau <small class="hint"><span id="vScale">Originalgröße</span> · Knöpfe lösen hier nichts aus</small></h2>
+          <label class="switch" title="Große Ansichten verkleinert zeigen, damit sie ganz ins Fenster passen – nur hier in der Verwaltung, die Webansicht selbst bleibt gleich"><input type="checkbox" id="vFit"><span>Vorschau einpassen</span></label></div>
         <div class="view-preview-scroll"><div class="view-preview-wrap"><iframe class="view-frame" title="Vorschau der Webansicht"></iframe></div></div>
       </div>
       <div class="panel">

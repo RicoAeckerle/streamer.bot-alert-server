@@ -45,16 +45,22 @@ const CHAT_EXCEPT = {
 
 /** Ereignisarten der Ereignisliste */
 const FEED_TYPES = [
-  ['follow', 'Follow'], ['sub', 'Sub/Resub'], ['gift', 'Gift-Subs'], ['raid', 'Raid'], ['bits', 'Bits'],
+  ['follow', 'Follow'], ['sub', 'Sub/Resub'], ['gift', 'Gift-Subs'], ['raid', 'Raid'], ['bits', 'Bits'], ['dono', 'Spenden, Super Chats'],
   ['first', 'First Words'], ['hype', 'Hype-Train'], ['alert', 'Alerts ohne Twitch-Ereignis (z. B. eigene Aktionen)'],
 ];
 /** Ereignisliste nach Alerts: Auswahl, Text, Ereignisse ohne Alert */
 const FEED_ALERTS = {
   alertModus: { type: 'select', label: 'Alerts in der Liste', default: 'alle', group: 'Alerts', options: [{ value: 'alle', label: 'alle außer …' }, { value: 'auswahl', label: 'nur gewählte' }] },
   alertListe: { type: 'textarea', label: 'Alerts (Namen)', default: '', group: 'Alerts', alertNames: true, description: 'einer pro Zeile oder mit Komma – bei „alle außer …“ ausgenommen, bei „nur gewählte“ angezeigt' },
-  textArt: { type: 'select', label: 'Text bei Alerts', default: 'alert', group: 'Alerts', options: [{ value: 'alert', label: 'Alert-Text (deine Vorlage)' }, { value: 'system', label: 'Twitch-Systemnachricht' }] },
+  textArt: { type: 'select', label: 'Text bei Alerts', default: 'alert', group: 'Alerts', options: [{ value: 'alert', label: 'Text in der Ereignisliste (sonst Alert-Text)' }, { value: 'system', label: 'Twitch-Systemnachricht' }], description: 'den Text je Alert legst du im Alert fest: „Text in der Ereignisliste“' },
   ohneAlert: { type: 'checkbox', label: 'Ereignisse ohne Alert anzeigen (farblich hinterlegt, mit Systemnachricht)', default: true, group: 'Alerts' },
   farbeOhneAlert: { type: 'color', label: 'Hintergrund für Ereignisse ohne Alert', default: '#3a2f12', group: 'Alerts' },
+};
+/** Geld-Ereignisse (Sub, Gift, Bits, Spenden): hervorheben und filtern – z. B. zwei Listen „nur Geld“ und „ohne Geld“ */
+const FEED_MONEY = {
+  geldFilter: { type: 'select', label: 'Geld-Ereignisse in dieser Liste', default: 'alle', group: 'Geld-Ereignisse', options: [{ value: 'alle', label: 'alle Ereignisse zeigen' }, { value: 'nur', label: 'nur Geld-Ereignisse' }, { value: 'ohne', label: 'ohne Geld-Ereignisse' }], description: 'Geld = Sub, Resub, Gift-Subs, Bits, Spenden und Alerts mit „Geld-Ereignis: ja“' },
+  geldHervorheben: { type: 'checkbox', label: 'Geld-Ereignisse hervorheben (farbig und fett)', default: true, group: 'Geld-Ereignisse' },
+  farbeGeld: { type: 'color', label: 'Hintergrund für Geld-Ereignisse', default: '#7a5c00', group: 'Geld-Ereignisse' },
 };
 const FEED_BLINK_ALERTS = {
   blinkOhneAlert: { type: 'checkbox', label: 'Blinken/Ton bei Ereignissen ohne Alert', default: true, group: 'Ausnahmen (Blinken & Ton)' },
@@ -107,6 +113,7 @@ const TYPES = {
       uhrzeit: { type: 'checkbox', label: 'Uhrzeit anzeigen', default: true, group: 'Inhalt' },
       neueOben: { type: 'checkbox', label: 'Neue Ereignisse oben', default: true, group: 'Inhalt' },
       maxEintraege: { type: 'number', label: 'Maximale Anzahl', min: 10, max: 500, step: 10, default: 100, group: 'Inhalt' },
+      ...FEED_MONEY,
       ...FEED_ALERTS,
       ...feedShow,
       ...blink(true),

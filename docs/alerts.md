@@ -68,6 +68,13 @@ Der **„Link für Streamer.bot“** enthält alle Variablen – bei geteiltem L
 denn derselbe Aufruf muss alles liefern, was einer von ihnen braucht. Fehlt eine Variable im Aufruf, gilt eine
 Bedingung darauf als nicht erfüllt.
 
+## Ereignisliste der Webansichten
+- **Text in der Ereignisliste:** eigener, z. B. kürzerer Text für die Ereignisliste **aller** Webansichten
+  (`cheer: {user} · {bits}`). Leer = Alert-Text; „Alert-Text übernehmen“ trägt ihn zum Anpassen ein. Im Overlay ändert
+  sich nichts. Gilt für neue Einträge.
+- **Geld-Ereignis:** automatisch (Sub, Gift, Bits, Spende), ja oder nein – für Hervorhebung und Filter in der
+  [Ereignisliste](webansichten.md#ereignisliste-alerts-und-ereignisse).
+
 ## Testen und Vorschau
 Für jede Variable nimmt die Vorschau: das **Testfeld**, wenn es ausgefüllt ist – sonst die Daten des **letzten Aufrufs
 dieses Alerts** – sonst (WebSocket) das **letzte Ereignis dieser Art** – sonst leer. Leere Testfelder zeigen den

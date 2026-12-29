@@ -23,7 +23,8 @@ brauchen die Verbindung zu Streamer.bot (**Verwaltung → Chat**).
 - **Hintergrund**, **Zugriff** (siehe unten), **Alerts** (siehe unten)
 - **Elemente** hinzufügen, in der Vorschau (Originalgröße, unter den Einstellungen) verschieben und an den Ecken in
   der Größe ändern. Sie rasten an den Rändern, der Mitte und an anderen Elementen ein – mit gedrückter **Alt**-Taste frei.
-  ▲/▼ legt Elemente nach vorne oder hinten, ⧉ verdoppelt. Neue Elemente landen an der freien Stelle, die oben links am
+  ▲/▼ legt Elemente nach vorne oder hinten, ⧉ verdoppelt. **„Vorschau einpassen“** verkleinert große Ansichten, bis sie
+  ganz ins Fenster passen (nur hier, pro Browser gemerkt; die Werte bleiben echte Pixel). Neue Elemente landen an der freien Stelle, die oben links am
   nächsten liegt (direkt angrenzend); ist kein Platz, oben links – bei dynamischer Höhe unter den anderen Elementen.
 - **Webansichten leeren** (oben im Tab oder als Knopf-Funktion „Webansichten leeren“): Chat (nur in den Webansichten,
   OBS bleibt), Ereignisliste und/oder die Zähler der Twitch-Infos – für alle Webansichten. Verlauf, Ereignisspeicher,
@@ -66,7 +67,17 @@ Die Ereignisliste zeigt in erster Linie die **ausgelösten Alerts**:
 
 - **Alerts in der Liste:** „alle außer …“ oder „nur gewählte“ – die Namen unter *Alerts (Namen)* eintragen (die
   vorhandenen stehen darunter).
-- **Text bei Alerts:** dein **Alert-Text** (die ausgewertete Vorlage) oder die **Twitch-Systemnachricht**. Eine echte
+- **Geld-Ereignisse** (Sub, Resub, Gift-Subs, Bits, Spenden, Super Chats …) sind farbig und fett **hervorgehoben**
+  (abschaltbar, Farbe einstellbar) und lassen sich filtern: „alle“, **„nur Geld-Ereignisse“**, **„ohne
+  Geld-Ereignisse“**. Tipp: zwei Ereignislisten nebeneinander, links „nur“, rechts „ohne“. Im Alert legt
+  **„Geld-Ereignis“** fest, ob er dazuzählt: *automatisch* (nach dem Ereignis), *ja* oder *nein* – bei Link/C#-Alerts
+  bitte selbst wählen.
+- **Spenden** (StreamElements, Streamlabs, Ko-fi, TipeeeStream, Fourthwall, DonorDrive, TreatStream, Pally.gg,
+  Twitch-Charity, YouTube Super Chat/Sticker) erscheinen mit Betrag und Nachricht, sobald die Quelle unter
+  *Streamer.bot → Quellen* erlaubt ist – ebenso Mitgliedschaften (YouTube) und Abos (Kick). Die Webansicht erzwingt
+  diese Quellen nicht. Nicht öffentliche Ko-fi-Nachrichten werden nicht gezeigt.
+- **Text bei Alerts:** der **„Text in der Ereignisliste“** aus dem Alert (leer = Alert-Text) oder die
+  **Twitch-Systemnachricht**. Eine echte
   Systemnachricht schickt Twitch bei Sub, Resub und Gift-Sub; bei Follow, Raid, Bits, First Words und Hype-Train steht
   der deutsche Text (z. B. „Max folgt jetzt“).
 - **Ereignisse ohne Alert anzeigen:** Twitch-Ereignisse, zu denen kein Alert lief, erscheinen farblich hinterlegt mit

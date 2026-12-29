@@ -170,6 +170,8 @@ const TARGETS = { description: 'Alert-Ziele: "alle" (auch künftig angelegte) od
 const ALERT_FIELDS = {
   name: S.str('Name = alertName aus Streamer.bot (a–z, 0–9, - und _), z.B. "follow"'),
   targets: TARGETS,
+  feedText: S.str('Text in der Ereignisliste der Webansichten statt des Alert-Texts (Variablen wie text; fehlt = Alert-Text)'),
+  money: { type: 'string', enum: ['auto', 'ja', 'nein'], description: 'Geld-Ereignis (in der Ereignisliste hervorgehoben/filterbar): auto = nach Ereignisart (Sub, Gift, Bits, Spende); bei Link/C#-Alerts selbst setzen' },
   fontMax: S.num('Maximale Schriftgröße in px für ein Textfeld mit Höhe (layout.text.w/h): die Schrift wird kleiner, bis der Text passt; fehlt = wie Aussehen'),
   variables: S.obj('Variablen: manual = zusätzlich von Hand festgelegte Variablen (Text, HTML-Parameter und Bedingungen zählen automatisch), sb = eigene Streamer.bot-Werte für den Link, z.B. { "counter": "%counter2%" } (Standard %name%, bei user %userName%)', { manual: { type: 'array', items: { type: 'string' } }, sb: { type: 'object' } }),
   linkName: S.str('Link-Name: so ruft Streamer.bot den Alert auf (/alert?alert=<linkName>, Standard = name). Mehrere Alerts dürfen denselben Link-Namen haben – dann entscheiden die Filter; ein Alert ohne Filter gilt als „sonst“'),

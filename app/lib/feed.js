@@ -8,6 +8,7 @@ const path = require('path');
 const crypto = require('crypto');
 const cfg = require('./config');
 const { readJson, debouncedSaver } = require('./util');
+const { flatten } = require('./sbevents');
 
 const FILE = path.join(cfg.CONFIG_DIR, 'feed.json');
 const MAX = 200;
@@ -41,7 +42,8 @@ const fmt = (n) => (n === null || n === undefined ? '?' : Number(n).toLocaleStri
 function nameOf(d) {
   const u = d.user && typeof d.user === 'object' ? d.user : {};
   const m = d.message && typeof d.message === 'object' ? d.message : {};
-  return String(first(d.user_name, d.displayName, d.userName, u.name, u.display_name, u.login, m.displayName, m.username, d.username, '') || '');
+  return String(first(d.user_name, d.displayName, d.userName, u.name, u.display_name, u.login, m.displayName, m.username, d.username,
+    d.targetUser && d.targetUser.name, d.targetUser && d.targetUser.login, '') || ''); // Follow (Streamer.bot 1.x): targetUser
 }
 function tierOf(d) {
   const v = String(first(d.subTier, d.tier, d.subPlan, d.plan, '') || '').toLowerCase();
@@ -70,8 +72,50 @@ function stat(changes) {
   broadcast('stats', data.stats);
 }
 
-const ICON = { follow: '💜', bits: '💎', sub: '⭐', gift: '🎁', raid: '🚀', first: '👋', hype: '🚂', alert: '🔔' };
+const ICON = { follow: '💜', bits: '💎', sub: '⭐', gift: '🎁', dono: '💸', raid: '🚀', first: '👋', hype: '🚂', alert: '🔔' };
+/** Ereignisarten, bei denen der Zuschauer Geld ausgegeben hat */
+const MONEY_TYPES = ['sub', 'gift', 'bits', 'dono'];
+/** Geld-Ereignis? mode = Einstellung im Alert: 'ja' | 'nein' | sonst automatisch nach Ereignisart */
+const isMoney = (type, mode) => (mode === 'ja' ? true : mode === 'nein' ? false : MONEY_TYPES.includes(type));
 const userKey = (v) => String(v || '').toLowerCase().replace(/^@/, '').trim();
+/** Spenden-Ereignisse (Streamer.bot-Name -> Anzeige). Aufbau der Daten je Dienst verschieden -> allgemein auslesen */
+const DONATIONS = {
+  'Twitch.CharityDonation': 'spendet', 'YouTube.SuperChat': 'schickt einen Super Chat', 'YouTube.SuperSticker': 'schickt einen Super Sticker',
+  'StreamElements.Tip': 'spendet', 'Streamlabs.Donation': 'spendet', 'Streamlabs.CharityDonation': 'spendet', 'TipeeeStream.Donation': 'spendet',
+  'Kofi.Donation': 'spendet', 'Kofi.Subscription': 'unterstützt per Ko-fi-Abo', 'Kofi.Resubscription': 'verlängert das Ko-fi-Abo',
+  'Fourthwall.Donation': 'spendet', 'DonorDrive.Donation': 'spendet', 'TreatStream.Treat': 'gibt etwas aus', 'Pallygg.CampaignTip': 'spendet',
+};
+/** Betrag, Name und Nachricht einer Spende – sucht in den flachen Daten nach den üblichen Feldnamen (Groß-/Kleinschreibung egal) */
+function donationOf(d) {
+  const flat = Object.entries(flatten(d)).filter(([, v]) => v !== '' && v !== null && v !== undefined);
+  const last = (k) => k.split('.').pop().toLowerCase().replace(/_/g, '');
+  const pick = (names, skip) => {
+    for (const n of names) {
+      const hit = flat.find(([k]) => last(k) === n && !(skip && skip.test(k)));
+      if (hit) return hit[1];
+    }
+    return undefined;
+  };
+  const anon = flat.some(([k, v]) => /anonymous$/i.test(k) && String(v) === 'true');
+  const name = anon ? 'Anonym' : String(pick(['tipusername', 'donationfrom', 'charitydonationfrom', 'donorname', 'from', 'fromname', 'username', 'displayname', 'name'],
+    /broadcaster|recipient|charity_?name|campaign|profile|channel|team|event/i) || 'Jemand').slice(0, 80);
+  const cur = String(pick(['tipcurrency', 'donationcurrency', 'charitydonationcurrency', 'currencycode', 'currency']) || '').toUpperCase();
+  let raw = pick(['tipamount', 'donationamount', 'charitydonationamount', 'donoramount', 'amount']);
+  let n = num(raw);
+  if (d.amount && typeof d.amount === 'object' && num(d.amount.value) !== null) n = num(d.amount.value) / 10 ** (num(d.amount.decimal_places) || 0);
+  if (n === null) { const micro = num(pick(['microamount', 'amountmicros'])); if (micro !== null && raw === undefined) n = micro / 1e6; }
+  let amount = '';
+  if (n !== null) {
+    try { amount = n.toLocaleString('de-DE', /^[A-Z]{3}$/.test(cur) ? { style: 'currency', currency: cur } : { minimumFractionDigits: 2 }); } catch (_) { amount = `${n} ${cur}`.trim(); }
+  } else {
+    if (raw === undefined) raw = pick(['formattedamount', 'donationformattedamount', 'charitydonationformattedamount', 'displaystring']);
+    amount = raw === undefined ? '' : String(raw).slice(0, 40);
+  }
+  // Ko-fi: nicht öffentliche Nachrichten nicht zeigen
+  const hidden = flat.some(([k, v]) => last(k) === 'ispublic' && String(v) === 'false');
+  const message = hidden ? '' : String(pick(['tipmessage', 'donationmessage', 'charitydonationmessage', 'donormessage', 'message', 'comment']) || '').slice(0, 300);
+  return { name, amount, message };
+}
 /**
  * Ereignis beschreiben: { type, text (deutsch), sys (Twitch-Systemnachricht, sonst der deutsche Text), message, user,
  * sbType, stats (Zähler-Änderung) } – oder null, wenn die Ereignisliste es nicht zeigt
@@ -80,9 +124,24 @@ function describe(sbType, d = {}) {
   const name = nameOf(d) || 'Jemand';
   const twitchSys = String(first(d.systemMessage, d.systemMsg, d.system_message, '') || '').slice(0, 300);
   const out = (type, text, extra = {}) => ({
-    type, text, sys: twitchSys ? `${ICON[type]} ${twitchSys}` : text, user: userKey(name), sbType, ...extra,
+    type, text, sys: twitchSys ? `${ICON[type]} ${twitchSys}` : text, user: userKey(name), sbType, money: isMoney(type), ...extra,
   });
+  if (DONATIONS[sbType]) {
+    const g = donationOf(d);
+    return out('dono', `💸 ${g.name} ${DONATIONS[sbType]}${g.amount ? (DONATIONS[sbType] === 'spendet' ? ` ${g.amount}` : ` (${g.amount})`) : ''}`, { message: g.message, user: userKey(g.name) });
+  }
   switch (sbType) {
+    // YouTube und Kick: nur wenn die Quelle unter Streamer.bot erlaubt ist
+    case 'YouTube.NewSponsor': return out('sub', `⭐ ${name} ist jetzt Kanalmitglied${d.levelName ? ` (${String(d.levelName).slice(0, 60)})` : ''}`);
+    case 'YouTube.MemberMileStone': return out('sub', `⭐ ${name} ist seit ${fmt(num(d.months, d.memberMonth))} Monaten Kanalmitglied`, { message: msgText(d) });
+    case 'YouTube.MembershipGift': {
+      const n = num(d.count, d.giftCount, d.giftMembershipsCount, d.gifts);
+      return out('gift', `🎁 ${name} verschenkt ${n === null ? '' : `${fmt(n)} `}Kanalmitgliedschaften`);
+    }
+    case 'Kick.Subscription': return out('sub', `⭐ ${name} hat abonniert (Kick)`);
+    case 'Kick.Resubscription': return out('sub', `⭐ ${name} ist seit ${fmt(num(d.monthsSubscribed, d.months, d.duration))} Monaten dabei (Kick)`);
+    case 'Kick.GiftSubscription': return out('gift', `🎁 ${name} verschenkt ein Abo (Kick)`);
+    case 'Kick.MassGiftSubscription': return out('gift', `🎁 ${name} verschenkt ${fmt(num(d.count, d.gifts))} Abos (Kick)`);
     case 'Twitch.Follow': return out('follow', `💜 ${name} folgt jetzt`, { stats: { follows: 1 } });
     case 'Twitch.Cheer': {
       const bits = num(d.bits, d.message && d.message.bits) || 0;
@@ -121,7 +180,7 @@ function describe(sbType, d = {}) {
 
 // ------------------------------------------------------------ Alert und Ereignis zusammenführen
 const MERGE_MS = 5000; // Alert (C#/Link) und Twitch-Ereignis desselben Nutzers innerhalb von 5 Sekunden = ein Eintrag
-const CATEGORY = [[/gift|bomb/i, 'gift'], [/follow/i, 'follow'], [/cheer|bits/i, 'bits'], [/sub/i, 'sub'], [/raid/i, 'raid'], [/first/i, 'first'], [/hype/i, 'hype']];
+const CATEGORY = [[/donat|tip$|superchat|supersticker|kofi|treat/i, 'dono'], [/gift|bomb/i, 'gift'], [/follow/i, 'follow'], [/cheer|bits/i, 'bits'], [/sub/i, 'sub'], [/raid/i, 'raid'], [/first/i, 'first'], [/hype/i, 'hype']];
 /** Hinweis auf die Ereignisart aus den Variablen eines Alerts (C#-Skript schickt __source / triggerName mit) */
 function hintOf(vars = {}) {
   const src = String(vars.__source || vars.triggerName || vars.triggerCategory || '');
@@ -148,13 +207,13 @@ function addEvent(ev) {
   const partner = recent((e) => e.alert && (!e.sbType || e.pendingEvent) && userFits(e.alertUser || e.user, ev.user) && typeFits(e.hint || { sbType: e.sbType }, ev));
   const { stats, ...fields } = ev;
   if (partner) {
-    Object.assign(partner, fields);
+    Object.assign(partner, fields, { money: isMoney(ev.type, partner.moneyMode) });
     delete partner.hint;
     delete partner.pendingEvent;
     update(partner);
     return partner;
   }
-  return add(ev.type, ev.text, { sys: ev.sys, message: ev.message, user: ev.user, sbType: ev.sbType });
+  return add(ev.type, ev.text, { sys: ev.sys, message: ev.message, user: ev.user, sbType: ev.sbType, money: ev.money });
 }
 
 /** Streamer.bot-Ereignis verarbeiten (type = "Twitch.Follow" …); gibt true zurück, wenn es verwendet wurde */
@@ -181,29 +240,32 @@ function onStreamerbot(type, d = {}) {
 /** Alert-Text für die Liste: Vorlage ausgewertet, ohne Formatierung */
 const plainText = (t) => String(t || '').replace(/\\\*/g, '\u0001').replace(/\*\*/g, '').replace(/\u0001/g, '*').replace(/\\n|\n/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
 /**
- * Ausgelöster Alert. opts = { text (ausgewertete Vorlage), vars, sbType + data (WebSocket-Alert: auslösendes Ereignis) }
+ * Ausgelöster Alert. opts = { text (ausgewertete Vorlage: „Text in der Ereignisliste“, sonst Alert-Text), vars,
+ *   money ('ja' | 'nein' | fehlt = automatisch), sbType + data (WebSocket-Alert: auslösendes Ereignis) }
  * Gehört er zu einem gerade eingetragenen Ereignis, wird dieses ergänzt – sonst ein eigener Eintrag.
  */
 function onAlert(name, opts = {}) {
   if (!active()) return;
   const alertText = plainText(opts.text);
   const vars = opts.vars || {};
-  const alertUser = userKey(first(vars.user, vars.userName, vars.displayName, vars.user_name, vars.username, ''));
+  const mode = ['ja', 'nein'].includes(opts.money) ? { moneyMode: opts.money } : {};
+  const alertUser = userKey(first(vars.user, vars.userName, vars.displayName, vars.user_name, vars.username, vars['user.name'], vars['targetUser.name'], vars.tipUsername, vars.donationFrom, vars.from, ''));
   // WebSocket-Alert: das auslösende Ereignis ist bekannt
   const ev = opts.sbType ? describe(opts.sbType, opts.data || {}) : null;
   const hint = ev ? { sbType: ev.sbType, type: ev.type } : hintOf(vars);
   const partner = recent((e) => e.sbType && !e.alert && userFits(ev ? ev.user : alertUser, e.user) && typeFits(hint, e));
   if (partner) {
-    Object.assign(partner, { alert: name, alertText });
+    Object.assign(partner, { alert: name, alertText, ...mode, money: isMoney(partner.type, opts.money) });
     update(partner);
     return;
   }
   if (ev) {
     const { stats, ...fields } = ev;
-    add(ev.type, ev.text, { ...fields, alert: name, alertText, pendingEvent: true });
+    add(ev.type, ev.text, { ...fields, alert: name, alertText, ...mode, money: isMoney(ev.type, opts.money), pendingEvent: true });
     return;
   }
-  add('alert', `🔔 Alert „${name}“`, { alert: name, alertText, alertUser, hint });
+  // ohne Ereignis: automatisch nur, wenn das C#-Skript die Art mitschickt
+  add('alert', `🔔 Alert „${name}“`, { alert: name, alertText, alertUser, hint, ...mode, money: isMoney(hint && hint.type, opts.money) });
 }
 
 const snapshot = (limit = 100) => ({ entries: data.entries.slice(-limit), stats: data.stats });
@@ -242,6 +304,13 @@ function resetViews({ chat = true, entries = true, counters = false } = {}) {
 const chatSince = () => data.chatSince || 0;
 const all = () => ({ entries: data.entries.slice(), stats: { ...data.stats } });
 const count = () => data.entries.length;
+/** Weitere Quellen (YouTube, Kick, Spendendienste) je Ereignisart – nur, wenn die Quelle unter Streamer.bot erlaubt ist */
+const OTHER_NEEDS = {
+  dono: Object.keys(DONATIONS), sub: ['YouTube.NewSponsor', 'YouTube.MemberMileStone', 'Kick.Subscription', 'Kick.Resubscription'],
+  gift: ['YouTube.MembershipGift', 'Kick.GiftSubscription', 'Kick.MassGiftSubscription'],
+};
+/** Alle Ereignisse, die automatisch als Geld-Ereignis gelten (für die Verwaltung) */
+const MONEY_EVENTS = [...new Set(['Twitch.Cheer', 'Twitch.Sub', 'Twitch.ReSub', 'Twitch.GiftSub', 'Twitch.GiftBomb', ...OTHER_NEEDS.dono, ...OTHER_NEEDS.sub, ...OTHER_NEEDS.gift])];
 /** Benötigte Streamer.bot-Ereignisse je Ereignisart der Liste bzw. je Zähler der Twitch-Infos */
 const NEEDS = {
   follow: ['Follow'], bits: ['Cheer'], sub: ['Sub', 'ReSub'], gift: ['GiftSub', 'GiftBomb'], raid: ['Raid'], first: ['FirstWord'],
@@ -249,4 +318,4 @@ const NEEDS = {
   zuschauer: ['ViewerCountUpdate', 'StreamOnline', 'StreamOffline'], laufzeit: ['StreamOnline', 'StreamOffline'],
   follower: ['Follow', 'StreamOnline'], subs: ['Sub', 'ReSub', 'GiftSub', 'StreamOnline'], bitsZaehler: ['Cheer', 'StreamOnline'],
 };
-module.exports = { resetViews, chatSince, setLimit, clearAll, all, count, init, onStreamerbot, onAlert, describe, snapshot, flush, SB_EVENTS, NEEDS, FILE };
+module.exports = { resetViews, chatSince, setLimit, clearAll, all, count, init, onStreamerbot, onAlert, describe, snapshot, flush, SB_EVENTS, NEEDS, OTHER_NEEDS, MONEY_TYPES, MONEY_EVENTS, FILE };

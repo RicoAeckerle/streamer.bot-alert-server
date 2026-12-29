@@ -30,6 +30,8 @@ body.preview #stage { position: relative; transform: none !important; }
 .list .emote { height: 1.5em; vertical-align: middle; margin: -.25em .05em; }
 .list .row.deleted { opacity: .45; text-decoration: line-through; }
 .list .row.ev { border-left: 3px solid #bf94ff; padding-left: .4em; }
+.list .row.money { font-weight: 700; border-left: 4px solid #ffd54a; padding-left: .4em; }
+.list .row.money .time, .list .row.money .msg { font-weight: 400; }
 .list .evhead { display: block; color: #bf94ff; font-weight: 700; font-size: .85em; }
 .list .msg { display: block; opacity: .8; font-size: .9em; }
 .newer { position: absolute; left: 50%; bottom: .5em; transform: translateX(-50%); background: #9146ff; color: #fff; border: 0;

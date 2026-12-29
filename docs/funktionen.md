@@ -26,6 +26,8 @@
 - **Chat-Overlay** aus Streamer.bot (WebSocket): Abzeichen, Twitch-/7TV-/BTTV-/FFZ-Emotes, GIFs (auch separat),
   Filter für Bots, `!`-Befehle und Nutzer; **Chat-Ereignisse** wie Zuschauer-Serie, Resub oder Ankündigung mit
   eigener deutscher Kopfzeile über der Nachricht des Zuschauers
+- **Ereignisliste fürs Tablet:** Geld-Ereignisse (Subs, Gifts, Bits, Spenden) hervorgehoben und filterbar, eigener
+  Text pro Alert
 - **Alert-Ziele:** frei benannte Ziele bestimmen, welche Overlays (und Webansichten) welche Alerts zeigen – z. B. ein
   Alert nur in der Pause-Szene; „alle“ schließt künftige Ziele ein, eine gemeinsame Warteschlange
 - **Overlays:** mehrere Widgets zu einer Browserquelle zusammenstellen (`/overlay/<name>`, z. B. eine pro Szene),

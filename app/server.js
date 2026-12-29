@@ -208,7 +208,7 @@ function onWsEvent(type, d, flat) {
     const built = alerts.buildPlayable(a, vars);
     try {
       queue.enqueue({ play: built.play, name: a.name, source: 'websocket', media: built.media, vars });
-      feed.onAlert(a.name, { text: built.play.text, vars, sbType: type, data: d });
+      feed.onAlert(a.name, { ...feedOpts(a, built.play, vars), sbType: type, data: d });
       noteTrigger(a.name, 'ws');
     } catch (e) { log(`Alert ${a.name} (WebSocket): ${e.message}`); }
   }
@@ -353,23 +353,32 @@ function viewSbNeeds() {
   const need = {}; // Ereignis -> [wer]
   const add = (list, who) => list.forEach((e) => { (need[`Twitch.${e}`] = need[`Twitch.${e}`] || new Set()).add(who); });
   const statKeys = { zuschauer: 'zuschauer', laufzeit: 'laufzeit', follower: 'follower', subs: 'subs', bits: 'bitsZaehler' };
+  const soft = new Set(); // YouTube, Kick, Spendendienste: nur, wenn die Quelle erlaubt ist
   for (const v of views.list()) {
     for (const el of v.elements || []) {
       const s = el.settings || {};
       const who = `Webansicht „${v.name}“`;
       if (el.type === 'feed') {
-        for (const k of Object.keys(feed.NEEDS)) if (s[`zeige_${k}`] && ['follow', 'bits', 'sub', 'gift', 'raid', 'first', 'hype'].includes(k)) add(feed.NEEDS[k], `${who} (Ereignisliste)`);
+        // „nur Geld“ / „ohne Geld“: Arten, die dieses Element nie zeigt, werden auch nicht gebraucht
+        const shown = (k) => s[`zeige_${k}`] && !(s.geldFilter === 'ohne' && feed.MONEY_TYPES.includes(k)) && !(s.geldFilter === 'nur' && !feed.MONEY_TYPES.includes(k));
+        for (const k of ['follow', 'bits', 'sub', 'gift', 'raid', 'first', 'hype']) if (shown(k)) add(feed.NEEDS[k], `${who} (Ereignisliste)`);
+        for (const k of Object.keys(feed.OTHER_NEEDS)) {
+          if (!shown(k)) continue;
+          for (const t of feed.OTHER_NEEDS[k]) { soft.add(t); (need[t] = need[t] || new Set()).add(`${who} (Ereignisliste)`); }
+        }
       } else if (el.type === 'stats') {
         for (const [k, nk] of Object.entries(statKeys)) if (s[k]) add(feed.NEEDS[nk], `${who} (Twitch-Infos)`);
       }
     }
   }
-  return Object.fromEntries(Object.entries(need).map(([k, w]) => [k, [...w]]));
+  return { need: Object.fromEntries(Object.entries(need).map(([k, w]) => [k, [...w]])), soft };
 }
+/** Text und Geld-Einstellung eines Alerts für die Ereignisliste */
+const feedOpts = (a, play, vars) => ({ text: a.feedText ? alerts.renderTemplate(a.feedText, vars) : play.text, vars, money: a.money });
 function applyViews() {
   const on = views.isEnabled();
-  const need = on ? viewSbNeeds() : {};
-  chat.setConsumer('views', Object.keys(need), (type, d) => feed.onStreamerbot(type, d), 'Webansichten', need);
+  const { need, soft } = on ? viewSbNeeds() : { need: {}, soft: new Set() };
+  chat.setConsumer('views', Object.keys(need), (type, d) => feed.onStreamerbot(type, d), 'Webansichten', need, soft);
   scheduleRecheck();
   queue.onState(on ? (st) => queue.broadcast('queue-state', st) : null);
   queue.broadcast('views', { t: Date.now(), enabled: on }); // offene Webansichten laden ihre Einstellungen neu
@@ -614,7 +623,7 @@ async function handleAlert(req, res, url) {
       const built = alerts.buildPlayable(def, vars);
       built.warnings.forEach((w) => { log(`Warnung (${def.name}): ${w}`); warnings.push(`${def.name}: ${w}`); });
       out.push({ name: def.name, ...queue.enqueue({ play: built.play, name: def.name, source: 'streamerbot', media: built.media, vars }) });
-      feed.onAlert(def.name, { text: built.play.text, vars });
+      feed.onAlert(def.name, feedOpts(def, built.play, vars));
       noteTrigger(def.name, 'link');
     }
     if (hits.length > 1) {
@@ -817,7 +826,7 @@ async function handleApi(req, res, url, p) {
     return sendJson(res, 200, {
       ok: true, version: cfg.VERSION, maxUploadMb: cfg.MAX_UPLOAD_MB,
       defaultDuration: cfg.DEFAULT_DURATION / 1000, maxDuration: cfg.MAX_ALERT_MS / 1000, defaultLayout: alerts.DEFAULT_LAYOUT, endTolerance: alerts.END_TOLERANCE,
-      publicUrl: serverSettings.publicUrl, canvas: canvas.state(), targets: targets.list(),
+      publicUrl: serverSettings.publicUrl, canvas: canvas.state(), targets: targets.list(), moneyEvents: feed.MONEY_EVENTS,
     });
   }
   if (p === '/api/settings/public-url' && M === 'POST') {

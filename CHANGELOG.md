@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.8.0 – 2026-12-29 (dev)
+
+- **Ereignisliste: Geld-Ereignisse hervorheben und filtern.** Sub, Resub, Gift-Subs, Bits, Spenden und Super Chats sind
+  farbig und fett (abschaltbar, Farbe einstellbar); Filter „alle / nur Geld / ohne Geld“ pro Liste, z. B. für zwei Listen
+  nebeneinander. Im Alert: „Geld-Ereignis“ automatisch / ja / nein
+- **Spenden in der Ereignisliste** mit Betrag und Nachricht (StreamElements, Streamlabs, Ko-fi, TipeeeStream, Fourthwall,
+  DonorDrive, TreatStream, Pally.gg, Twitch-Charity, YouTube Super Chat/Sticker), dazu YouTube-Mitgliedschaften und
+  Kick-Abos – nur, wenn die Quelle unter Streamer.bot erlaubt ist. Nach der Doku gebaut, noch ohne echte Spenden getestet
+- **Text in der Ereignisliste pro Alert:** eigener Text für alle Webansichten, leer = Alert-Text
+- **Webansicht-Editor: „Vorschau einpassen“** verkleinert große Ansichten, bis sie ins Fenster passen (aus = Originalgröße)
+- **Fehler behoben:** Follows mit `targetUser` (aktuelles Streamer.bot) standen als „Jemand folgt jetzt“ in der
+  Ereignisliste; „Vorlage“ übernimmt jetzt auch „max. Schriftgröße“
+- KI-Werkzeuge: `feedText`, `money` bei Alerts. Docker/Unraid und Windows: nichts Neues einzustellen
+- Doku-Abgleich vor dem Build: keine Änderungen (Streamer.bot-Doku dc78228, `@streamerbot/client` 2.0.2)
+
 ## 0.7.12 – 2026-12-29 (dev)
 
 - **Fehler behoben (seit 0.7.10):** Beim Wechsel auf einen anderen Alert (z. B. von einem WebSocket- zu einem

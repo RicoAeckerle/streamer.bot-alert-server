@@ -86,10 +86,22 @@ function requiredBy() {
   return out;
 }
 const srcOf = (t) => String(t).split('.')[0];
+/**
+ * „Weiche“ Ereignisse (z.B. Spendendienste, YouTube, Kick in der Ereignisliste): abonniert, wenn die Quelle erlaubt ist –
+ * sie erzwingen die Quelle aber nicht. Hier: Ereignisse, die ausschließlich weich gebraucht werden
+ */
+function softOnly() {
+  const soft = new Set();
+  const hard = new Set(settings.chatEnabled ? CHAT_EVENTS : []);
+  for (const c of consumers.values()) for (const t of c.events) (c.soft && c.soft.has(t) ? soft : hard).add(t);
+  return new Set([...soft].filter((t) => !hard.has(t)));
+}
 /** Quellen, die gebraucht werden (nicht abwählbar): { Twitch: ["Chat", …] } */
 function requiredSources() {
   const out = {};
+  const soft = softOnly();
   for (const [t, who] of Object.entries(requiredBy())) {
+    if (soft.has(t)) continue;
     const s = srcOf(t);
     out[s] = [...new Set([...(out[s] || []), ...who])];
   }
@@ -103,7 +115,8 @@ const sourceEnabled = (src) => enabledSources().has(src);
 /** Alle zu abonnierenden Ereignisse: ausgewählt (nur erlaubte Quellen) + benötigt */
 const wantedSet = () => {
   const en = enabledSources();
-  return new Set([...settings.selected.filter((t) => en.has(srcOf(t))), ...Object.keys(requiredBy())]);
+  const soft = softOnly();
+  return new Set([...settings.selected.filter((t) => en.has(srcOf(t))), ...Object.keys(requiredBy()).filter((t) => !soft.has(t) || en.has(srcOf(t)))]);
 };
 /** Beim ersten Start mit Quellen-Auswahl: nur, was benutzt wird (Neuinstallation: Twitch) */
 function initSources(fresh) {
@@ -328,10 +341,10 @@ function resubscribe() {
     }
   }, 200);
 }
-/** Verbraucher anmelden (events = ["Twitch.Follow", …]; leer = abmelden) */
-function setConsumer(name, events, handler, label, labels) {
+/** Verbraucher anmelden (events = ["Twitch.Follow", …]; leer = abmelden; soft = Set der Ereignisse, die ihre Quelle nicht erzwingen) */
+function setConsumer(name, events, handler, label, labels, soft = null) {
   if (!events || !events.length) consumers.delete(name);
-  else consumers.set(name, { events: [...new Set(events)], handler, label, labels });
+  else consumers.set(name, { events: [...new Set(events)], handler, label, labels, soft });
   resubscribe();
 }
 

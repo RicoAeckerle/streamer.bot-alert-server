@@ -840,7 +840,7 @@
   function setDirty() {
     saveBar.refresh();
   }
-  const ALERT_SPEC = [['name', 'Name'], ['linkName', 'Link-Name'], ['enabled', 'aktiv'], ['text', 'Text-Vorlage'], ['fontMax', 'max. Schriftgröße'], ['volume', 'Lautstärke'], ['duration', 'Dauer (s)'],
+  const ALERT_SPEC = [['name', 'Name'], ['linkName', 'Link-Name'], ['enabled', 'aktiv'], ['text', 'Text-Vorlage'], ['fontMax', 'max. Schriftgröße'], ['feedText', 'Text in der Ereignisliste'], ['money', 'Geld-Ereignis'], ['volume', 'Lautstärke'], ['duration', 'Dauer (s)'],
     ['media', 'Medien'], ['mediaMuted', 'Originalton stumm'], ['sounds', 'Zusätzlicher Sound'], ['soundVolume', 'Lautstärke Sound'],
     ['endWith', 'Ende (Medium/Sound)'], ['source', 'Auslöser'], ['wsEvent', 'Streamer.bot-Ereignis'], ['filter', 'Filter'],
     ['htmlParams', 'HTML-Parameter'], ['style', 'Style'], ['testVars', 'Testwerte']];
@@ -910,7 +910,7 @@
   $('#newAlertBtn').onclick = () => newAlert();
   // Vorlage: Aussehen und Ablauf eines anderen Alerts (Name, Variablen, Quelle und Trigger bleiben vom Ereignis)
   let newBase = null;
-  const TEMPLATE_KEYS = ['media', 'sounds', 'soundVolume', 'mediaMuted', 'text', 'style', 'layout', 'duration', 'volume', 'endWith', 'htmlParams', 'targets'];
+  const TEMPLATE_KEYS = ['media', 'sounds', 'soundVolume', 'mediaMuted', 'text', 'style', 'layout', 'duration', 'volume', 'endWith', 'htmlParams', 'targets', 'fontMax', 'feedText'];
   function fillTemplateSelect() {
     $('#fTemplateRow').hidden = selected !== '__new';
     if (selected !== '__new') return;
@@ -948,6 +948,8 @@
     $('#fStyle').value = draft.style || '';
     $('#fText').value = draft.text || '';
     $('#fFontMax').value = draft.fontMax || '';
+    $('#fFeedText').value = draft.feedText || '';
+    $('#fMoney').value = draft.money || '';
     $('#fVolume').value = draft.volume;
     $('#volVal').textContent = draft.volume + ' %';
     $('#fDuration').value = draft.duration;
@@ -1082,10 +1084,26 @@
   $('#fMedia').addEventListener('change', updateHtmlRow);
   // Variablen-Klick fügt in das zuletzt benutzte Feld ein (Text-Vorlage oder HTML-Parameter)
   let insertTarget = 'fText';
-  ['fText', 'fHtmlParams'].forEach((id) => $('#' + id).addEventListener('focus', () => (insertTarget = id)));
+  ['fText', 'fHtmlParams', 'fFeedText'].forEach((id) => $('#' + id).addEventListener('focus', () => (insertTarget = id)));
   // ---------------- Variablen: automatisch (Text, HTML-Parameter, Bedingungen) + von Hand
   const condKeys = (a) => ((a.filter && a.filter.conds) || []).map((c) => c.var).filter(Boolean);
-  const autoKeysOf = (a) => [...new Set([...placeholders(a.text), ...placeholders(a.htmlParams), ...condKeys(a)])];
+  const autoKeysOf = (a) => [...new Set([...placeholders(a.text), ...placeholders(a.htmlParams), ...placeholders(a.feedText), ...condKeys(a)])];
+  /** Ereignisliste: Alert-Text grau als Vorlage, Geld-Ereignis erklärt */
+  function updateFeedBox() {
+    if (!draft) return;
+    $('#fFeedText').placeholder = $('#fText').value || '(kein Alert-Text)';
+    const ws = $('#fSource').value !== 'link' && $('#fWsEvent').value.trim();
+    const auto = !$('#fMoney').value;
+    $('#fMoneyInfo').textContent = !auto ? '' : ws
+      ? ((info.moneyEvents || []).includes(ws) ? `ja, weil ${ws} ein Geld-Ereignis ist` : `nein, ${ws} ist kein Geld-Ereignis`)
+      : 'bei Link/C#-Alerts bitte selbst wählen – automatisch nur, wenn das zugehörige Ereignis bekannt ist';
+  }
+  $('#fFeedTake').onclick = () => {
+    const t = $('#fFeedText');
+    t.value = $('#fText').value;
+    t.dispatchEvent(new Event('input', { bubbles: true }));
+    t.focus();
+  };
   const manualKeysOf = (a) => ((a.variables && a.variables.manual) || []);
   const varKeysOf = (a) => [...new Set([...autoKeysOf(a), ...manualKeysOf(a)])];
   const defaultSb = (k) => `%${k === 'user' ? 'userName' : k}%`;
@@ -1188,7 +1206,7 @@
     if (!draft) return;
     const name = slugify($('#fLinkName').value) || slugify($('#fName').value) || 'name';
     // Variablen dieses Alerts und aller anderen mit demselben Link-Namen – derselbe Aufruf muss alle liefern
-    const cur = { ...draft, text: $('#fText').value, htmlParams: $('#fHtmlParams').value, filter: draft.filter };
+    const cur = { ...draft, text: $('#fText').value, feedText: $('#fFeedText').value, htmlParams: $('#fHtmlParams').value, filter: draft.filter };
     const own = selected === '__new' ? null : selected;
     const group = [cur, ...alerts.filter((a) => a.name !== own && (a.linkName || a.name) === name && a.source !== 'ws')];
     const map = new Map();
@@ -1204,6 +1222,8 @@
     draft.enabled = $('#fEnabled').checked;
     draft.style = $('#fStyle').value.trim();
     draft.text = $('#fText').value;
+    if ($('#fFeedText').value.trim()) draft.feedText = $('#fFeedText').value; else delete draft.feedText;
+    if ($('#fMoney').value) draft.money = $('#fMoney').value; else delete draft.money;
     const fm = parseInt($('#fFontMax').value, 10);
     if (fm > 0) draft.fontMax = fm; else delete draft.fontMax; // leer = wie Aussehen (nicht gespeichert)
     draft.volume = parseInt($('#fVolume').value, 10);
@@ -1231,10 +1251,11 @@
     if (e.target.id === 'fVolume') $('#volVal').textContent = e.target.value + ' %';
     if (e.target.id === 'fSoundVolume') $('#sndVolVal').textContent = e.target.value + ' %';
     if (e.target.closest('#fMedia, #fSounds, #endAsk') || e.target.id === 'fDuration') updateSoundOpts();
-    if (['fText', 'fHtmlParams', 'fName', 'fSbKey', 'fLinkName'].includes(e.target.id)) updateSbLink();
+    if (['fText', 'fHtmlParams', 'fFeedText', 'fName', 'fSbKey', 'fLinkName'].includes(e.target.id)) updateSbLink();
+    if (['fText', 'fMoney', 'fWsEvent', 'fSource'].includes(e.target.id)) updateFeedBox();
     if (['fName', 'fLinkName'].includes(e.target.id)) updateLinkInfo();
     if (e.target.closest('#fConds')) { readEditor(); renderTestFields(); updateSbLink(); }
-    if (e.target.id === 'fText' || e.target.id === 'fHtmlParams') {
+    if (['fText', 'fHtmlParams', 'fFeedText'].includes(e.target.id)) {
       readEditor();
       renderTestFields();
       markUsedVars();
@@ -1403,6 +1424,7 @@
     $('#fWsTestRow').hidden = !ws;
     $('#fFilterBox').hidden = false; // Bedingungen gibt es für WebSocket und Link (ohne Bedingung = „sonst“)
     $('#fLinkNameRow').hidden = src === 'ws';
+    updateFeedBox();
     updateLinkInfo();
     $('.sb-link').hidden = src === 'ws';
     loadLinkKeys();
@@ -1537,7 +1559,7 @@
     markUsedVars();
   }
   function markUsedVars() {
-    const used = new Set([...placeholders($('#fText').value), ...placeholders($('#fHtmlParams').value)]);
+    const used = new Set([...placeholders($('#fText').value), ...placeholders($('#fHtmlParams').value), ...placeholders($('#fFeedText').value)]);
     $$('#lastVarsTable tr').forEach((tr) => tr.classList.toggle('used', used.has(tr.dataset.key)));
   }
   $('#varFilter').addEventListener('input', renderLastVars);
@@ -4567,13 +4589,33 @@
     if (vDraft.heightMode !== 'dynamisch') return vDraft.height;
     return Math.max(100, ...vDraft.elements.map((e) => e.y + e.h)) + 10;
   }
+  // „Vorschau einpassen“: nur diese Vorschau, pro Browser gemerkt (die Werte bleiben echte Pixel der Ansicht)
+  const VFIT_KEY = 'alertServer.viewFit';
+  try { $('#vFit').checked = localStorage.getItem(VFIT_KEY) === '1'; } catch (_) { /* egal */ }
+  $('#vFit').addEventListener('change', () => {
+    try { localStorage.setItem(VFIT_KEY, $('#vFit').checked ? '1' : '0'); } catch (_) { /* egal */ }
+    if (vDraft) sizeVPreview();
+  });
+  window.addEventListener('resize', () => { if (vDraft && currentTab === 'views' && $('#vFit').checked) sizeVPreview(); });
   function sizeVPreview() {
     const wrap = $('#tab-views .view-preview-wrap');
+    const scroll = wrap.parentElement;
     const h = vStageH();
-    wrap.style.width = `${vDraft.width}px`;
-    wrap.style.height = `${h}px`;
-    vFrame().style.width = `${vDraft.width}px`;
-    vFrame().style.height = `${h}px`;
+    const w = vDraft.width;
+    const apply = (s) => {
+      wrap.style.width = `${Math.floor(w * s)}px`;
+      wrap.style.height = `${Math.floor(h * s)}px`;
+      vFrame().style.width = `${w}px`;
+      vFrame().style.height = `${h}px`;
+      vFrame().style.transform = s === 1 ? '' : `scale(${Math.floor(w * s) / w})`;
+      $('#vScale').textContent = s === 1 ? 'Originalgröße' : `eingepasst: ${Math.round(s * 100)} %`;
+    };
+    if (!$('#vFit').checked || !scroll.clientWidth) return apply(1);
+    // feste Höhe: ganz sichtbar; dynamische Höhe: nur die Breite. Nie vergrößern
+    const fit = () => Math.min(1, scroll.clientWidth / w, vDraft.heightMode === 'dynamisch' ? 1 : (window.innerHeight * 0.85 - 4) / h);
+    apply(fit());
+    const again = fit(); // Scrollleiste kann Platz genommen haben
+    if (again < 1) apply(again);
   }
   let vPostRaf = 0;
   function postVPreview() {

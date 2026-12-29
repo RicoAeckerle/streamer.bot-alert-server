@@ -290,9 +290,13 @@
       const alertSel = new Set(listOf(s.alertListe));
       const noBlink = new Set(listOf(s.blinkNichtAlerts));
       const modus = s.alertModus || 'alle';
+      // Geld ausgegeben? (ältere Einträge ohne Kennzeichen: nach Ereignisart)
+      const money = (e) => (e.money === undefined ? ['sub', 'gift', 'bits', 'dono'].includes(e.type) : !!e.money);
       /** Zeigt dieses Element den Eintrag? */
       const visible = (e) => {
         if (s[`zeige_${e.type}`] === false) return false;
+        if (s.geldFilter === 'nur' && !money(e)) return false;
+        if (s.geldFilter === 'ohne' && money(e)) return false;
         if (e.alert) {
           const inList = alertSel.has(String(e.alert).toLowerCase());
           return modus === 'auswahl' ? inList : !inList;
@@ -304,8 +308,10 @@
         return e.sys || e.text;
       };
       const fill = (r, e) => {
+        const gold = money(e) && s.geldHervorheben !== false;
         r.classList.toggle('noalert', !e.alert);
-        r.style.background = e.alert ? '' : (s.farbeOhneAlert || '#3a2f12');
+        r.classList.toggle('money', gold); // Geld geht vor „ohne Alert“
+        r.style.background = gold ? (s.farbeGeld || '#7a5c00') : e.alert ? '' : (s.farbeOhneAlert || '#3a2f12');
         r.innerHTML = `${s.uhrzeit ? `<span class="time">${hhmm(e.at)}</span>` : ''}${esc(textOf(e))}${e.message ? `<span class="msg">${esc(e.message)}</span>` : ''}`;
       };
       const rows = new Map(); // id -> Zeile

@@ -351,6 +351,9 @@ function normalize(input, existing, { requireName = true } = {}) {
     sizeNote: ['ignoriert', 'bestaetigt'].includes(input.sizeNote) ? input.sizeNote : '',
     // Textfeld mit Größe: maximale Schriftgröße in px (fehlt = wie Aussehen)
     ...(clampInt(input.fontMax, 0, 1000, 0) > 0 ? { fontMax: clampInt(input.fontMax, 0, 1000, 0) } : {}),
+    // Ereignisliste der Webansichten: eigener Text (leer = Alert-Text) und Geld-Ereignis (fehlt = automatisch)
+    ...(String(input.feedText || '').trim() ? { feedText: String(input.feedText).replace(/\r\n/g, '\n').slice(0, 500) } : {}),
+    ...(['ja', 'nein'].includes(input.money) ? { money: input.money } : {}),
     // Variablen: von Hand hinzugefügte (manual) und eigene Streamer.bot-Werte für den Link (sb: name -> "%wert%")
     variables: normVariables(input.variables),
     // Link-Name: so ruft Streamer.bot den Alert auf (/alert?alert=…) – mehrere Alerts dürfen ihn teilen
