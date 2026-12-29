@@ -19,20 +19,11 @@ Tags: `dev` = neuester Build · `beta` = von Rico bestätigt · `latest` = nur a
 
 ---
 
-## Nächste Version: 0.7.12
+## Nächste Version: 0.7.13
 
 ## Geplant (noch nicht umgesetzt)
 
-- **Fehler (seit 0.7.10): Alert-Wechsel übernimmt Felder des vorherigen Alerts** – beim Wechsel auf einen Link-Alert
-  wurden Medien u. a. des vorher gewählten Alerts eingelesen (nicht als Änderung erkannt, im Test verwendet). Während
-  ein Alert in den Editor geladen wird, nichts mehr zurücklesen
-- **Textfeld der Alerts frei in der Größe:**
-  - 8 Griffe, Breite und Höhe frei (kein Schloss), Pixelfelder X/Y/B/H
-  - Schrift passt sich an: Umbruch an Wortgrenzen; passt der Text nicht in die Höhe, wird die Schrift kleiner, sonst
-    bleibt sie bei der Maximalgröße; zu lange Wörter werden ebenfalls verkleinert – **keine Untergrenze**
-  - Maximalgröße = Schriftgröße aus *Aussehen*; pro Alert optional „max. Schriftgröße“ (leer = wie *Aussehen*)
-  - Ausrichtung: waagerecht wie bisher, senkrecht mittig
-  - Gilt in Overlays und Webansichten; bestehende Alerts unverändert, bis eine Höhe gesetzt wird
+_– noch nichts –_
 
 ## Nach dem nächsten Stream prüfen
 

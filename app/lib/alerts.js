@@ -133,6 +133,7 @@ function normalizePos(p, d) {
   const o = p && typeof p === 'object' ? p : {};
   const out = { x: num(o.x, -20000, 20000, d.x), y: num(o.y, -20000, 20000, d.y), scale: num(o.scale, 1, 1000, d.scale) };
   if (Number(o.w) > 0) out.w = num(o.w, 20, 20000, 800); // Text: feste Breite in Pixeln (Höhe ergibt sich)
+  if (out.w && Number(o.h) > 0) out.h = num(o.h, 10, 20000, 200); // Text: Feld mit Höhe -> Schrift passt sich an
   return out;
 }
 function normalizeLayout(l) {
@@ -348,6 +349,8 @@ function normalize(input, existing, { requireName = true } = {}) {
     htmlParams: String(input.htmlParams || '').replace(/[\r\n]/g, '').slice(0, 500),
     layout: normalizeLayout(input.layout),
     sizeNote: ['ignoriert', 'bestaetigt'].includes(input.sizeNote) ? input.sizeNote : '',
+    // Textfeld mit Größe: maximale Schriftgröße in px (fehlt = wie Aussehen)
+    ...(clampInt(input.fontMax, 0, 1000, 0) > 0 ? { fontMax: clampInt(input.fontMax, 0, 1000, 0) } : {}),
     // Variablen: von Hand hinzugefügte (manual) und eigene Streamer.bot-Werte für den Link (sb: name -> "%wert%")
     variables: normVariables(input.variables),
     // Link-Name: so ruft Streamer.bot den Alert auf (/alert?alert=…) – mehrere Alerts dürfen ihn teilen
@@ -479,6 +482,7 @@ function buildPlayable(def, vars = {}, key = def.name || '') {
     layout: normalizeLayout(def.layout),
     targets: targets.norm(def.targets, ['standard']),
   };
+  if (Number(def.fontMax) > 0) play.fontMax = Number(def.fontMax);
   if (def.mediaMuted === true) play.mediaMuted = true;
   if (soundPick) {
     play.sound = { src: soundPick.src, volume: clampInt(def.soundVolume, 0, 100, play.volume) };

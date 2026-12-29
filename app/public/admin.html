@@ -149,6 +149,8 @@
             <small><code>{user}</code> Variable · <code>{user|Jemand}</code> mit Ersatzwert · <code>**…**</code> hervorheben · Enter = neue Zeile</small>
             <textarea id="fText" rows="3" placeholder="Danke für den Follow, **{user}**!"></textarea>
           </label>
+          <label class="font-max">max. Schriftgröße (px) <small>gilt, wenn das Textfeld in der Vorschau eine Höhe hat (an Ecken/Seiten ziehen): die Schrift wird kleiner, bis der Text passt · leer = wie unter Aussehen</small>
+            <input type="number" id="fFontMax" min="1" max="1000" step="1" placeholder="wie Aussehen" style="max-width:140px"></label>
           <div class="sub-box var-box">
             <div class="label">Variablen <small>automatisch aus Text, HTML-Parametern und Bedingungen · weitere von Hand · der Streamer.bot-Wert gilt für den Link</small></div>
             <table id="fVars" class="var-table"></table>

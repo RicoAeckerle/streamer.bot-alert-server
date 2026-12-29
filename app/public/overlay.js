@@ -125,9 +125,39 @@
     el.style.setProperty('--x', num(p.x, 960));
     el.style.setProperty('--y', num(p.y, 540));
     el.style.setProperty('--s', num(p.scale, 100) / 100);
-    // Text: feste Breite (Höhe ergibt sich aus dem Text)
-    if (el === textPos) el.style.width = p.w ? `${((p.w / alertCanvas.w) * 100).toFixed(4)}%` : '';
+    // Text: feste Breite (Höhe ergibt sich) bzw. Feld mit Breite und Höhe – dann passt sich die Schrift an
+    if (el === textPos) {
+      el.style.width = p.w ? `${((p.w / alertCanvas.w) * 100).toFixed(4)}%` : '';
+      el.style.height = p.w && p.h ? `${((p.h / alertCanvas.h) * 100).toFixed(4)}%` : '';
+      el.classList.toggle('fit', !!(p.w && p.h));
+      fitText();
+    }
   }
+  /**
+   * Textfeld mit fester Größe: größte Schrift bis zur Maximalgröße (Alert bzw. Aussehen), bei der der Text
+   * (Umbruch an Wortgrenzen) in Breite und Höhe passt – keine Untergrenze
+   */
+  let fitMax = null; // max. Schriftgröße des laufenden Alerts (px) oder null = wie Aussehen
+  function fitText() {
+    const tb = document.getElementById('text');
+    if (!tb) return;
+    tb.style.fontSize = '';
+    if (!textPos.classList.contains('fit') || !tb.textContent.trim()) return;
+    const run = () => {
+      tb.style.fontSize = '';
+      const base = parseFloat(getComputedStyle(tb).fontSize) || 56;
+      const max = fitMax || base;
+      const fits = (px) => { tb.style.fontSize = `${px}px`; return tb.scrollHeight <= textPos.clientHeight + 1 && tb.scrollWidth <= textPos.clientWidth + 1; };
+      if (fits(max)) return;
+      let lo = 0;
+      let hi = max;
+      for (let i = 0; i < 18 && hi - lo > 0.25; i++) { const mid = (lo + hi) / 2; if (fits(mid)) lo = mid; else hi = mid; }
+      tb.style.fontSize = `${Math.max(lo, 0.5).toFixed(2)}px`;
+    };
+    run();
+    if (document.fonts && document.fonts.status !== 'loaded') document.fonts.ready.then(run);
+  }
+  window.addEventListener('resize', () => fitText());
   function applyAlertLayout(layout) {
     setPos(mediaPos, layout && layout.media);
     setPos(textPos, layout && layout.text);
@@ -849,8 +879,9 @@
     };
 
     box.className = `alert kind-${a.kind}` + (a.style ? ` style-${a.style}` : '');
-    applyAlertLayout(a.layout);
+    fitMax = Number(a.fontMax) > 0 ? Number(a.fontMax) : null;
     textBox.innerHTML = a.text ? renderText(a.text) : '';
+    applyAlertLayout(a.layout);
     mediaBox.innerHTML = '';
     status(`Spiele ${a.id} (${a.kind})`);
 

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.12 – 2026-12-29 (dev)
+
+- **Fehler behoben (seit 0.7.10):** Beim Wechsel auf einen anderen Alert (z. B. von einem WebSocket- zu einem
+  Link-Alert) wurden Felder des vorher gewählten Alerts übernommen – etwa dessen Medium –, ohne als Änderung zu
+  erscheinen; der Test nahm sie mit. Beim Laden eines Alerts wird jetzt nichts mehr zurückgelesen
+- **Textfeld der Alerts frei in der Größe:** 8 Griffe und Pixelfelder für Breite und Höhe. Die Schrift bricht an
+  Wortgrenzen um und wird so groß wie möglich – höchstens die Schriftgröße aus *Aussehen* oder die neue Einstellung
+  **„max. Schriftgröße“** im Alert –, sonst kleiner (ohne Untergrenze); senkrecht mittig. Gilt in Overlays und
+  Webansichten; Alerts ohne gesetzte Höhe bleiben wie bisher
+- Doku-Abgleich vor dem Build: keine Änderungen (Streamer.bot-Doku dc78228, `@streamerbot/client` 2.0.2)
+
 ## 0.7.11 – 2026-12-28 (dev)
 
 - **Aus dem Archiv erneut einspielen:** in geladenen Archiven im Verlauf und im Ereignisspeicher der Knopf „▶ erneut

@@ -43,7 +43,9 @@ für das Seitenverhältnis.
 
 - **Dynamische Widgets** wie der Chat werden beim Ziehen **größer** (Breite/Höhe-Felder), nicht gezoomt
 - **Medien** haben eine feste Größe in Pixeln, Schloss standardmäßig zu
-- **Alert-Text:** Seiten links/rechts legen die Breite fest, die Höhe ergibt sich
+- **Alert-Text:** ein Feld mit Breite und Höhe (an allen Ecken und Seiten ziehen) – die Schrift bricht an Wortgrenzen
+  um und wird so groß wie möglich, höchstens die Schriftgröße aus *Aussehen* bzw. „max. Schriftgröße“ im Alert,
+  senkrecht mittig; ohne gesetzte Höhe wie bisher (Höhe ergibt sich aus dem Text)
 - Wird etwas **über 100 %** seiner Originalgröße gezogen, erscheint eine **Warnung** (Ignorieren oder Bestätigen)
 - „**Position und Größe wie im Widget**“ übernimmt pro Instanz die Werte des Widgets (auch spätere Änderungen)
 

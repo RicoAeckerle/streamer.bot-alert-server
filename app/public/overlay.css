@@ -108,6 +108,9 @@ html, body {
 }
 .alert-text:empty { display: none; }
 #text-pos[style*="width"] .alert-text { max-width: none; }
+/* Textfeld mit fester Größe: Text mittig, Umbruch an Wortgrenzen, Schriftgröße passt overlay.js an */
+#text-pos.fit { display: flex; align-items: center; justify-content: center; }
+#text-pos.fit .alert-text { width: 100%; overflow-wrap: normal; word-break: normal; }
 .alert-text .hl { color: var(--alert-highlight); }
 
 #debug {

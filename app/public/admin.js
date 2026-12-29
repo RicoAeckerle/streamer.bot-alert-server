@@ -99,7 +99,7 @@
     if (!row) return;
     const has = !!m;
     $$('input[data-g]', row).forEach((i) => {
-      i.disabled = !has || (opts.mode === 'text' && i.dataset.g === 'height');
+      i.disabled = !has;
       if (has && document.activeElement !== i) i.value = Math.round(m[i.dataset.g]);
       if (!has) i.value = '';
       i.title = has ? '' : 'Erst in der Vorschau anzeigen';
@@ -216,7 +216,7 @@
     let raf = 0;
     let drag = null;
     const measured = new Map(); // key -> { left, top, width, height } in Leinwand-Pixeln
-    const HANDLES = { zoom: ['nw', 'ne', 'sw', 'se'], text: ['nw', 'ne', 'sw', 'se', 'e', 'w'], dynamic: ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'], media: ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'], view: ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] };
+    const HANDLES = { zoom: ['nw', 'ne', 'sw', 'se'], text: ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'], dynamic: ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'], media: ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'], view: ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] };
     const modeOf = (t) => t.mode || (t.box ? 'view' : 'zoom');
 
     function attach(c) {
@@ -357,9 +357,9 @@
         Object.assign(p, { x: Math.round(ncx - dx0), y: Math.round(ncy - dy0) });
         return t.set(p);
       }
-      if (mode === 'text' && nr.width !== r0.width && Math.abs(nr.height - r0.height) < 0.5) {
-        // nur Breite (Seite links/rechts): feste Breite, Höhe ergibt sich
-        Object.assign(p, { w: Math.max(20, Math.round(nr.width / z)), x: Math.round(ncx - dx0) });
+      if (mode === 'text') {
+        // Textfeld: Breite und Höhe frei (Leinwand-Pixel, Zoom 100 %) – die Schrift passt sich im Overlay an
+        Object.assign(p, { w: Math.max(20, Math.round(nr.width)), h: Math.max(10, Math.round(nr.height)), x: Math.round(ncx), y: Math.round(ncy), scale: 100 });
         return t.set(p);
       }
       const k = Math.max(0.01, nr.width / r0.width);
@@ -400,7 +400,7 @@
       if (!h || !cfg) return;
       const t = cfg.targets.find((x) => x.key === h.dataset.key);
       const r0 = t && measured.get(t.key);
-      if (!t || !r0 || ['view', 'dynamic'].includes(modeOf(t))) return;
+      if (!t || !r0 || ['view', 'dynamic', 'text'].includes(modeOf(t))) return;
       e.preventDefault();
       const f = 1 + (e.deltaY < 0 ? 1 : -1) * (e.shiftKey ? 0.01 : 0.05);
       const nw = r0.width * f;
@@ -476,10 +476,8 @@
       const ay = center ? r.top + r.height / 2 : hy < 0 ? r.top + r.height : hy > 0 ? r.top : r.top + r.height / 2;
       const nl = center || !hx ? ax - w / 2 : hx < 0 ? ax - w : ax;
       const nt = center || !hy ? ay - h / 2 : hy < 0 ? ay - h : ay;
-      // Text: Seiten links/rechts ändern nur die Breite
-      if (modeOf(drag.t) === 'text' && !hy) h = r.height;
       showGuides(gx, gy);
-      applyRect(drag.t, r, drag.start, { left: nl, top: modeOf(drag.t) === 'text' && !hy ? r.top : nt, width: w, height: h });
+      applyRect(drag.t, r, drag.start, { left: nl, top: nt, width: w, height: h });
     }
     function up(e) {
       e.currentTarget.removeEventListener('pointermove', move);
@@ -842,7 +840,7 @@
   function setDirty() {
     saveBar.refresh();
   }
-  const ALERT_SPEC = [['name', 'Name'], ['linkName', 'Link-Name'], ['enabled', 'aktiv'], ['text', 'Text-Vorlage'], ['volume', 'Lautstärke'], ['duration', 'Dauer (s)'],
+  const ALERT_SPEC = [['name', 'Name'], ['linkName', 'Link-Name'], ['enabled', 'aktiv'], ['text', 'Text-Vorlage'], ['fontMax', 'max. Schriftgröße'], ['volume', 'Lautstärke'], ['duration', 'Dauer (s)'],
     ['media', 'Medien'], ['mediaMuted', 'Originalton stumm'], ['sounds', 'Zusätzlicher Sound'], ['soundVolume', 'Lautstärke Sound'],
     ['endWith', 'Ende (Medium/Sound)'], ['source', 'Auslöser'], ['wsEvent', 'Streamer.bot-Ereignis'], ['filter', 'Filter'],
     ['htmlParams', 'HTML-Parameter'], ['style', 'Style'], ['testVars', 'Testwerte']];
@@ -933,7 +931,12 @@
   });
 
   // ================================================================ Alerts: Editor
+  let filling = false; // während ein Alert in den Editor geladen wird: nichts aus den Feldern zurücklesen
   function fillEditor() {
+    filling = true;
+    try { fillEditorInner(); } finally { filling = false; }
+  }
+  function fillEditorInner() {
     $('#editorEmpty').hidden = !!draft;
     $('#editor').hidden = !draft;
     if (!draft) return;
@@ -944,6 +947,7 @@
     $('#fEnabled').checked = draft.enabled;
     $('#fStyle').value = draft.style || '';
     $('#fText').value = draft.text || '';
+    $('#fFontMax').value = draft.fontMax || '';
     $('#fVolume').value = draft.volume;
     $('#volVal').textContent = draft.volume + ' %';
     $('#fDuration').value = draft.duration;
@@ -1200,6 +1204,8 @@
     draft.enabled = $('#fEnabled').checked;
     draft.style = $('#fStyle').value.trim();
     draft.text = $('#fText').value;
+    const fm = parseInt($('#fFontMax').value, 10);
+    if (fm > 0) draft.fontMax = fm; else delete draft.fontMax; // leer = wie Aussehen (nicht gespeichert)
     draft.volume = parseInt($('#fVolume').value, 10);
     draft.duration = parseFloat(String($('#fDuration').value).replace(',', '.')) || info.defaultDuration || 6;
     draft.htmlParams = $('#fHtmlParams').value.trim();
@@ -1404,7 +1410,7 @@
       // Bedingungen für Link-Alerts: Vorschläge aus den zuletzt mitgeschickten Parametern
       $('#fVarList').innerHTML = Object.keys((draft && draft.lastVars) || {}).map((k) => `<option value="${esc(k)}"></option>`).join('');
       renderLastVars();
-      if (draft) { readEditor(); renderTestFields(); }
+      if (draft) { if (!filling) readEditor(); renderTestFields(); }
       return;
     }
     await loadWsTypes();
@@ -1416,7 +1422,7 @@
       } catch (_) { /* egal */ }
     }
     renderLastVars();
-    if (draft) { readEditor(); renderTestFields(); }
+    if (draft) { if (!filling) readEditor(); renderTestFields(); }
   }
   /** Passendes Streamer.bot-Ereignis erraten: __source / triggerName aus den Variablen, sonst eindeutiger Alert-Name */
   async function guessWsEvent(d) {
