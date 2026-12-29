@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.8.1 – 2026-12-29 (dev)
+
+- **Ereignis-Infos nur noch, wenn etwas zu tun ist:** neue Werte in empfangenen Ereignissen (Antworten, Emotes, Abzeichen
+  …) melden sich nicht mehr; offene Hinweise dieser Art verschwinden beim Start. Gemeldet wird nur noch eine laut Doku
+  weggefallene oder umbenannte Variable, die ein Alert benutzt, und eine neue Quelle
+- **Ereignisbibliothek:** je Variable „seit <Datum>“ und 7 Tage lang „neu“
+- **Ereignisliste: Gift-Bomb = eine Zeile** statt zusätzlich einer Zeile pro beschenktem Zuschauer; der Zähler zählt
+  weiter alle Abos
+- „Alert … anpassen“ ersetzt umbenannte Variablen auch im „Text in der Ereignisliste“
+- Docker/Unraid und Windows: nichts Neues einzustellen
+- Doku-Abgleich vor dem Build: keine Änderungen (Streamer.bot-Doku dc78228, `@streamerbot/client` 2.0.2)
+
 ## 0.8.0 – 2026-12-29 (dev)
 
 - **Ereignisliste: Geld-Ereignisse hervorheben und filtern.** Sub, Resub, Gift-Subs, Bits, Spenden und Super Chats sind

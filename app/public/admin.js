@@ -4939,7 +4939,7 @@
     $('#sbLib').innerHTML = (rows.length ? rows : sbLibList.filter((l) => !f || l.type.toLowerCase().includes(f)).slice(0, 40)).map((l) => {
       const inf = infos.filter((i) => i.type === l.type);
       return `<details data-type="${esc(l.type)}" ${open.has(l.type) ? 'open' : ''}><summary><code>${esc(l.type)}</code>
-        <small class="hint">${l.count ? `${l.count}× empfangen` : 'noch nicht empfangen'} · ${l.vars} Variablen${l.alerts.length ? ` · Alerts: ${esc(l.alerts.join(', '))}` : ''}</small>
+        <small class="hint">${l.count ? `${l.count}× empfangen` : 'noch nicht empfangen'} · ${l.vars} Variablen${l.newVars ? ` · <span class="tag new">${l.newVars} neu</span>` : ''}${l.alerts.length ? ` · Alerts: ${esc(l.alerts.join(', '))}` : ''}</small>
         ${inf.length ? `<span class="pill pill-info">ℹ ${inf.length}</span>` : ''}</summary><div class="lib-body">lädt …</div></details>`;
     }).join('') + (f ? '' : '<p class="hint">Gezeigt: empfangene oder von Alerts genutzte Arten – zum Suchen oben tippen.</p>');
     $$('#sbLib details[open]').forEach(fillLibEntry);
@@ -4957,7 +4957,7 @@
       d.querySelector('.lib-body').innerHTML = `
         ${infos.map((i) => `<div class="notice-row info"><b>${i.kind === 'neu' ? 'Neues Ereignis' : 'Geändert'}</b> ${esc(noticeDetailText(i))}
           <button class="btn small sec" data-confirm="${i.id}">Bestätigen</button></div>`).join('')}
-        <table class="vars lib-vars">${en.vars.map((v) => `<tr><td><code>{${esc(v.path)}}</code></td><td>${v.doc ? '<span class="tag">Doku</span>' : ''}${v.seen ? '<span class="tag ok">gesehen</span>' : ''}</td><td class="hint">${esc(v.example)}</td></tr>`).join('') || '<tr><td class="hint">Keine Variablen bekannt</td></tr>'}</table>
+        <table class="vars lib-vars">${en.vars.map((v) => `<tr><td><code>{${esc(v.path)}}</code></td><td>${v.doc ? '<span class="tag">Doku</span>' : ''}${v.seen ? '<span class="tag ok">gesehen</span>' : ''}${v.isNew ? '<span class="tag new">neu</span>' : ''}</td><td class="hint">${esc(v.example)}</td><td class="hint" style="white-space:nowrap">${v.since ? `seit ${new Date(v.since).toLocaleDateString('de-DE')}` : ''}</td></tr>`).join('') || '<tr><td class="hint">Keine Variablen bekannt</td></tr>'}</table>
         <details><summary class="hint">Aufbau mit Variablen</summary><pre class="mono code-block">${esc(JSON.stringify(en.template, null, 2))}</pre></details>`;
     } catch (e) { fail(e); }
   }
@@ -5115,7 +5115,7 @@
     $$('#noticeModal [data-nt]').forEach((b) => b.classList.toggle('sec', b.dataset.nt !== noticeTab));
     const list = noticeTab === 'infos' ? n.infos : n.warnings;
     $('#noticeList').innerHTML = list.length ? list.map((x) => {
-      const affected = noticeTab === 'infos' ? ((sbLibList.find((l) => l.type === x.type) || {}).alerts || []) : [];
+      const affected = noticeTab === 'infos' ? x.alerts || [] : [];
       const actions = noticeTab === 'infos' && !x.confirmed
         ? (x.kind === 'quelle' ? '<a class="btn small" href="#streamerbot" data-close>Zu den Quellen</a>' : x.kind === 'neu' ? `<button class="btn small" data-new-alert="${esc(x.type)}" data-info="${x.id}">Alert dafür anlegen</button>`
           : affected.filter((a) => !(x.doneAlerts || []).includes(a)).map((a) => `<button class="btn small" data-open-alert="${esc(a)}" data-info="${x.id}">Alert „${esc(a)}“ anpassen</button>`).join(' '))
@@ -5191,6 +5191,7 @@
       const swap = (t) => Object.entries(ren).reduce((acc, [a, b]) => acc.split(`{${a}}`).join(`{${b}}`).split(`{${a}|`).join(`{${b}|`), t || '');
       draft.text = swap(draft.text);
       draft.htmlParams = swap(draft.htmlParams);
+      if (draft.feedText) draft.feedText = swap(draft.feedText);
       draft.filter.conds = (draft.filter.conds || []).map((c) => ({ ...c, var: ren[c.var] || c.var }));
       draft.__infoId = infoId;
       draft.__removed = info.details.removed || [];

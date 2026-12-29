@@ -176,7 +176,7 @@ unknown.init((ev, data) => queue.broadcast(ev, data));
 // Streamer.bot (WebSocket): zentrale Verbindung, Ereignisspeicher + Bibliothek, Chat, Alerts per WebSocket
 sbevents.init({
   affectedAlerts: (type) => alerts.wsTriggers()[type] || [],
-  relevant: (type) => !!alerts.wsTriggers(true)[type] || chat.getSelected().includes(type),
+  usedVars: (type) => (alerts.wsTriggers(true)[type] || []).flatMap((n) => alerts.usedVars(alerts.get(n))),
   sourceEnabled: (src) => chat.sourceEnabled(src),
 });
 chat.init((ev, data) => queue.broadcast(ev, data), {
@@ -236,7 +236,15 @@ alerts.onChange(() => { applyAlertConsumers(); scheduleRecheck(); });
  *   doppelt|<Alert>                  – Alert hat nur noch eine Quelle (oder gibt es nicht mehr)
  *   zweiwege|<Ereignis>              – Ereignis ist in Streamer.bot nicht mehr abonniert
  */
+/** Alerts, die eine der weggefallenen Variablen einer Ereignis-Info benutzen */
+const infoAlerts = (i) => {
+  const gone = ((i.details || {}).removed || []).map((v) => v.toLowerCase());
+  return (alerts.wsTriggers(true)[i.type] || []).filter((n) => alerts.usedVars(alerts.get(n)).some((v) => gone.includes(v)));
+};
+const noticeList = () => { const l = notices.list(); return { ...l, infos: l.infos.map((i) => (i.kind === 'geaendert' ? { ...i, alerts: infoAlerts(i) } : i)) }; };
 function recheckNotices() {
+  // „Ereignis geändert“ nur, solange ein Alert eine weggefallene Variable benutzt
+  notices.resolveInfos((i) => i.kind === 'geaendert' && !infoAlerts(i).length);
   const overlaps = (a, b) => {
     const A = alerts.get(a);
     return !!(A && alerts.get(b) && alerts.overlapsFor(A).some((o) => o.name === b));
@@ -387,6 +395,7 @@ applyViews();
 // Erlaubte Streamer.bot-Quellen festlegen (nach dem Update: was benutzt wird), danach Doku abgleichen
 chat.initSources(freshInstall);
 sbevents.syncDocs();
+scheduleRecheck(); // offene Meldungen gleich nach dem Start prüfen
 // Verlauf und Archiv: Obergrenzen, Archiv nach dem Stream (ZIP in /data/verlauf), Archiv laden
 verlauf.init({
   sbevents, session, queue, feed, chat,
@@ -865,7 +874,10 @@ async function handleApi(req, res, url, p) {
         hinweis: 'Die Filter schließen sich nicht aus – es spielen beide. Ein Alert ohne Filter gilt als „sonst“ (nur wenn kein gefilterter passt).',
       });
     }
-    if (b.infoId) notices.alertDone(String(b.infoId), a.name, alerts.wsTriggers()[a.wsEvent] || []);
+    if (b.infoId) {
+      const i = notices.list().infos.find((x) => x.id === String(b.infoId));
+      notices.alertDone(String(b.infoId), a.name, i && i.kind === 'geaendert' ? infoAlerts(i) : []);
+    }
     return sendJson(res, 200, { ok: true, alert: a, overlaps });
   }
   if (p === '/api/alerts/delete' && M === 'POST') {
@@ -1192,13 +1204,13 @@ async function handleApi(req, res, url, p) {
     if (b.op === 'credits') return sendJson(res, 200, { ok: true, result: await chat.credits(['get', 'test', 'clear'].includes(b.mode) ? b.mode : 'get') });
     throw new HttpError(400, 'Unbekannte Anfrage');
   }
-  if (p === '/api/notices' && M === 'GET') return sendJson(res, 200, { ok: true, ...notices.list() });
+  if (p === '/api/notices' && M === 'GET') return sendJson(res, 200, { ok: true, ...noticeList() });
   if (p === '/api/notices' && M === 'POST') {
     const b = await readBody(req);
     if (b.act === 'confirm') notices.confirm(String(b.id || ''));
     else if (b.act === 'confirmAll') notices.confirmAll(b.kind === 'info' ? 'info' : 'warnung');
     else throw new HttpError(400, 'Unbekannte Aktion');
-    return sendJson(res, 200, { ok: true, ...notices.list(), counts: notices.counts() });
+    return sendJson(res, 200, { ok: true, ...noticeList(), counts: notices.counts() });
   }
   if (p === '/api/alerts/ws-test' && M === 'POST') {
     const b = await readBody(req);

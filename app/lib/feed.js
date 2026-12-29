@@ -201,6 +201,11 @@ function recent(pred) {
 const typeFits = (hint, ev) => !hint || (hint.sbType ? hint.sbType.toLowerCase() === String(ev.sbType || '').toLowerCase() : !hint.type || hint.type === ev.type);
 const userFits = (a, b) => !a || !b || a === b;
 
+/** Einzelnes Abo aus einer Gift-Bomb? Die Bomb hat ihre eigene Zeile – das Abo zählt nur mit (Zähler) */
+const isTrue = (v) => String(v).toLowerCase() === 'true';
+const fromBomb = (type, d) => type === 'Twitch.GiftSub' && !!d && (isTrue(d.fromSubBomb) || isTrue(d.fromGiftBomb));
+let bombGifts = []; // gerade ausgelassene Abos: Link-/C#-Alerts dazu bekommen auch keine Zeile
+
 /** Ereignis eintragen – gibt es einen passenden Alert ohne Ereignis, wird er ergänzt */
 function addEvent(ev) {
   // Partner: Alert ohne Ereignis (C#/Link) oder WebSocket-Alert, dessen Ereignis hier noch nicht eingetragen war
@@ -233,7 +238,8 @@ function onStreamerbot(type, d = {}) {
   }
   const ev = describe(type, d);
   if (!ev) return false;
-  addEvent(ev);
+  if (fromBomb(type, d)) bombGifts = [...bombGifts.filter((g) => Date.now() - g.at < MERGE_MS), { at: Date.now(), user: ev.user }].slice(-500);
+  else addEvent(ev);
   if (ev.stats) stat(Object.fromEntries(Object.entries(ev.stats).map(([k, v]) => [k, (data.stats[k] || 0) + v])));
   return true;
 }
@@ -253,11 +259,17 @@ function onAlert(name, opts = {}) {
   // WebSocket-Alert: das auslösende Ereignis ist bekannt
   const ev = opts.sbType ? describe(opts.sbType, opts.data || {}) : null;
   const hint = ev ? { sbType: ev.sbType, type: ev.type } : hintOf(vars);
+  const isGift = hint && hint.sbType === 'Twitch.GiftSub';
+  if (fromBomb(opts.sbType, opts.data) || (isGift && isTrue(vars.fromGiftBomb))) return;
   const partner = recent((e) => e.sbType && !e.alert && userFits(ev ? ev.user : alertUser, e.user) && typeFits(hint, e));
   if (partner) {
     Object.assign(partner, { alert: name, alertText, ...mode, money: isMoney(partner.type, opts.money) });
     update(partner);
     return;
+  }
+  if (!ev && alertUser && (!hint || isGift)) {
+    const i = bombGifts.findIndex((g) => g.user === alertUser && Date.now() - g.at < MERGE_MS);
+    if (i >= 0) { bombGifts.splice(i, 1); return; }
   }
   if (ev) {
     const { stats, ...fields } = ev;

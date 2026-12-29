@@ -27,7 +27,8 @@ let storeFile = null;
 let storeLimit = () => STORE_MAX; // aus „Verlauf und Archiv“ (0 = unbegrenzt)
 let libSaver = null;
 let affectedAlerts = () => [];
-let relevant = () => true;
+let usedVars = () => []; // Variablen einer Ereignisart, die Alerts benutzen (klein geschrieben)
+const NEW_MS = 7 * 86400000; // so lange gilt eine Variable als „neu“
 let sourceOn = () => true; // erlaubte Quellen (Verwaltung → Streamer.bot → Quellen)
 const srcOf = (t) => String(t).split('.')[0]; // nur für diese Ereignisarten Infos über neue Variablen (sonst z.B. bei jeder Chat-Variante)
 
@@ -69,7 +70,7 @@ const allDocTypes = () => Object.entries(docs.sources || {}).flatMap(([s, l]) =>
 // ------------------------------------------------------------ Start / Abgleich mit der Doku
 function init(opts = {}) {
   affectedAlerts = opts.affectedAlerts || affectedAlerts;
-  relevant = opts.relevant || relevant;
+  usedVars = opts.usedVars || usedVars;
   sourceOn = opts.sourceEnabled || sourceOn;
   // Ereignisspeicher: JSON-Zeilen (nur anhängen); alte bzw. aus einer Sicherung zurückgespielte sbevents.json übernehmen
   storeFile = new JsonlStore(STORE_JSONL);
@@ -83,11 +84,11 @@ function init(opts = {}) {
     storeFile.rewrite(store);
   } else trimStore(false);
   const l = readJson(LIB_FILE, null);
-  if (l && l.types) lib = { version: 1, baseline: !!l.baseline, known: l.known || [], docVars: l.docVars || {}, types: l.types };
+  if (l && l.types) lib = { version: 1, baseline: !!l.baseline, known: l.known || [], docVars: l.docVars || {}, docSince: l.docSince || {}, types: l.types };
   libSaver = debouncedSaver(LIB_FILE, () => lib, 2000);
   // syncDocs() ruft der Server auf, sobald die erlaubten Quellen feststehen
 }
-/** Neue Doku (nach einem Update): neue Ereignisarten und geänderte Variablen als Info melden */
+/** Neue Doku (nach einem Update): Info nur, wenn eine Variable wegfällt, die ein Alert benutzt; neue merkt sich die Bibliothek */
 function syncDocs() {
   const types = allDocTypes();
   if (!lib.baseline) {
@@ -111,15 +112,18 @@ function syncDocs() {
       const before = lib.docVars[t] || [];
       const added = now.filter((v) => !before.includes(v));
       const removed = before.filter((v) => !now.includes(v));
-      if (added.length || removed.length) {
+      for (const v of added) ((lib.docSince = lib.docSince || {})[t] = lib.docSince[t] || {})[v] = Date.now();
+      const used = new Set(usedVars(t));
+      const hit = removed.filter((v) => used.has(v.toLowerCase()));
+      if (hit.length) {
         // Umbenennung erkennen: gleicher letzter Namensteil
         const renamed = {};
-        for (const r of removed) {
+        for (const r of hit) {
           const leaf = r.split('.').pop().toLowerCase();
           const a = added.find((x) => x.split('.').pop().toLowerCase() === leaf);
           if (a) renamed[r] = a;
         }
-        notices.info(t, 'geaendert', { source: 'Doku', added, removed, renamed });
+        notices.info(t, 'geaendert', { source: 'Doku', added: Object.values(renamed), removed: hit, renamed });
       }
     }
     lib.docVars[t] = now;
@@ -153,27 +157,23 @@ function record(type, data) {
   trimStore(false);
 
   let t = lib.types[type];
-  const first = !t;
+  const now = Date.now();
   if (!t) {
-    t = lib.types[type] = { firstSeen: Date.now(), lastSeen: Date.now(), count: 0, vars: {} };
+    t = lib.types[type] = { firstSeen: now, lastSeen: now, count: 0, vars: {} };
     if (!lib.known.includes(type)) {
       lib.known.push(type);
 
     }
   }
   t.count++;
-  t.lastSeen = Date.now();
-  const added = [];
+  t.lastSeen = now;
   for (const [p, v] of Object.entries(flat)) {
     if (!t.vars[p]) {
       if (Object.keys(t.vars).length >= MAX_VARS) continue;
-      t.vars[p] = { kind: kindOf(v) };
-      if (!first) added.push(p);
+      t.vars[p] = { kind: kindOf(v), since: now }; // neue Werte (Emotes, Antworten …) still merken – sichtbar in der Bibliothek
     }
     t.vars[p].example = short(v);
   }
-  // Neue Variable bei einer bekannten Ereignisart (z.B. optionales Feld zum ersten Mal) -> Info
-  if (added.length && relevant(type)) notices.info(type, 'geaendert', { source: 'empfangen', added, removed: [], renamed: {} });
   libSaver.later();
   return flat;
 }
@@ -198,14 +198,21 @@ function varsOf(type) {
   const t = lib.types[type] || { vars: {} };
   const doc = new Set(docVarsOf(type));
   const all = [...new Set([...Object.keys(t.vars), ...doc])].sort();
-  return all.map((p) => ({ path: p, doc: doc.has(p), seen: !!t.vars[p], kind: (t.vars[p] && t.vars[p].kind) || 'string', example: t.vars[p] ? t.vars[p].example : '' }));
+  const docSince = (lib.docSince || {})[type] || {};
+  return all.map((p) => {
+    const v = t.vars[p];
+    const since = (v && v.since) || docSince[p] || null; // null = schon vor 0.8.1 bekannt
+    // beim ersten Empfang der Ereignisart ist alles neu – das zählt nicht
+    const isNew = !!since && Date.now() - since < NEW_MS && !(v && v.since && v.since === t.firstSeen);
+    return { path: p, doc: doc.has(p), seen: !!v, kind: (v && v.kind) || 'string', example: v ? v.example : '', since, isNew };
+  });
 }
 function library() {
   const types = [...new Set([...Object.keys(lib.types), ...Object.keys(docs.events)])].filter((t) => sourceOn(srcOf(t))).sort();
   return types.map((type) => {
     const t = lib.types[type];
     const vars = varsOf(type);
-    return { type, count: t ? t.count : 0, lastSeen: t ? t.lastSeen : null, vars: vars.length, seenVars: vars.filter((v) => v.seen).length, alerts: affectedAlerts(type) };
+    return { type, count: t ? t.count : 0, lastSeen: t ? t.lastSeen : null, vars: vars.length, seenVars: vars.filter((v) => v.seen).length, newVars: vars.filter((v) => v.isNew).length, alerts: affectedAlerts(type) };
   });
 }
 function libraryEntry(type) {

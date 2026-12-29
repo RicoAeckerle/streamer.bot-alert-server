@@ -59,7 +59,9 @@ Grau angehakt sind Ereignisse, die gebraucht werden – mit Angabe von wem:
 - **Ereignisbibliothek:** je Ereignisart **ein** Eintrag mit allen Variablen und dem Aufbau der Daten, in dem die Werte
   durch die Variablennamen ersetzt sind, z. B. `{ "bits": "{bits}", "user": { "name": "{user.name}" } }`.
   Jede Variable ist gekennzeichnet: **Doku** (laut Streamer.bot-Doku / offizieller Client-Bibliothek) und/oder
-  **gesehen** (kam bei dir an, mit Beispielwert). Die Bibliothek bleibt erhalten, wenn der Speicher geleert wird.
+  **gesehen** (kam bei dir an, mit Beispielwert). Kommt ein Wert später dazu (z. B. Antworten, weitere Emotes oder
+  Abzeichen), steht dabei, seit wann es ihn gibt, und 7 Tage lang **neu** – ohne eigene Meldung. Was schon vor 0.8.1
+  bekannt war, hat kein Datum. Die Bibliothek bleibt erhalten, wenn der Speicher geleert wird.
 
 Die Doku-Variablen werden vor jedem Build mit `tools/update-sb-docs.js` neu abgeglichen
 (Streamer.bot-Doku + `@streamerbot/client`). Der WebSocket-Datenaufbau ist dort nicht für alle Ereignisse
@@ -103,8 +105,11 @@ verschwindet die Warnung von selbst. Tritt die Ursache wieder auf, kommt sie neu
     5 Sekunden per Link **und** per WebSocket (doppelt verknüpft)
 - **ℹ Ereignis-Infos** (nicht auf den Webansichten):
   - neue Ereignisarten erscheinen seit 0.6.4 nicht mehr hier, sondern unter „Neu von Streamer.bot“ (siehe oben)
-  - **geändertes Ereignis** (Variablen neu / weggefallen / umbenannt) → „Alert … anpassen“ öffnet jeden betroffenen
-    Alert: umbenannte Variablen sind in Vorlage und Filter ersetzt, neue und weggefallene markiert.
+  - **neue Quelle** in Streamer.bot (siehe oben)
+  - **geändertes Ereignis** – nur, wenn laut Streamer.bot-Doku eine Variable weggefallen oder umbenannt ist, **die einer
+    deiner Alerts benutzt** → „Alert … anpassen“ öffnet den Alert: umbenannte Variablen sind in Vorlage und Filter
+    ersetzt, weggefallene markiert. Benutzt kein Alert sie mehr, verschwindet die Info von selbst.
+    Neue Werte melden sich nicht, sie stehen in der Ereignisbibliothek.
     **Speichern bestätigt** die Info (bei mehreren Alerts nach dem letzten), Verwerfen lässt sie offen.
 
 ## Konsole

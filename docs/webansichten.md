@@ -76,6 +76,8 @@ Die Ereignisliste zeigt in erster Linie die **ausgelösten Alerts**:
   Twitch-Charity, YouTube Super Chat/Sticker) erscheinen mit Betrag und Nachricht, sobald die Quelle unter
   *Streamer.bot → Quellen* erlaubt ist – ebenso Mitgliedschaften (YouTube) und Abos (Kick). Die Webansicht erzwingt
   diese Quellen nicht. Nicht öffentliche Ko-fi-Nachrichten werden nicht gezeigt.
+- **Gift-Bomb = eine Zeile** („Lena verschenkt 20 Abos“). Die einzelnen Abos daraus bekommen keine eigene Zeile, der
+  Zähler zählt sie alle mit. Einzeln verschenkte Abos stehen wie gewohnt in der Liste.
 - **Text bei Alerts:** der **„Text in der Ereignisliste“** aus dem Alert (leer = Alert-Text) oder die
   **Twitch-Systemnachricht**. Eine echte
   Systemnachricht schickt Twitch bei Sub, Resub und Gift-Sub; bei Follow, Raid, Bits, First Words und Hype-Train steht

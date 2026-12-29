@@ -271,6 +271,11 @@ function normVariables(v) {
   }
   return { manual, sb };
 }
+/** Variablen, die ein Alert benutzt (Texte, HTML-Parameter, Filter, von Hand hinzugefügte), klein geschrieben */
+const usedVars = (a) => (!a ? [] : [...new Set([
+  ...placeholders(a.text), ...placeholders(a.htmlParams), ...placeholders(a.feedText),
+  ...normFilter(a.filter).conds.map((c) => c.var), ...((a.variables || {}).manual || []),
+].map((v) => String(v).toLowerCase()))]);
 /** Hat der Alert Bedingungen? Ohne Bedingungen gilt er als „sonst“ */
 const hasFilter = (a) => normFilter(a.filter).conds.length > 0;
 /**
@@ -509,7 +514,7 @@ function buildPlayable(def, vars = {}, key = def.name || '') {
 const flush = () => saver && saver.flush();
 
 module.exports = {
-  init, reload, FILE, flush, migrateData, pick, hasFilter, linkCandidates, hasLink, linkNames, removeTarget: (id) => { for (const a of data.alerts) a.targets = targets.without(a.targets, id); saver.now(); changed(); }, rawData: () => data, saveRaw: () => { saver.now(); changed(); }, END_TOLERANCE, onChange, evalFilter, exclusive, overlapsFor, wsTriggers, filterText, normFilter, OPS, SOURCES, placeholders, renderTemplate, renderParams, cleanVars, normalize, list, get, save, remove, DEFAULT_LAYOUT,
+  init, reload, FILE, flush, migrateData, pick, hasFilter, usedVars, linkCandidates, hasLink, linkNames, removeTarget: (id) => { for (const a of data.alerts) a.targets = targets.without(a.targets, id); saver.now(); changed(); }, rawData: () => data, saveRaw: () => { saver.now(); changed(); }, END_TOLERANCE, onChange, evalFilter, exclusive, overlapsFor, wsTriggers, filterText, normFilter, OPS, SOURCES, placeholders, renderTemplate, renderParams, cleanVars, normalize, list, get, save, remove, DEFAULT_LAYOUT,
   recordReceived, recordUnknown, listUnknown, dismissUnknown,
   mediaUsage, renameMediaRefs, removeMediaRefs, buildPlayable,
 };

@@ -86,6 +86,14 @@ function resolve(gone) {
   if (n) { saver.now(); broadcast('notice', { kind: 'erledigt', count: n }); }
   return n;
 }
+/** Infos entfernen, die niemanden (mehr) betreffen (gone(i) = true) */
+function resolveInfos(gone) {
+  const before = data.infos.length;
+  data.infos = data.infos.filter((i) => { try { return !gone(i); } catch (_) { return true; } });
+  const n = before - data.infos.length;
+  if (n) { saver.now(); broadcast('notice', { kind: 'erledigt', count: n }); }
+  return n;
+}
 /** Info zu einem Alert erledigt (gespeichert); sind alle betroffenen Alerts erledigt, ist die Info bestätigt */
 function alertDone(infoId, alertName, affected) {
   const i = data.infos.find((x) => x.id === infoId);
@@ -104,4 +112,4 @@ const counts = () => ({ warnings: data.warnings.filter((w) => !w.confirmed).leng
 const list = () => ({ warnings: data.warnings.slice().reverse(), infos: data.infos.slice().reverse() });
 const flush = () => saver && saver.flush();
 
-module.exports = { init, warn, info, confirm, confirmAll, resolve, alertDone, counts, list, flush, dropKind, FILE };
+module.exports = { init, warn, info, confirm, confirmAll, resolve, resolveInfos, alertDone, counts, list, flush, dropKind, FILE };

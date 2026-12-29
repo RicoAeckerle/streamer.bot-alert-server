@@ -19,19 +19,11 @@ Tags: `dev` = neuester Build · `beta` = von Rico bestätigt · `latest` = nur a
 
 ---
 
-## Nächste Version: 0.8.1
+## Nächste Version: 0.8.2
 
 ## Geplant (noch nicht umgesetzt)
 
-- **Ereignis-Infos nur noch, wenn etwas zu tun ist:**
-  - Neue Werte aus **empfangenen** Ereignissen (Emotes, Antworten, Abzeichen …) melden sich nicht mehr, der Server merkt
-    sie sich still; offene Hinweise dieser Art verschwinden mit dem Update
-  - Es bleiben: laut Doku entfernte/umbenannte Variable, **die ein Alert benutzt**, und „Neue Quelle verfügbar“.
-    Doku-Änderungen, die nur neue Variablen bringen oder keinen Alert betreffen: kein Hinweis
-  - Ereignisbibliothek: je Variable „bekannt seit“ und Markierung „neu“ (letzte 7 Tage). Schon bekannte Variablen haben
-    kein Datum und gelten nicht als neu
-- **Gift-Bomb = eine Zeile in der Ereignisliste** („Lena verschenkt 20 Abos“): Gift-Subs aus einer Bomb (`fromSubBomb`)
-  bekommen keine eigene Zeile, die Zähler zählen weiter alle mit; einzeln verschenkte Abos wie bisher
+_– noch nichts –_
 
 ## Nach dem nächsten Stream prüfen
 
@@ -45,3 +37,4 @@ Tags: `dev` = neuester Build · `beta` = von Rico bestätigt · `latest` = nur a
 - 0.7.1: Positionieren in echten Overlays (Chat größer ziehen, Medien mit Schloss, Warnung über 100 %); Leinwand
   ≠ 1920 × 1080 mit passender OBS-Browserquelle; das Credits-Widget ggf. um `"size"` ergänzen
 - 0.8.0: Spenden in der Ereignisliste mit echten Daten, sobald ein Spendendienst genutzt wird (Betrag, Name, Nachricht)
+- 0.8.1: Gift-Bomb steht mit echten Daten als eine Zeile in der Ereignisliste (Kennzeichen `fromSubBomb`)
