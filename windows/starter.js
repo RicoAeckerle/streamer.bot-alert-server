@@ -1,25 +1,38 @@
 'use strict';
 /*
- * Alert-Server – Starter für die Windows-Installation (läuft mit C:\AlertServer\node\node.exe).
+ * Alert-Server – Starter für die Windows-Installation (Setup.exe, läuft mit <Programmordner>\node\node.exe).
  *
- * Ohne Befehl (Windows-Aufgabe beim Systemstart): startet den Server und hält ihn am Laufen.
+ * Ohne Befehl: startet den Server und hält ihn am Laufen (nach der Anmeldung: Tray-Symbol bzw. minimiertes Fenster;
+ * „mit Windows“: Aufgabe „Alert-Server“ mit dem Konto „Lokaler Dienst“).
  *   - Beendet sich der Server mit Code 76, liegt eine Update-Anfrage vor (update-request.json): die neue Version
  *     wird geladen, neben die alte entpackt und gestartet. Startet sie nicht, geht es automatisch zurück.
  *   - Absturz: Neustart nach kurzer Pause.
- * Befehle (über AlertServer.cmd, mit Administratorrechten):
+ * Befehle (über AlertServer.cmd):
  *   start | stop | neustart | status | update | kanal <latest|beta|dev> | passwort [neu] | passwort-zuruecksetzen | log
- * Dateien in diesem Ordner: alertserver.json (Einstellungen), app\<version>\, logs\, update-*.json, server.pid
+ *   daten (Ordner öffnen) | warten (bis der Server antwortet, fürs Setup)
+ * Programmordner: node\, starter.js, install.json (vom Setup: Betriebsordner, Startart, Tray).
+ * Betriebsordner: alertserver.json (Einstellungen), app\<version>\, logs\, update-*.json, *.pid
  */
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
 const https = require('https');
+const os = require('os');
 const { spawn, spawnSync } = require('child_process');
 
-const HOME = __dirname;
+const readJsonFile = (f, def) => {
+  try { return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); } catch (_) { return def; }
+};
+const INST = readJsonFile(path.join(__dirname, 'install.json'), null) || {};
+const HOME = INST.home || __dirname;
+const SYSTEM = INST.start === 'system'; // startet mit Windows (Aufgabe), sonst nach der Anmeldung
+const TRAY = path.join(__dirname, 'AlertServerTray.exe');
+/** Tray-Symbol: ja | nein | fehlt (gewählt, aber die exe ist weg – z.B. vom Virenscanner entfernt) */
+const trayState = () => (!INST.tray ? 'nein' : fs.existsSync(TRAY) ? 'ja' : 'fehlt');
 const CONF = path.join(HOME, 'alertserver.json');
 const LOGS = path.join(HOME, 'logs');
 const PID = path.join(HOME, 'server.pid');
+const STARTER_PID = path.join(HOME, 'starter.pid');
 const REQ = path.join(HOME, 'update-request.json');
 const RES = path.join(HOME, 'update-result.json');
 const NODE = process.execPath;
@@ -34,9 +47,6 @@ function log(msg) {
   console.log(line);
   try { fs.appendFileSync(path.join(LOGS, 'starter.log'), line + '\r\n'); } catch (_) { /* egal */ }
 }
-const readJsonFile = (f, def) => {
-  try { return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); } catch (_) { return def; }
-};
 const writeJsonFile = (f, d) => {
   fs.writeFileSync(`${f}.tmp`, JSON.stringify(d, null, 2));
   fs.renameSync(`${f}.tmp`, f);
@@ -117,10 +127,21 @@ function pruneVersions() {
 // ------------------------------------------------------------ Server betreiben
 function killPid(pid) {
   if (!pid) return;
-  try { spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' }); } catch (_) { /* egal */ }
+  try { spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true }); } catch (_) { /* egal */ }
 }
 function alive(pid) {
-  try { process.kill(pid, 0); return true; } catch (_) { return false; }
+  try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } // EPERM: läuft unter anderem Konto
+}
+/** Prozess aus einer .pid-Datei, wenn er noch läuft – sonst 0. Alte Nummern (vor dem PC-Start, anderes Programm) zählen nicht */
+function pidOf(file) {
+  try {
+    if (fs.statSync(file).mtimeMs < Date.now() - os.uptime() * 1000 - 5000) return 0;
+    const pid = parseInt(fs.readFileSync(file, 'utf8'), 10);
+    if (!pid || pid === process.pid || !alive(pid)) return 0;
+    if (process.platform !== 'win32') return pid;
+    const r = spawnSync('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], { encoding: 'utf8', windowsHide: true });
+    return /node\.exe/i.test(r.stdout || '') ? pid : 0;
+  } catch (_) { return 0; }
 }
 function health(port) {
   return new Promise((resolve) => {
@@ -172,17 +193,23 @@ function rollback(reason) {
 }
 
 async function run() {
+  if (pidOf(STARTER_PID)) { console.log('Der Alert-Server läuft bereits.'); return; }
+  fs.writeFileSync(STARTER_PID, String(process.pid));
+  process.title = 'Alert-Server';
+  if (!SYSTEM && trayState() !== 'ja') console.log('Dieses Fenster gehört zum Alert-Server: minimiert lassen. Fenster schließen = Server beenden.\n');
   // übrig gebliebenen Server (z.B. nach „Aufgabe beenden“) beenden
-  const old = parseInt((() => { try { return fs.readFileSync(PID, 'utf8'); } catch (_) { return ''; } })(), 10);
-  if (old && old !== process.pid && alive(old)) { log(`Beende übrig gebliebenen Server (PID ${old})`); killPid(old); }
+  const old = pidOf(PID);
+  if (old) { log(`Beende übrig gebliebenen Server (PID ${old})`); killPid(old); }
   let crashes = 0;
   for (;;) {
     await applyRequest();
     const c = conf();
-    if (!c.active || !fs.existsSync(path.join(appDir(c.active), 'app', 'server.js'))) { log('Keine installierte Version gefunden – bitte den Installer erneut ausführen'); await sleep(60000); continue; }
+    if (!c.active || !fs.existsSync(path.join(appDir(c.active), 'app', 'server.js'))) { log('Keine installierte Version gefunden – bitte das Setup erneut ausführen'); await sleep(60000); continue; }
     const env = {
       ...process.env, DATA_DIR: c.dataDir, PORT: String(c.port || 8787), ALERT_SERVER_MODE: 'windows', ALERT_SERVER_HOME: HOME,
       ALERT_SERVER_CHANNEL: c.channel || 'latest', ALERT_SERVER_PARENT_PID: String(process.pid),
+      ALERT_SERVER_SETUP: String(INST.setup || 0), ALERT_SERVER_TRAY: trayState(), ALERT_SERVER_START: SYSTEM ? 'system' : 'benutzer',
+      LOCAL_ONLY: c.lan === false ? '1' : '', // ohne „Zugriff von anderen Geräten“ nur an localhost binden
     };
     delete env.ALERT_SERVER_CHILD;
     log(`Starte Alert-Server ${c.active} (Port ${c.port || 8787}, Daten ${c.dataDir})`);
@@ -230,13 +257,30 @@ async function run() {
 
 // ------------------------------------------------------------ Befehle
 function schtasks(args) {
-  const r = spawnSync('schtasks', args, { encoding: 'utf8' });
+  const r = spawnSync('schtasks', args, { encoding: 'utf8', windowsHide: true });
   return r.status === 0;
 }
+/** Starten: Aufgabe, Tray-Symbol (startet den Server unsichtbar) oder minimiertes Fenster */
+function startServer() {
+  if (SYSTEM) return schtasks(['/Run', '/TN', TASK]);
+  const opt = { detached: true, stdio: 'ignore', cwd: __dirname };
+  if (trayState() === 'ja') {
+    const t = spawn(TRAY, ['--autostart'], opt);
+    t.on('error', (e) => { log(`Tray-Symbol startet nicht (${e.message}) – starte im Fenster`); startWindow(opt); });
+    t.unref();
+  } else startWindow(opt);
+  return true;
+}
+function startWindow(opt) {
+  spawn('cmd.exe', ['/d', '/c', `start "Alert-Server" /min "${NODE}" "${__filename}"`], { ...opt, windowsVerbatimArguments: true, windowsHide: true }).unref();
+}
 function stopAll() {
-  const pid = parseInt((() => { try { return fs.readFileSync(PID, 'utf8'); } catch (_) { return ''; } })(), 10);
-  schtasks(['/End', '/TN', TASK]);
+  const starter = pidOf(STARTER_PID);
+  const pid = pidOf(PID);
+  if (SYSTEM) schtasks(['/End', '/TN', TASK]);
+  if (starter) killPid(starter);
   if (pid && alive(pid)) killPid(pid);
+  for (const f of [STARTER_PID, PID]) try { fs.unlinkSync(f); } catch (_) { /* egal */ }
 }
 async function cmdUpdate() {
   const c = conf();
@@ -251,7 +295,7 @@ async function cmdUpdate() {
   cc.active = v;
   cc.pending = { version: v, from: cc.previous, since: Date.now() };
   saveConf(cc);
-  schtasks(['/Run', '/TN', TASK]);
+  startServer();
   console.log(`Update auf ${v} gestartet – startet die neue Version nicht, geht es automatisch zurück auf ${cc.previous}.`);
 }
 function cli(args) {
@@ -264,9 +308,9 @@ function cli(args) {
   const [cmd, arg] = process.argv.slice(2);
   try {
     if (!cmd) return await run();
-    if (cmd === 'start') { console.log(schtasks(['/Run', '/TN', TASK]) ? 'Alert-Server gestartet.' : 'Start fehlgeschlagen.'); return; }
+    if (cmd === 'start') { console.log(startServer() ? 'Alert-Server gestartet.' : 'Start fehlgeschlagen.'); return; }
     if (cmd === 'stop') { stopAll(); console.log('Alert-Server gestoppt.'); return; }
-    if (cmd === 'neustart') { stopAll(); await sleep(1500); schtasks(['/Run', '/TN', TASK]); console.log('Alert-Server neu gestartet.'); return; }
+    if (cmd === 'neustart') { stopAll(); await sleep(1500); startServer(); console.log('Alert-Server neu gestartet.'); return; }
     if (cmd === 'status') {
       const h = await health(c().port || 8787);
       console.log(h ? `Läuft: Version ${h.version} – http://localhost:${c().port || 8787}/admin` : 'Läuft nicht.');
@@ -281,8 +325,18 @@ function cli(args) {
     }
     if (cmd === 'passwort') { process.exitCode = cli(arg ? ['passwort', arg] : ['passwort']); return; }
     if (cmd === 'passwort-zuruecksetzen') { process.exitCode = cli(['passwort-zuruecksetzen']); return; }
+    if (cmd === 'warten') {
+      for (let i = 0; i < 60; i++) {
+        const h = await health(c().port || 8787);
+        if (h && h.version === c().active) { console.log(`Läuft: Version ${h.version}`); return; }
+        await sleep(1000);
+      }
+      process.exitCode = 1;
+      return;
+    }
+    if (cmd === 'daten') { spawn('explorer', [c().dataDir], { detached: true, stdio: 'ignore' }).unref(); return; }
     if (cmd === 'log') { spawn('explorer', [LOGS], { detached: true, stdio: 'ignore' }).unref(); return; }
-    console.log('Befehle: start | stop | neustart | status | update | kanal <latest|beta|dev> | passwort [neu] | passwort-zuruecksetzen | log | deinstallieren');
+    console.log('Befehle: start | stop | neustart | status | update | kanal <latest|beta|dev> | passwort [neu] | passwort-zuruecksetzen | daten | log');
     process.exitCode = 2;
   } catch (e) {
     log(`Fehler: ${e.message}`);

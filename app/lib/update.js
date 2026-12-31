@@ -23,6 +23,8 @@ const isWindows = () => cfg.MODE === 'windows' && !!cfg.HOME_DIR;
 
 let settings = { version: 1, mode: 'fragen', hint: true, channel: '' };
 let st = { latest: null, checkedAt: null, error: null };
+/** Stand des Windows-Setups (package.json "windowsSetup"): höher als installiert = Node.js/Tray/Starter haben sich geändert */
+const SETUP = parseInt(process.env.ALERT_SERVER_SETUP, 10) || 0;
 let laterUntil = 0; // „Später“: 24 h bzw. bis zum nächsten Neustart (nur im Arbeitsspeicher)
 let deps = null; // { idle: () => bool, adminPresent: () => bool, exit: (code) => void, notify: (state) => void }
 
@@ -61,7 +63,10 @@ function getText(url, timeout = 15000) {
   });
 }
 
-const channelVersion = async (ch) => String(JSON.parse(await getText(`https://raw.githubusercontent.com/${REPO}/${BRANCH[ch]}/package.json`)).version || '');
+const channelVersion = async (ch) => {
+  const pkg = JSON.parse(await getText(`https://raw.githubusercontent.com/${REPO}/${BRANCH[ch]}/package.json`));
+  return { v: String(pkg.version || ''), setup: parseInt(pkg.windowsSetup, 10) || 0 };
+};
 async function check() {
   const ch = channel();
   try {
@@ -75,7 +80,7 @@ async function check() {
       used = 'beta';
       v = await channelVersion('beta');
     }
-    st = { latest: v, channel: used, checkedAt: Date.now(), error: null };
+    st = { latest: v.v, setup: v.setup, channel: used, checkedAt: Date.now(), error: null };
     if (available()) log(`Update verfügbar: ${st.latest} (Kanal ${used}${used !== ch ? ` statt ${ch}` : ''}, installiert ${cfg.VERSION})`);
   } catch (e) {
     st = { latest: null, channel: ch, checkedAt: Date.now(), error: e.message };
@@ -96,6 +101,9 @@ function state() {
     show: avail && (win ? settings.mode !== 'aus' : settings.hint),
     ask: avail && win && settings.mode !== 'aus' && !(laterUntil > Date.now()),
     canSelfUpdate: win,
+    // Windows: neues Setup nötig bzw. empfohlen (normale Updates tauschen nur die Serverdateien)
+    setupUrl: win && st.setup > SETUP ? `https://github.com/${REPO}/releases/tag/v${st.latest}` : null,
+    trayMissing: win && process.env.ALERT_SERVER_TRAY === 'fehlt',
   };
 }
 
