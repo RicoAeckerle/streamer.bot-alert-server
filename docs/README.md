@@ -14,7 +14,7 @@ Ausführliche Anleitung zum Streamer.bot Alert-Server. Kurzüberblick, Zielgrupp
 
 1. **Installieren** – je nachdem, wo der Server laufen soll:
    - [Unraid](installation-unraid.md) (Template, empfohlen)
-   - [Windows-PC](installation-windows.md) (Installer, ohne Docker)
+   - [Windows-PC](installation-windows.md) (Setup, ohne Docker)
    - [Anderer Docker-Host](installation-docker.md) (docker compose / docker run)
 2. [OBS einrichten](obs.md) – eine Browserquelle für alles
 3. [Streamer.bot verbinden und Alerts anlegen](alerts.md) – WebSocket oder C#-Skript, Text-Vorlagen, HTML-Alerts,

@@ -1,0 +1,34 @@
+﻿Alert-Server for Streamer.bot
+
+Free and open source (MIT licence), developed with AI.
+Independent project, not affiliated with Streamer.bot or OBS.
+Source code: https://github.com/RicoAeckerle/streamer.bot-alert-server
+The admin page and the documentation are in German.
+
+
+HOME NETWORK ONLY
+Do not expose the server to the internet and do not forward its port in your router.
+
+
+IF SOMETHING GOES WRONG
+This setup is not digitally signed because certificates cost money. Windows and virus scanners can therefore be suspicious of new versions.
+
+- "Windows protected your PC" (SmartScreen):
+  More info → Run anyway. This only happens for the setup, regular updates do not trigger it.
+
+- Your virus scanner reports or removes a file:
+  Most likely the icon next to the clock (AlertServerTray.exe). Either allow it in the virus scanner or deselect the icon – the server works without it.
+  The checksum (SHA256) on the download page tells you whether your file is the original.
+
+- Windows blocks the setup without "Run anyway":
+  Smart App Control is active (Windows Security → App & browser control). It only allows signed or well-known programs.
+
+- Other devices (second PC, tablet) cannot reach the server:
+  Tick "Access from other devices" in this setup and set your home network to "Private network" in Windows.
+
+- Port already in use:
+  Enter a different port in the next step, e.g. 8788.
+
+
+ON FIRST START
+The admin page opens in your browser. Choose your admin password there.

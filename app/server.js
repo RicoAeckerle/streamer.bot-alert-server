@@ -170,6 +170,11 @@ backups.init(() => {
 });
 // Meldungen (Warnungen, Ereignis-Infos)
 notices.init((ev, data) => queue.broadcast(ev, data));
+notices.resolve((w) => w.key === 'tray'); // unten neu, falls die exe immer noch fehlt
+if (cfg.MODE === 'windows' && process.env.ALERT_SERVER_TRAY === 'fehlt') {
+  notices.warn('tray', 'Das Symbol neben der Uhr fehlt (AlertServerTray.exe)', { ursache: 'vermutlich vom Virenscanner entfernt', folge: 'Der Server startet nach der Anmeldung nicht mehr von selbst – bis dahin: Startmenü → Alert-Server → Starten',
+    hilfe: 'Datei im Virenscanner freigeben und das Setup erneut ausführen – oder im Setup das Symbol abwählen' });
+}
 notices.dropKind('neu'); // „Neue Ereignisart“ deckt ab 0.6.4 die Liste „Neu von Streamer.bot“ ab
 // Neue/unbekannte Ereignisse (Link/C# und WebSocket)
 unknown.init((ev, data) => queue.broadcast(ev, data));
@@ -1318,7 +1323,7 @@ async function handle(req, res) {
 
   // ---- öffentlich
   if (p === '/') return redirect(res, '/admin');
-  if (p === '/health') return sendJson(res, 200, { ok: true, version: cfg.VERSION, started: STARTED });
+  if (p === '/health') return sendJson(res, 200, { ok: true, version: cfg.VERSION, started: STARTED, ...(cfg.MODE === 'windows' && update.state().show ? { update: update.state().latest } : {}) });
   // /overlay = Overlay "standard", /overlay/<name> = weitere Zusammenstellungen
   if (p === '/overlay' || /^\/overlay\/[^/]+\/?$/.test(p)) return media.serveFile(req, res, page('overlay.html'));
   if (p === '/widget-sdk.js') return media.serveFile(req, res, page('widget-sdk.js'));
@@ -1542,8 +1547,16 @@ const server = http.createServer((req, res) => {
 
 server.requestTimeout = 0; // große Uploads nicht abbrechen
 server.keepAliveTimeout = 65000;
-server.listen(cfg.PORT, () => {
-  log(`Alert-Server v${cfg.VERSION} läuft auf Port ${cfg.PORT}`);
+if (cfg.LOCAL_ONLY) {
+  // zusätzlich ::1, sonst wartet „localhost“ unter Windows bei jeder neuen Verbindung rund 2 s auf die IPv6-Absage
+  const v6 = http.createServer(server.listeners('request')[0]);
+  v6.requestTimeout = 0;
+  v6.keepAliveTimeout = 65000;
+  v6.on('error', () => { /* kein IPv6 */ });
+  v6.listen(cfg.PORT, '::1');
+}
+server.listen(cfg.PORT, cfg.LOCAL_ONLY ? '127.0.0.1' : undefined, () => {
+  log(`Alert-Server v${cfg.VERSION} läuft auf Port ${cfg.PORT}${cfg.LOCAL_ONLY ? ' (nur von diesem PC aus erreichbar)' : ''}`);
   log(`Daten:   ${cfg.DATA_DIR}${runAs ? ` (läuft als ${runAs})` : ''}`);
   log(`Medien:  ${cfg.MEDIA_DIR}`);
   log(`Config:  ${cfg.CONFIG_DIR}`);

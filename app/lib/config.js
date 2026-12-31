@@ -28,6 +28,7 @@ const PRIVATE_NETWORKS = '127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,16
 module.exports = {
   VERSION,
   PORT: envInt('PORT', 8787),
+  LOCAL_ONLY: env('LOCAL_ONLY', '') === '1', // nur von diesem PC aus erreichbar (Windows-Setup ohne „Zugriff von anderen Geräten“)
   DATA_DIR,
   MEDIA_DIR: path.resolve(env('MEDIA_DIR', path.join(DATA_DIR, 'media'))),
   CONFIG_DIR: path.resolve(env('CONFIG_DIR', path.join(DATA_DIR, 'config'))),

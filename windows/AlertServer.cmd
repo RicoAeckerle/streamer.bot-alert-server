@@ -1,22 +1,20 @@
 @echo off
 setlocal
 rem Alert-Server Befehle (Windows):
-rem   start, stop, neustart, status, update, kanal latest/beta/dev, passwort, passwort-zuruecksetzen, log, deinstallieren
-net session >nul 2>&1
-if %errorlevel% neq 0 (
-  if "%~1"=="" (
-    powershell -NoProfile -Command "Start-Process -FilePath '%~f0' -Verb RunAs"
-  ) else (
-    powershell -NoProfile -Command "Start-Process -FilePath '%~f0' -ArgumentList '%*' -Verb RunAs"
-  )
-  exit /b
-)
+rem   start, stop, neustart, status, update, kanal latest/beta/dev, passwort, passwort-zuruecksetzen, daten, log
 title Alert-Server %*
-if /i "%~1"=="deinstallieren" (
-  powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0uninstall.ps1"
-  goto :ende
-)
+if not exist "%~dp0mit-windows.txt" goto los
+if /i "%~1"=="status" goto los
+if /i "%~1"=="log" goto los
+rem "Mit Windows" eingerichtet: Die uebrigen Befehle brauchen Administratorrechte
+net session >nul 2>&1 && goto los
+powershell -NoProfile -Command "Start-Process -FilePath '%~f0' -ArgumentList '%*' -Verb RunAs"
+exit /b
+:los
 "%~dp0node\node.exe" "%~dp0starter.js" %*
-:ende
+if /i "%~1"=="start" exit /b
+if /i "%~1"=="neustart" exit /b
+if /i "%~1"=="log" exit /b
+if /i "%~1"=="daten" exit /b
 echo.
 pause

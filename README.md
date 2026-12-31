@@ -16,7 +16,9 @@ im Heimnetz, ohne Cloud-Dienst und ohne Konto.
 > vor unbefugtem Zugriff zu schützen.** Details: [SECURITY.md](SECURITY.md)
 
 > [!NOTE]
-> Status: **Entwicklungsphase (0.x)**. Unabhängiges Projekt, nicht mit Streamer.bot oder OBS verbunden.
+> Status: **Entwicklungsphase (0.x)**. Kostenlos, Open Source (MIT) und **mit KI entwickelt**. Unabhängiges Projekt, nicht
+> mit Streamer.bot oder OBS verbunden. Das Windows-Setup ist nicht signiert – Windows warnt deshalb beim Start
+> ([was dann hilft](docs/installation-windows.md#wenn-etwas-klemmt)).
 
 ![Verwaltung: Overlay mit Chat und Alert in der Vorschau](docs/img/verwaltung-overlay.png)
 
@@ -34,7 +36,7 @@ im Heimnetz, ohne Cloud-Dienst und ohne Konto.
 
 | | |
 |---|---|
-| **Server** | **Unraid** (Template), **jeder Docker-Host** mit Linux/amd64 (Synology, TrueNAS, Mini-PC, Docker Desktop) oder **Windows 10/11 direkt** (Installer, ohne Docker) |
+| **Server** | **Unraid** (Template), **jeder Docker-Host** mit Linux/amd64 (Synology, TrueNAS, Mini-PC, Docker Desktop) oder **Windows 10/11 direkt** (Setup, ohne Docker) |
 | **Streamer.bot** | Windows, mit eingeschaltetem **WebSocket-Server** (für Ereignisse, Chat, Monitoring) – alternativ per C#-Skript oder Link |
 | **OBS** | eine **Browserquelle** in Größe der Leinwand (Standard 1920 × 1080) |
 | **Netzwerk** | alle Geräte im selben Heimnetz; Streaming-PC, Gaming-PC und Server dürfen auch ein und derselbe PC sein |
@@ -52,7 +54,7 @@ Streamer.bot ── Ereignisse ──────► Alert-Server :8787 ◄─�
 | Wo läuft der Server? | So geht's |
 |---|---|
 | **Unraid** | Template laden, Container anlegen, Passwort setzen → [Installation auf Unraid](docs/installation-unraid.md) |
-| **Windows-PC** | [`AlertServer-Installieren.cmd`](windows/AlertServer-Installieren.cmd) herunterladen und starten → [Installation unter Windows](docs/installation-windows.md) |
+| **Windows-PC** | [`AlertServer-Setup.exe`](https://github.com/RicoAeckerle/streamer.bot-alert-server/releases) herunterladen und starten → [Installation unter Windows](docs/installation-windows.md) |
 | **Anderer Docker-Host** | `docker compose up -d` mit [`docker-compose.yml`](docker-compose.yml) → [Installation mit Docker](docs/installation-docker.md) |
 
 Danach: [OBS einrichten](docs/obs.md) → [Streamer.bot verbinden und Alerts anlegen](docs/alerts.md).

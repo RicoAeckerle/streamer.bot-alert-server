@@ -3593,12 +3593,14 @@
   // ================================================================ Updates
   let upState = {};
   let updAsked = false; // Abfrage einmal pro Seitenaufruf
+  /** Windows: Programmteile (Node.js, Tray-Symbol …) kommen nur mit dem Setup */
+  const upSetupHint = (u) => (u.setupUrl ? `<br><span class="warn-text">Es gibt ein neues Windows-Setup:</span> <a href="${esc(u.setupUrl)}" target="_blank" rel="noopener">AlertServer-Setup.exe herunterladen</a> und einmal ausführen – es ersetzt die Installation, Daten und Einstellungen bleiben.` : '');
   function openUpdate() {
     const u = upState;
     if (!u || !u.available) return;
     $('#updTitle').textContent = `Update auf ${u.latest} verfügbar`;
     $('#updText').innerHTML = u.canSelfUpdate
-      ? `Installiert ist ${esc(u.current)} (Kanal ${esc(u.channel)}). Beim Aktualisieren startet der Server kurz neu – OBS-Overlays verbinden sich von selbst wieder. Startet die neue Version nicht, geht es automatisch zurück.`
+      ? `Installiert ist ${esc(u.current)} (Kanal ${esc(u.channel)}). Beim Aktualisieren startet der Server kurz neu – OBS-Overlays verbinden sich von selbst wieder. Startet die neue Version nicht, geht es automatisch zurück.${upSetupHint(u)}`
       : `Installiert ist ${esc(u.current)} – im Kanal ${esc(u.channel)} gibt es ${esc(u.latest)}. In Unraid: <b>Docker → Check for Updates → Update</b> (bzw. <code>docker compose pull && docker compose up -d</code>). Deine Daten bleiben erhalten.`;
     $('#updNow').hidden = !u.canSelfUpdate;
     $('#updLater').hidden = !u.canSelfUpdate;
@@ -3646,6 +3648,8 @@
     $('#upExplain').innerHTML = win
       ? '„Automatisch“ aktualisiert nur, wenn der Stream nicht läuft, die Warteschlange leer ist und seit 30 Minuten kein Alert kam. Ist die Verwaltung offen, wird vorher gefragt. „Später“ erinnert nach 24 Stunden.'
         + (u.result && u.result.status === 'zurueck' ? `<br><span class="warn-text">⚠ Letztes Update auf ${esc(u.result.version)} ist nicht gestartet – zurück auf ${esc(u.result.active)}.</span>` : '')
+        + upSetupHint(u)
+        + (u.trayMissing ? '<br><span class="warn-text">⚠ Das Symbol neben der Uhr fehlt (AlertServerTray.exe) – vermutlich vom Virenscanner entfernt. Dort freigeben und das Setup erneut ausführen.</span>' : '')
       : 'Docker/Unraid: Der Server aktualisiert sich nicht selbst – bei einer neuen Version erscheint oben ein Hinweis. Kanal = das Tag deines Containers (Standard :latest; solange es noch keine Freigabe gibt, :beta eintragen).';
   }
   const upSave = async (body) => {

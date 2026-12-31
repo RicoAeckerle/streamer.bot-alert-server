@@ -1,0 +1,84 @@
+# Baut AlertServer-Setup.exe und probiert sie auf einem echten Windows aus (installieren, starten, aktualisieren,
+# alte Installation übernehmen, deinstallieren).
+#   - wird von "Docker-Image bauen" bei jeder Version aufgerufen (Setup hängt danach am Release)
+#   - nur testen, ohne Version: Push auf den Branch "windows-test"
+name: Windows-Setup
+
+on:
+  workflow_call:
+  push:
+    branches:
+      - windows-test
+
+permissions:
+  contents: read
+
+jobs:
+  setup:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Dateien zusammenstellen
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $pkg = Get-Content package.json -Raw | ConvertFrom-Json
+          "VERSION=$($pkg.version)" >> $env:GITHUB_ENV
+          "SETUPREV=$($pkg.windowsSetup)" >> $env:GITHUB_ENV
+          $stage = "$env:GITHUB_WORKSPACE\build\windows"
+          "STAGE=$stage" >> $env:GITHUB_ENV
+          New-Item -ItemType Directory -Force "$stage\node", "$stage\app" | Out-Null
+          # Server-Dateien genau wie im Repository (ohne Windows- und GitHub-Teile)
+          git archive --format=zip -o build\app.zip HEAD app docs examples package.json LICENSE README.md SECURITY.md CHANGELOG.md
+          Expand-Archive build\app.zip "$stage\app"
+          # Node.js 22: Originaldatei mit Prüfsumme und Signatur
+          $sums = (Invoke-WebRequest https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt).Content -split "`n"
+          $line = $sums | Where-Object { $_ -match 'node-v[\d.]+-win-x64\.zip$' } | Select-Object -First 1
+          $sha, $zip = $line.Trim() -split '\s+'
+          Invoke-WebRequest "https://nodejs.org/dist/latest-v22.x/$zip" -OutFile build\node.zip
+          if ((Get-FileHash build\node.zip).Hash -ne $sha) { throw 'Prüfsumme von Node.js stimmt nicht' }
+          Expand-Archive build\node.zip build\node
+          $src = (Get-ChildItem build\node -Directory)[0].FullName
+          Copy-Item "$src\node.exe", "$src\LICENSE" "$stage\node"
+          $sig = Get-AuthenticodeSignature "$stage\node\node.exe"
+          if ($sig.Status -ne 'Valid') { throw "Signatur von node.exe: $($sig.Status)" }
+          "Node.js $zip, signiert von $($sig.SignerCertificate.Subject)"
+
+      - name: Tray-Symbol übersetzen
+        shell: pwsh
+        run: |
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /target:winexe /optimize+ /warnaserror+ `
+            /win32icon:windows\alertserver.ico /r:System.Windows.Forms.dll /r:System.Drawing.dll `
+            "/out:$env:STAGE\AlertServerTray.exe" windows\tray\AlertServerTray.cs
+          if ($LASTEXITCODE) { exit 1 }
+
+      - name: Setup bauen
+        shell: pwsh
+        run: |
+          $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) { choco install innosetup -y --no-progress; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          & $iscc /Qp "/DVersion=$env:VERSION" "/DSetupRev=$env:SETUPREV" "/DStage=$env:STAGE" "/O$env:GITHUB_WORKSPACE\build\out" windows\setup.iss
+          if ($LASTEXITCODE) { exit 1 }
+          $f = Get-Item build\out\AlertServer-Setup.exe
+          "$((Get-FileHash $f).Hash.ToLower())  AlertServer-Setup.exe" | Set-Content build\out\AlertServer-Setup.exe.sha256
+          "{0:N1} MB" -f ($f.Length / 1MB)
+          Get-Content build\out\AlertServer-Setup.exe.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-setup
+          path: build/out/
+          if-no-files-found: error
+
+      - name: Auf Windows ausprobieren
+        shell: pwsh
+        run: ./tools/test-windows-setup.ps1 -Setup build\out\AlertServer-Setup.exe -Version $env:VERSION -Bilder build\bilder
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-test
+          path: build/bilder/
+          if-no-files-found: ignore

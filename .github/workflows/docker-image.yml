@@ -22,7 +22,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  windows:
+    uses: ./.github/workflows/windows-setup.yml
+
   build:
+    needs: windows # erst wenn das Windows-Setup gebaut und ausprobiert ist
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -74,6 +78,11 @@ jobs:
             ${{ env.IMAGE }}:${{ env.VERSION }}
             ${{ env.IMAGE }}:dev
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-setup
+          path: setup
+
       - name: Tag und Release anlegen
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -88,7 +97,15 @@ jobs:
             # Release-Text = Abschnitt der Version aus CHANGELOG.md
             awk -v v="$VERSION" '$0 ~ "^## "v"( |$)" {f=1; next} f && /^## / {exit} f' CHANGELOG.md > notes.md
             printf '\n**Image:** `%s:%s` (auch `:dev`)\n' "$IMAGE" "$VERSION" >> notes.md
-            printf '\n**Windows (ohne Docker):** `AlertServer-Installieren.cmd` unten herunterladen und doppelklicken.\n' >> notes.md
-            gh release create "v$VERSION" --title "$VERSION" --notes-file notes.md --prerelease --verify-tag windows/AlertServer-Installieren.cmd
+            cat >> notes.md <<EOF
+
+          **Windows (ohne Docker):** unten \`AlertServer-Setup.exe\` herunterladen und starten. Kostenlos, Open Source und mit KI
+          entwickelt; das Setup ist nicht signiert. Meldet sich Windows mit „Der Computer wurde durch Windows geschützt“:
+          *Weitere Informationen → Trotzdem ausführen*.
+          [Hilfe, wenn etwas klemmt](https://github.com/$GITHUB_REPOSITORY/blob/main/docs/installation-windows.md#wenn-etwas-klemmt)
+
+          Prüfsumme (SHA256) von \`AlertServer-Setup.exe\`: \`$(cut -d' ' -f1 setup/AlertServer-Setup.exe.sha256)\`
+          EOF
+            gh release create "v$VERSION" --title "$VERSION" --notes-file notes.md --prerelease --verify-tag setup/AlertServer-Setup.exe setup/AlertServer-Setup.exe.sha256
           fi
           echo "### Gebaut: $IMAGE:$VERSION und :dev" >> "$GITHUB_STEP_SUMMARY"

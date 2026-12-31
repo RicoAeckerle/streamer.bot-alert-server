@@ -19,7 +19,7 @@
 ## Der Datenordner
 
 Alles liegt in **einem** Ordner, im Container `/data`, auf Unraid z. B. `/mnt/user/appdata/streamerbot-alert-server`,
-unter Windows `C:\AlertServer\daten`. Auf Unraid sichert das Plugin **Appdata Backup** ihn (inkl. `sicherungen/`)
+unter Windows der im Setup gewählte Ordner (Vorgabe `%LocalAppData%\AlertServer\daten`, Startmenü → *Datenordner öffnen*). Auf Unraid sichert das Plugin **Appdata Backup** ihn (inkl. `sicherungen/`)
 automatisch mit.
 ```
 media/                 Videos, Sounds, Bilder
