@@ -72,6 +72,17 @@ Start-Sleep 2
 Check 'neustart' ($null -ne (Health 8791 $Version))
 Check 'nur ein Server' (@(Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object CommandLine -like '*starter.js*').Count -eq 1)
 
+# Virenscanner hat das Symbol entfernt: Start übers Startmenü geht weiter, die Verwaltung warnt
+& "$app\node\node.exe" "$app\starter.js" stop
+Get-Process AlertServerTray -ErrorAction SilentlyContinue | Stop-Process -Force
+Start-Sleep 1
+Move-Item "$app\AlertServerTray.exe" "$env:TEMP\tray.weg"
+& "$app\node\node.exe" "$app\starter.js" start
+Check 'ohne Tray-exe: Start im Fenster' ($null -ne (Health 8791 $Version))
+Start-Sleep 3
+Check 'ohne Tray-exe: Warnung in der Verwaltung' ((Get-Content "$home1\daten\config\notices.json" -Raw) -match 'AlertServerTray')
+Move-Item "$env:TEMP\tray.weg" "$app\AlertServerTray.exe"
+
 # Version wechseln wie beim Update aus der Verwaltung (0.8.1 gibt es als Release)
 & "$app\node\node.exe" "$app\starter.js" stop
 '{"version":"0.8.1"}' | Set-Content "$home1\update-request.json"
@@ -175,6 +186,14 @@ try {
     $bmp = New-Object Drawing.Bitmap $b.Width, $b.Height
     [Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size)
     $bmp.Save("$Bilder\$Name.png")
+    if ($env:GITHUB_REF_NAME -eq 'windows-test') { # Testlauf: verkleinert auch ins Protokoll
+      $ms = New-Object IO.MemoryStream
+      $enc = [Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
+      $par = New-Object Drawing.Imaging.EncoderParameters 1
+      $par.Param[0] = New-Object Drawing.Imaging.EncoderParameter ([Drawing.Imaging.Encoder]::Quality, [long]55)
+      $bmp.Save($ms, $enc, $par)
+      Write-Host "BILD $Name $([Convert]::ToBase64String($ms.ToArray()))"
+    }
   }
   foreach ($lang in 'de', 'en') {
     Start-Process $Setup -ArgumentList "/LANG=$lang"

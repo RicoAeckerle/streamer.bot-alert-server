@@ -38,12 +38,14 @@
 
 ## Windows-Installation
 
-- Die Firewall-Regel des Installers gilt standardmäßig **nur für das Netzwerkprofil „Privat“** – im Profil „Öffentlich“
-  (z. B. fremdes WLAN) ist der Server dann von außen nicht erreichbar. Das Heimnetz unter Windows auf „Privat“ stellen.
-  „Domäne“ und „Öffentlich“ fragt der Installer einzeln ab (Vorgabe Nein); „Öffentlich“ **nur in einem vertrauenswürdigen
-  Netz** öffnen.
-- Ohne Passwort (nach „Passwort zurücksetzen“) kann ein neues nur **am PC selbst** (`localhost`) vergeben werden.
-- Der Server läuft als Windows-Aufgabe mit dem Konto SYSTEM; Programm und Daten liegen in `C:\AlertServer`.
+- Ohne das Häkchen „Zugriff von anderen Geräten“ nimmt der Server nur Verbindungen von diesem PC an.
+- Mit Häkchen gilt die Firewall-Regel **nur für das Netzwerkprofil „Privat“** – in einem öffentlichen Netz (z. B.
+  fremdes WLAN) ist der Server nicht erreichbar. Das Heimnetz unter Windows auf „Privat“ stellen.
+- Ohne Passwort (erster Start, „Passwort zurücksetzen“) kann es nur **am PC selbst** (`localhost`) vergeben werden.
+- „Nach der Anmeldung“: Der Server läuft mit deinem Windows-Konto, ohne Administratorrechte. „Mit Windows“: als Aufgabe
+  mit dem eingeschränkten Konto „Lokaler Dienst“; Programm und Einstellungen sind nur für Administratoren änderbar.
+- Das Setup ist nicht digital signiert. Lade es nur von der Release-Seite dieses Repositorys und vergleiche im Zweifel
+  die dort angegebene Prüfsumme (SHA256).
 
 ## Zugriff von unterwegs
 

@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.8.2 – @@DATE@@ (beta)
+
+- **Windows: `AlertServer-Setup.exe`** ersetzt das Installations-Skript. Alles enthalten, nichts wird nachgeladen,
+  Deutsch und Englisch
+  - Start **nach der Anmeldung** (Standard, ohne Administratorrechte) oder **mit Windows** (eingeschränktes Konto
+    „Lokaler Dienst“ statt SYSTEM)
+  - **Symbol neben der Uhr** als Option: Status, Verwaltung öffnen, Neustart, Beenden, Update-Hinweis
+  - **Zugriff von anderen Geräten** als Option (Firewall, nur Profil „Privat“). Ohne Häkchen ist der Server nur von
+    diesem PC aus erreichbar
+  - Das Admin-Passwort vergibst du beim ersten Öffnen der Verwaltung
+  - Eine vorhandene Installation (`C:\AlertServer`) wird ersetzt, Port, Kanal und Daten werden übernommen
+  - Hinweise im Setup, auf der Download-Seite und in der Doku, was bei SmartScreen, Virenscanner & Co. hilft
+- **Updates unter Windows** wie bisher über die Verwaltung. Braucht es ein neues Setup (Node.js, Symbol), steht der Link
+  beim Update-Hinweis
+- GitHub baut das Setup bei jeder Version, installiert, aktualisiert und deinstalliert es auf einem echten Windows und
+  hängt es samt Prüfsumme an das Release
+- Docker/Unraid: nichts Neues einzustellen
+- Doku-Abgleich vor dem Build: @@SYNC@@
+
 ## 0.8.1 – 2026-12-29 (dev)
 
 - **Ereignis-Infos nur noch, wenn etwas zu tun ist:** neue Werte in empfangenen Ereignissen (Antworten, Emotes, Abzeichen
