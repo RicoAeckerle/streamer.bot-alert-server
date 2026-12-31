@@ -23,7 +23,26 @@ Tags: `dev` = neuester Build · `beta` = von Rico bestätigt · `latest` = nur a
 
 ## Geplant (noch nicht umgesetzt)
 
-_– noch nichts –_
+- **Windows: Setup.exe statt Installations-Skript** (Inno Setup, ohne Signatur, möglichst unauffällig für Virenscanner):
+  - Alles enthalten, nichts wird nachgeladen; Node.js als Originaldatei, Server als lesbarer Code; keine gepackte exe,
+    kein PowerShell „Bypass“. GitHub baut sie bei **jeder** Version mit und hängt sie samt SHA256 an das Release
+  - Deutsch und Englisch, je nach Windows-Sprache
+  - Start: **nach der Anmeldung** (Standard, Benutzerinstallation ohne Adminrechte) oder **mit Windows** (einmal
+    Adminrechte, Programmordner nur für Admins beschreibbar, Dienstkonto mit weniger Rechten als SYSTEM)
+  - Häkchen „Zugriff von anderen Geräten erlauben“ (Firewall, nur Netzwerkprofil „Privat“; einmal Adminrechte)
+  - **Tray-Symbol als Option:** Verwaltung öffnen, Status, Neu starten, Beenden, Update-Hinweis. Eigene kleine exe,
+    Quelltext im Repo. Mit Tray läuft der Server unsichtbar, ohne Tray in einem minimierten Fenster. Fehlt die Tray-exe
+    (z. B. vom Virenscanner entfernt), bleibt der Start übers Startmenü möglich und die Verwaltung weist darauf hin.
+    Offen: vorausgewählt oder nicht?
+  - Hinweisseite im Setup: kostenlos, Open Source (MIT), mit KI entwickelt, nicht signiert – und was klemmen kann:
+    SmartScreen, Virenscanner, Smart App Control, Firewall, belegter Port. Dasselbe auf Release-Seite, README und in der
+    Windows-Anleitung (die SmartScreen-Warnung kommt, **bevor** sich das Setup öffnet)
+  - Vorhandene Installation (`C:\AlertServer`) erkennen, ersetzen, Daten und Einstellungen übernehmen
+  - Updates wie bisher (Hinweis, Abfrage oder automatisch; tauscht nur Serverdateien). Neues Setup nur nötig, wenn sich
+    Node.js oder die Tray-exe ändert – dann sagt der Hinweis das dazu
+  - Test: GitHub installiert, startet und deinstalliert das Setup automatisch auf einem echten Windows; Bedienung und
+    Virenscanner werden am eigenen PC geprüft
+  - Später möglich, ohne Umbau: Signatur (SignPath Foundation), winget
 
 ## Nach dem nächsten Stream prüfen
 
