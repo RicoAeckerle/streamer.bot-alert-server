@@ -25,7 +25,13 @@ Tags: `dev` = neuester Build · `beta` = von Rico bestätigt · `latest` = nur a
 
 ## Geplant (noch nicht umgesetzt)
 
-_– noch nichts –_
+### Gift-Bomb: echte Abos erkennen (Ereignisliste)
+
+- Echte `Twitch.GiftSub` aus einer Gift-Bomb haben weder `fromSubBomb` noch `fromGiftBomb`, sondern `fromCommunitySubGift: true`
+  (dazu `communityGiftId` = id der GiftBomb, `communitySubGiftCount`). Dadurch bekommt jeder Beschenkte eine eigene Zeile.
+- `app/lib/feed.js`: `fromCommunitySubGift` zusätzlich prüfen, in `fromBomb()` und bei den Alert-Variablen in `onAlert()`.
+  Zähler unverändert (jedes Abo zählt), einzeln verschenkte Abos behalten ihre Zeile.
+- Vor dem Build mit den Daten aus dem Archiv `verlauf-2026-12-28-0109.zip` prüfen, falls vorhanden (enthält Nutzernamen: nicht ins Repo).
 
 ## Später möglich
 
@@ -44,6 +50,7 @@ _– noch nichts –_
 - 0.7.1: Positionieren in echten Overlays (Chat größer ziehen, Medien mit Schloss, Warnung über 100 %); Leinwand
   ≠ 1920 × 1080 mit passender OBS-Browserquelle; das Credits-Widget ggf. um `"size"` ergänzen
 - 0.8.0: Spenden in der Ereignisliste mit echten Daten, sobald ein Spendendienst genutzt wird (Betrag, Name, Nachricht)
-- 0.8.1: Gift-Bomb steht mit echten Daten als eine Zeile in der Ereignisliste (Kennzeichen `fromSubBomb`)
+- 0.8.1: Gift-Bomb steht mit echten Daten als eine Zeile in der Ereignisliste (bis 0.8.3 nicht: Kennzeichen fehlt,
+  siehe „Geplant“)
 - 0.8.3: eigene Medien in Ordner sortieren (Ziehen, ganzer Ordner hochladen), danach Alerts, Overlays und HTML-Alerts mit festem
   Videonamen in OBS ansehen
