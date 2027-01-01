@@ -31,7 +31,20 @@ Tags: `dev` = neuester Build · `beta` = von Rico bestätigt · `latest` = nur a
   (dazu `communityGiftId` = id der GiftBomb, `communitySubGiftCount`). Dadurch bekommt jeder Beschenkte eine eigene Zeile.
 - `app/lib/feed.js`: `fromCommunitySubGift` zusätzlich prüfen, in `fromBomb()` und bei den Alert-Variablen in `onAlert()`.
   Zähler unverändert (jedes Abo zählt), einzeln verschenkte Abos behalten ihre Zeile.
-- Vor dem Build mit den Daten aus dem Archiv `verlauf-2026-12-28-0109.zip` prüfen, falls vorhanden (enthält Nutzernamen: nicht ins Repo).
+- Mit echten Daten geprüft (2 Bombs zu je 5 Abos, 1 einzelnes Abo): bisher 13 Zeilen, mit der Änderung 3, Zähler weiter 11.
+
+### Neue Standard-Widgets für neue Server
+
+- Mitgeliefert unter `examples/widgets/`: **Intro** 1.2.1 (Countdown mit Lied), **Credits** 3.3.1 (Abspann), **Rahmen-Studio** 1.0.1.
+  `countdown`, `rahmen` und `ereignis-monitor` bleiben.
+- Nur beim allerersten Start eines neuen Servers; bestehende Server bleiben unverändert (dort als ZIP hochladen).
+- `app/lib/widgets.js`, `installExamples()`: Lieder aus dem Ordner `musik` eines Beispiels auch in die Medien legen (Hauptordner),
+  vorhandene Dateien bleiben. Nur diese Stelle übernehmen – die gelieferte Datei ist von 0.8.1, ohne Medien-Ordner.
+- Intro und Credits kommen ins Overlay „standard“, sichtbar erst nach dem Start. Rahmen-Studio wird nicht automatisch eingefügt.
+- Doku: `docs/widgets.md` (sechs Beispiele), Lizenzhinweis für die Lieder. Docker und Windows liefern `examples/` schon mit,
+  kein neues Windows-Setup; Download rund 8 MB größer.
+- Auf einem frischen Testserver (0.8.3 mit dieser Änderung) geprüft: Installation, Start und Anzeige ohne Fehler.
+- **Offen:** Nutzungsrechte an `Intro.mp3` und `Credits.mp3` (mit Suno erstellt) für die Weitergabe im öffentlichen Repo.
 
 ## Später möglich
 
