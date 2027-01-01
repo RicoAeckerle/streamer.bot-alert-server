@@ -44,7 +44,21 @@ Tags: `dev` = neuester Build · `beta` = von Rico bestätigt · `latest` = nur a
 - Doku: `docs/widgets.md` (sechs Beispiele), Lizenzhinweis für die Lieder. Docker und Windows liefern `examples/` schon mit,
   kein neues Windows-Setup; Download rund 8 MB größer.
 - Auf einem frischen Testserver (0.8.3 mit dieser Änderung) geprüft: Installation, Start und Anzeige ohne Fehler.
-- **Offen:** Nutzungsrechte an `Intro.mp3` und `Credits.mp3` (mit Suno erstellt) für die Weitergabe im öffentlichen Repo.
+- Lieder: mit Suno Pro erstellt (bestätigt), dürfen mit ausgeliefert werden. Eigener Lizenzhinweis, nicht MIT (Wortlaut abstimmen).
+
+### Vorschlag, noch nicht bestätigt: Beispiele bei Updates nachliefern
+
+- Neue Beispiel-Widgets kommen nach einem Update auch auf bestehende Server, aber in kein Overlay. Ersetzt oben „nur beim
+  allerersten Start“. Gelöschte Beispiele kommen nicht wieder.
+- Mitgelieferte Widgets, deren Dateien der Nutzer nicht geändert hat, werden aktualisiert; gespeicherte Einstellungen bleiben.
+  Erkennung über Prüfsummen der Dateien, auch für die drei alten Beispiele (frühere Stände aus git).
+- Geänderte oder selbst hochgeladene Widgets mit gleichem Namen bleiben, mit Hinweis und Knopf „Neue Fassung übernehmen“.
+
+### Vorschlag, noch nicht bestätigt: „Neu in dieser Version“ in der Verwaltung
+
+- Nach einem Update einmalig ein kleines Fenster mit wenigen kurzen Punkten, dazu neue/aktualisierte/ausgelassene Beispiele und
+  Link zum Release auf GitHub. Bei übersprungenen Versionen alle Punkte seit der alten. Später über die Versionsnummer abrufbar.
+- Nicht auf neuen Servern. Texte je Version in einer mitgelieferten Datei (kein Internet nötig); `npm run check` verlangt einen Eintrag.
 
 ## Später möglich
 
