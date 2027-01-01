@@ -25,7 +25,9 @@ Tags: `dev` = neuester Build · `beta` = von Rico bestätigt · `latest` = nur a
 
 ## Geplant (noch nicht umgesetzt)
 
-_– noch nichts –_
+### Widgets: Vorschau wechselt nicht mit (Fehler)
+- Läuft im Tab *Widgets* eine Vorschau und ein anderes Widget wird in der Liste gewählt, wird die alte Vorschau beendet.
+  Die neue startet **nicht** von selbst. Erneuter Klick auf dasselbe Widget ändert nichts.
 
 ## Später möglich
 
