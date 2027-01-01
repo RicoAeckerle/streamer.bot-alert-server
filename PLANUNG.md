@@ -29,6 +29,32 @@ Tags: `dev` = neuester Build · `beta` = von Rico bestätigt · `latest` = nur a
 - Läuft im Tab *Widgets* eine Vorschau und ein anderes Widget wird in der Liste gewählt, wird die alte Vorschau beendet.
   Die neue startet **nicht** von selbst. Erneuter Klick auf dasselbe Widget ändert nichts.
 
+### Medien: Ordner
+**Grundlage**
+- Echte Ordner unter `/data/media` bzw. im Windows-Datenordner, Unterordner erlaubt. Selbst angelegte Ordner (Unraid-Freigabe,
+  Explorer) erscheinen ebenfalls. Medienname = Pfad, z. B. `Raids/Gross/raid.webm`. Vorhandene Dateien bleiben im Hauptordner.
+- Verschieben/Umbenennen (Datei und Ordner) passt alle Verweise an: Alerts (Medien, Sounds), Widget-Einstellungen,
+  Overlays und **Webansichten** (fehlen heute auch beim Umbenennen einer Datei).
+- Wird eine Datei unter ihrem Pfad nicht gefunden (feste Namen in HTML-Dateien, `video` aus Streamer.bot-Aktionen), sucht der
+  Server den Dateinamen in allen Ordnern; gilt nur, wenn es ihn genau einmal gibt.
+
+**Tab Medien**
+- Ordner anlegen, umbenennen, auf-/zuklappen; löschen nur, wenn leer. Dateien per Ziehen verschieben oder mehrere per Häkchen
+  und „Verschieben nach …“.
+- Upload landet im gewählten Ordner bzw. in dem, auf den gezogen wird.
+- **Ganze Ordner hochladen** (mit Unterordnern): in die Seite ziehen oder Knopf „Ordner hochladen“. Die Struktur wird unter dem
+  Zielordner angelegt, vorhandene Ordner werden zusammengeführt. Nicht unterstützte Dateitypen werden übersprungen und am Ende
+  aufgelistet. Bei gleichnamigen Dateien einmal fragen: überschreiben / überspringen, mit „für alle“. Ordnernamen werden wie
+  Dateinamen bereinigt (Umlaute, Leerzeichen). Leere Ordner werden nicht angelegt.
+
+**Auswahl** (Alerts: Medien und Sound; Widget-Felder inkl. Listen; „+ Medium“ und Medium tauschen im Overlay; Webansichten)
+- Ordner zugeklappt; Ordner mit gewähltem Medium (auch in Unterordnern) offen, mit Anzeige „2 von 14 gewählt“. Suchfeld über alle
+  Ordner. Statt der einfachen Auswahllisten ein eigenes Auswahlfenster, `accept`-Filter bleibt.
+- **Ganzer Ordner im Alert** (Medien und Sounds): zufällige Datei daraus, inkl. Unterordner und später hinzugefügter Dateien.
+
+**Mitziehen:** MCP (Pfade, Ordner), Mediennutzung, Widget-SDK `media()`, Doku, KI-Prompts, Sicherung mit Unterordnern testen.
+Docker/Unraid und Windows: keine neue Einstellung.
+
 ## Später möglich
 
 - Windows-Setup signieren (SignPath Foundation, kostenlos für Open Source, Antrag nötig) und über winget anbieten
