@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.8.3 – 2027-01-01 (dev)
+## 0.8.3 – 2027-01-01 (beta)
 
 - **Medien-Ordner:** Ordner und Unterordner anlegen, umbenennen, auf- und zuklappen; Dateien und Ordner per Ziehen verschieben,
   mehrere Dateien per Häkchen. Es sind echte Ordner, auch über die Freigabe oder den Explorer sortierbar
