@@ -68,6 +68,22 @@ Was dauerhaft oder im Hintergrund läuft (Rahmen, Countdown, Abspann), ist ein *
   `config/assets/` abgelegt und im CSS mit `/config-assets/datei.woff2` eingebunden werden.
 - HTML im Text wird **nicht** ausgeführt (Schutz gegen Chat-Nachrichten mit Code).
 
+## Ordner in den Medien
+
+Im Tab *Medien* lassen sich Ordner und Unterordner anlegen, Dateien und Ordner per Ziehen verschieben (mehrere Dateien: anhaken,
+dann „Verschieben“) und **ganze Ordner mit Unterordnern hochladen** – auf die Seite ziehen oder *Ordner auswählen*.
+
+- Es sind echte Ordner unter `/data/media` (Windows: im Datenordner, `media`). Du kannst dort auch über die Freigabe oder den
+  Explorer sortieren.
+- Namen werden beim Hochladen und Anlegen bereinigt (`Große Raids` → `Grosse_Raids`). Nicht unterstützte Dateitypen werden
+  übersprungen und aufgelistet, leere Ordner nicht angelegt. Löschen lassen sich nur leere Ordner.
+- Beim Verschieben und Umbenennen passt der Server Alerts, Widgets, Overlays und Webansichten an.
+- Feste Namen in HTML-Dateien oder in Streamer.bot-Aktionen (`alertVideo`) funktionieren weiter, solange es den Dateinamen nur
+  **einmal** gibt. Bei mehreren gleichen Namen den Ordner mit angeben: `Raids/raid.webm`.
+- **Ganzer Ordner im Alert:** Als Medium zählen Video, Bild und HTML (Töne nur, wenn sonst nichts im Ordner liegt), als Sound nur
+  Ton-Dateien. Eine HTML-Datei und ihr Video gehören deshalb nicht in einen Ordner, der als Ganzes gewählt ist – sonst wird auch
+  das Video allein gespielt.
+
 ## HTML-Alert
 
 Eine HTML-Datei, die bei **jedem Ereignis einmal** abgespielt wird, z. B. ein Video mit live eingeblendetem Namen

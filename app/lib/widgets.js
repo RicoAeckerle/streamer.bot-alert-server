@@ -19,6 +19,7 @@ const crypto = require('crypto');
 const cfg = require('./config');
 const { unzip } = require('./zip');
 const canvasMod = require('./canvas');
+const media = require('./media');
 const { HttpError, log, slugName, clampInt, readJson, writeJsonAtomic, debouncedSaver } = require('./util');
 
 const STATE_FILE = path.join(cfg.CONFIG_DIR, 'widgets.json');
@@ -305,19 +306,20 @@ function refs(id, type, values, onlyEnabled) {
   const man = manifest(id);
   return refsOf(man.fields, values || settingsFor(id, man), type, onlyEnabled);
 }
-/** Medien-Namen in rohen (gespeicherten) Werten umbenennen; gibt true zurück, wenn sich etwas geändert hat */
+/** Medien-Namen in rohen (gespeicherten) Werten umbenennen (from mit "/" am Ende = ganzer Ordner); gibt true zurück, wenn sich etwas geändert hat */
 function renameMediaIn(id, values, from, to) {
   if (!values || typeof values !== 'object') return false;
   const man = manifest(id);
+  const moved = (v) => (v ? media.movedName(v, from, to) : null);
   let changedAny = false;
   for (const [k, f] of Object.entries(man.fields)) {
     if (!(k in values)) continue;
-    if (f.type === 'media' && values[k] === from) { values[k] = to; changedAny = true; }
+    if (f.type === 'media' && moved(values[k]) !== null) { values[k] = moved(values[k]); changedAny = true; }
     if (f.type === 'list' && Array.isArray(values[k])) {
       for (const it of values[k]) {
         const t = it && f.itemTypes[it.type];
         if (!t || !it.values) continue;
-        for (const [fk, ff] of Object.entries(t.fields)) if (ff.type === 'media' && it.values[fk] === from) { it.values[fk] = to; changedAny = true; }
+        for (const [fk, ff] of Object.entries(t.fields)) if (ff.type === 'media' && moved(it.values[fk]) !== null) { it.values[fk] = moved(it.values[fk]); changedAny = true; }
       }
     }
   }

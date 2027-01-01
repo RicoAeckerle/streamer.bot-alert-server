@@ -117,7 +117,7 @@ function normalizeMediaOpts(o, kind) {
   };
 }
 function normalizeMediaItem(raw) {
-  const file = String(raw.file || '').replace(/\\/g, '/').replace(/^\/+/, '').slice(0, 200);
+  const file = String(raw.file || '').replace(/\\/g, '/').replace(/^\/+/, '').slice(0, 500);
   if (!file || file.split('/').some((seg) => seg === '..')) return null;
   const kind = media.kindOf(file);
   if (!kind || kind === 'css' || kind === 'html') return null;
@@ -126,7 +126,7 @@ function normalizeMediaItem(raw) {
     kind: 'media',
     file,
     mkind: kind,
-    name: slugName(raw.name || file.replace(/\.[^.]+$/, '')).slice(0, 40) || 'medium',
+    name: slugName(raw.name || media.baseName(file).replace(/\.[^.]+$/, '')).slice(0, 40) || 'medium',
     layout: widgets.normalizeLayout(raw.layout, { x: 960, y: 540, scale: 100, lock: true }),
     layer: widgets.LAYERS.includes(raw.layer) ? raw.layer : 'persistent',
     order: clampInt(raw.order, -1000, 1000, 0),
@@ -324,7 +324,7 @@ function renameMediaRefs(from, to) {
   let n = 0;
   for (const o of Object.values(data.overlays)) {
     for (const it of o.items || []) {
-      if (it && it.kind === 'media') { if (it.file === from) { it.file = to; n++; } continue; }
+      if (it && it.kind === 'media') { const to2 = media.movedName(it.file, from, to); if (to2 !== null) { it.file = to2; n++; } continue; }
       if (it && it.overrides && widgets.exists(it.widget) && widgets.renameMediaIn(it.widget, it.overrides, from, to)) n++;
     }
   }

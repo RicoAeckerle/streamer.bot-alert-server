@@ -723,7 +723,9 @@
 
   // ================================================================ Daten
   let alerts = [];
-  let mediaFiles = [];
+  let mediaFiles = [];   // name = Pfad mit Ordner, folder = Ordner ('' = Hauptordner)
+  let mediaFolders = []; // [{ name, usedBy }]
+  let mediaExts = null;  // unterstützte Endungen
   let selected = null; // Name des gewählten Alerts, '__new' für neu
   let draft = null;
   let srv = null;
@@ -738,8 +740,238 @@
   async function loadMedia() {
     const r = await api('GET', '/api/media');
     mediaFiles = r.files;
+    mediaFolders = r.folders || [];
+    mediaExts = new Set(r.exts || []);
     renderMediaTable();
     if (draft) { renderMediaPick(); renderSoundPick(); }
+    // Der Server hat Verweise auf anderswo verschobene Dateien nachgezogen
+    if (r.healed) { await loadAlerts(); refreshDraft(); }
+  }
+  /** Gespeicherten Stand des offenen Alerts übernehmen, solange nichts Ungespeichertes da ist */
+  function refreshDraft() {
+    if (!draft || selected === '__new') return;
+    const fresh = alerts.find((a) => a.name === selected);
+    if (fresh && !(saveTargets.alerts.active() && saveTargets.alerts.diff().length)) {
+      draft = clone(fresh);
+      fillEditor();
+    }
+  }
+  const mediaChanged = async () => { await Promise.all([loadMedia(), loadAlerts()]); refreshDraft(); };
+
+  // ================================================================ Medien-Auswahl mit Ordnern
+  const fileBase = (n) => String(n || '').split('/').pop();
+  const fileDir = (n) => (String(n || '').includes('/') ? String(n).slice(0, String(n).lastIndexOf('/')) : '');
+  /** Ordnerbaum: { path, name, dirs: Map, files, all } – all = Dateien inkl. Unterordner */
+  function mediaTree(files, dirs = []) {
+    const mk = (path, name) => ({ path, name, dirs: new Map(), files: [], all: [] });
+    const root = mk('', '');
+    const chain = (folder) => {
+      const out = [root];
+      for (const seg of folder ? folder.split('/') : []) {
+        const cur = out[out.length - 1];
+        if (!cur.dirs.has(seg)) cur.dirs.set(seg, mk(cur.path ? `${cur.path}/${seg}` : seg, seg));
+        out.push(cur.dirs.get(seg));
+      }
+      return out;
+    };
+    const used = new Set(files.map((f) => f.folder));
+    mediaFolders.filter((d) => dirs === 'alle' || [...used].some((u) => `${u}/`.startsWith(`${d.name}/`))).forEach((d) => chain(d.name));
+    for (const f of files) {
+      const c = chain(f.folder);
+      c[c.length - 1].files.push(f);
+      c.forEach((n) => n.all.push(f));
+    }
+    return root;
+  }
+  const nDateien = (n) => `${n} ${n === 1 ? 'Datei' : 'Dateien'}`;
+  /** Ordner-Verweise („Raids/“) durch ihre Dateien ersetzen – gleiche Regel wie im Server */
+  function expandMedia(names, audio = false) {
+    return [...new Set(names.flatMap((n) => {
+      if (!n.endsWith('/')) return [n];
+      const all = mediaFiles.filter((f) => f.name.startsWith(n) && f.kind !== 'css');
+      const see = audio ? all.filter((f) => f.kind === 'audio') : all.filter((f) => f.kind !== 'audio');
+      return (see.length || audio ? see : all).map((f) => f.name);
+    }))];
+  }
+
+  /** Häkchenliste mit Ordnern (Alerts: Medien und Sounds). Wert = Dateien und ganze Ordner („Raids/“) */
+  function renderPick(box, files, chosen, empty) {
+    if (box._for !== selected) { box._for = selected; box._open = new Set(); box._q = ''; }
+    const sel = new Set(chosen);
+    const names = new Set(files.map((f) => f.name));
+    const root = mediaTree(files);
+    const dirs = new Set();
+    const collect = (n) => { for (const d of n.dirs.values()) { dirs.add(`${d.path}/`); collect(d); } };
+    collect(root);
+    const missing = chosen.filter((m) => !names.has(m) && !dirs.has(m));
+    if (!files.length && !missing.length) { box.innerHTML = empty; return; }
+    const file = (f) => `
+      <label data-find="${esc(f.name.toLowerCase())}">
+        <input type="checkbox" value="${esc(f.name)}" ${sel.has(f.name) ? 'checked' : ''}>
+        <span class="kind">${KIND_ICON[f.kind] || ''}</span>
+        <span class="nm">${esc(fileBase(f.name))}</span>
+        ${f.warning ? `<span class="warn-icon" title="${esc(f.warning)}">⚠️</span>` : ''}
+        <button type="button" class="play" data-name="${esc(f.name)}" data-src="${esc(f.src)}" data-kind="${f.kind}" title="In der Vorschau abspielen">▶</button>
+      </label>`;
+    const dir = (d) => `
+      <details class="mp-dir" data-dir="${esc(d.path)}">
+        <summary><span class="mp-tw"></span>📁 <span class="nm">${esc(d.name)}</span><small class="mp-n"></small>
+          <label class="mp-whole" title="Bei jedem Alert eine zufällige Datei aus diesem Ordner und seinen Unterordnern – auch später hinzugefügte"><input type="checkbox" value="${esc(d.path)}/" ${sel.has(`${d.path}/`) ? 'checked' : ''}> ganzer Ordner</label></summary>
+        <div class="mp-sub">${inner(d)}</div>
+      </details>`;
+    const inner = (n) => [...n.dirs.values()].map(dir).join('') + n.files.map(file).join('');
+    box.innerHTML = `${files.length > 8 ? `<input type="search" class="mp-q" placeholder="Suchen …" value="${esc(box._q)}">` : ''}
+      <div class="mp-list">${missing.map((m) => `
+        <label class="missing" title="${m.endsWith('/') ? 'Ordner ist leer oder existiert nicht mehr' : 'Datei existiert nicht mehr'}">
+          <input type="checkbox" value="${esc(m)}" checked>
+          <span class="kind">?</span><span class="nm">${esc(m)} (fehlt)</span>
+        </label>`).join('')}${inner(root)}</div>`;
+    syncPick(box);
+    filterPick(box);
+  }
+  /** Zähler je Ordner; ganzer Ordner gewählt = einzelne Dateien darin gesperrt */
+  function syncPick(box) {
+    $$('.mp-dir', box).forEach((d) => { // von außen nach innen
+      const whole = $(':scope > summary .mp-whole input', d);
+      const byParent = !!d.parentElement.closest('.mp-dir.whole');
+      if (byParent) whole.checked = false;
+      whole.disabled = byParent;
+      d.classList.toggle('whole', whole.checked || byParent);
+    });
+    $$('.mp-list label:not(.mp-whole) input', box).forEach((i) => {
+      const off = !!i.closest('.mp-dir.whole');
+      if (off) i.checked = false;
+      i.disabled = off;
+      i.closest('label').classList.toggle('off', off);
+    });
+    $$('.mp-dir', box).forEach((d) => {
+      const all = $$('.mp-sub label:not(.mp-whole) input', d);
+      const n = all.filter((i) => i.checked).length;
+      const sub = $$('.mp-sub .mp-whole input:checked', d).length;
+      const whole = $(':scope > summary .mp-whole input', d).checked;
+      const txt = $(':scope > summary .mp-n', d);
+      txt.textContent = d.classList.contains('whole') ? `${whole ? 'zufällig aus ' : ''}${nDateien(all.length)}`
+        : n || sub ? [n ? `${n} von ${all.length} gewählt` : '', sub ? `${sub} ${sub === 1 ? 'Unterordner' : 'Unterordner'} gewählt` : ''].filter(Boolean).join(' · ') : nDateien(all.length);
+      txt.classList.toggle('has', !!(n || sub || whole));
+      d._has = !!(n || sub || whole);
+    });
+  }
+  /** Suche über alle Ordner; ohne Suche: offen ist, was etwas Gewähltes enthält oder aufgeklappt wurde */
+  function filterPick(box, sel = 'label[data-find], .mp-row[data-find]') {
+    const q = (box._q || '').trim().toLowerCase();
+    $$(sel, box).forEach((l) => (l.hidden = !!q && !l.dataset.find.includes(q)));
+    $$('.mp-dir', box).forEach((d) => {
+      d.hidden = !!q && !$$(sel, d).some((l) => !l.hidden);
+      d.open = q ? !d.hidden : d._has || box._open.has(d.dataset.dir);
+    });
+  }
+  function wirePick(box) {
+    box._open = new Set();
+    box._q = '';
+    box.addEventListener('input', (e) => {
+      if (e.target.classList.contains('mp-q')) { e.stopPropagation(); box._q = e.target.value; filterPick(box); return; }
+      syncPick(box);
+    });
+    box.addEventListener('change', (e) => { if (e.target.classList.contains('mp-q')) e.stopPropagation(); });
+    box.addEventListener('click', (e) => {
+      const w = e.target.closest('.mp-whole');
+      if (w && e.target.tagName !== 'INPUT') { e.preventDefault(); $('input', w).click(); } // sonst klappt der Ordner um
+    });
+    box.addEventListener('toggle', (e) => {
+      const d = e.target;
+      if (!d.classList || !d.classList.contains('mp-dir') || box._q) return;
+      if (d.open) box._open.add(d.dataset.dir); else box._open.delete(d.dataset.dir);
+    }, true);
+  }
+  /** Gewähltes; die bisherige Reihenfolge bleibt (sonst sähe eine Umsortierung wie eine Änderung aus) */
+  function readPick(box, before = []) {
+    const on = $$('.mp-list input:checked', box).map((i) => i.value);
+    return [...before.filter((n) => on.includes(n)), ...on.filter((n) => !before.includes(n))];
+  }
+
+  /** Auswahlfenster für ein einzelnes Medium; liefert den Namen, '' für „keine“ oder null bei Abbruch */
+  let pickDone = null;
+  function pickMediaFile({ title = 'Medium auswählen', files, value = '', none = false }) {
+    const box = $('#pickList');
+    box._open = new Set();
+    box._q = '';
+    $('#pickTitle').textContent = title;
+    $('#pickSearch').value = '';
+    $('#pickSearch').hidden = files.length <= 8;
+    const row = (f) => `<div class="mp-row${f.name === value ? ' active' : ''}" tabindex="0" role="button" data-pick="${esc(f.name)}" data-find="${esc(f.name.toLowerCase())}">
+        ${f.kind === 'image' ? `<img class="mp-thumb" src="${esc(f.src)}" loading="lazy" alt="">` : `<span class="mp-thumb">${KIND_ICON[f.kind] || ''}</span>`}
+        <span class="nm">${esc(fileBase(f.name))}</span><small>${fmtSize(f.size)}</small>
+        <button type="button" class="btn small sec" data-look="${esc(f.name)}" title="Ansehen / anhören">▶</button></div>`;
+    const inner = (n) => [...n.dirs.values()].map((d) => `<details class="mp-dir" data-dir="${esc(d.path)}"><summary><span class="mp-tw"></span>📁 <span class="nm">${esc(d.name)}</span><small class="mp-n">${nDateien(d.all.length)}</small></summary><div class="mp-sub">${inner(d)}</div></details>`).join('') + n.files.map(row).join('');
+    box.innerHTML = (none ? `<div class="mp-row${value ? '' : ' active'}" tabindex="0" role="button" data-pick="" data-find="">– keine –</div>` : '')
+      + (files.length ? inner(mediaTree(files)) : '<p class="hint">Keine passenden Dateien – im Tab Medien hochladen.</p>');
+    $$('.mp-dir', box).forEach((d) => (d._has = `${value}`.startsWith(`${d.dataset.dir}/`)));
+    filterPick(box);
+    $('#pickDialog').showModal();
+    const act = $('.mp-row.active', box);
+    if (act) act.scrollIntoView({ block: 'center' });
+    return new Promise((resolve) => { pickDone = resolve; });
+  }
+  const pickClose = (v) => { const f = pickDone; pickDone = null; if ($('#pickDialog').open) $('#pickDialog').close(); if (f) f(v); };
+  $('#pickClose').onclick = () => pickClose(null);
+  $('#pickDialog').addEventListener('close', () => pickClose(null));
+  $('#pickDialog').addEventListener('click', (e) => { if (e.target.id === 'pickDialog') pickClose(null); });
+  $('#pickSearch').addEventListener('input', (e) => { $('#pickList')._q = e.target.value; filterPick($('#pickList')); });
+  $('#pickList').addEventListener('toggle', (e) => {
+    const box = $('#pickList');
+    if (box._q || !e.target.dataset) return;
+    if (e.target.open) box._open.add(e.target.dataset.dir); else box._open.delete(e.target.dataset.dir);
+  }, true);
+  $('#pickList').addEventListener('click', (e) => {
+    const look = e.target.closest('[data-look]');
+    if (look) { const f = mediaFiles.find((x) => x.name === look.dataset.look); if (f) openMediaDialog(f); return; }
+    const r = e.target.closest('[data-pick]');
+    if (r) pickClose(r.dataset.pick);
+  });
+  $('#pickList').addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-pick]')) { e.preventDefault(); pickClose(e.target.dataset.pick); }
+  });
+  /** Feld für ein einzelnes Medium: verstecktes Eingabefeld + Knopf, der das Auswahlfenster öffnet */
+  const MEDIA_ALL = ['image', 'video', 'audio', 'html'];
+  function mediaField(id, attrs, value, accept = null, none = true) {
+    return `<span class="mp-one" data-accept="${(accept || MEDIA_ALL).join(',')}" ${none ? 'data-none="1"' : ''}><input type="hidden" id="${id}" ${attrs} value="${esc(value)}"><button type="button" class="mp-btn">${mediaFieldText(value, accept)}</button></span>`;
+  }
+  function mediaFieldText(value, accept) {
+    if (!value) return '<span class="nm hint">– keine –</span><span>▾</span>';
+    const f = mediaFiles.find((m) => m.name === value);
+    const note = !f ? ' <b class="warn-text">(Datei fehlt)</b>' : !(accept || MEDIA_ALL).includes(f.kind) ? ' <b class="warn-text">(passt nicht)</b>' : '';
+    return `<span>${f ? KIND_ICON[f.kind] || '' : '⚠️'}</span><span class="nm">${esc(fileBase(value))}${note}${fileDir(value) ? `<small>📁 ${esc(fileDir(value))}</small>` : ''}</span><span>▾</span>`;
+  }
+  document.addEventListener('click', async (e) => {
+    const b = e.target.closest('.mp-btn');
+    if (!b) return;
+    e.preventDefault();
+    const wrap = b.closest('.mp-one');
+    const inp = $('input', wrap);
+    const accept = wrap.dataset.accept.split(',');
+    const v = await pickMediaFile({ files: mediaFiles.filter((f) => accept.includes(f.kind)), value: inp.value, none: !!wrap.dataset.none });
+    if (v === null || v === inp.value) return;
+    inp.value = v;
+    b.innerHTML = mediaFieldText(v, accept);
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    inp.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+
+  /** Rückfrage mit eigenen Knöpfen; liefert { value, all } – value null = abgebrochen */
+  function askDialog({ title, text, buttons, all = '' }) {
+    const d = $('#askDialog');
+    $('#askTitle').textContent = title;
+    $('#askText').textContent = text;
+    $('#askAllRow').hidden = !all;
+    $('#askAllText').textContent = all;
+    $('#askAll').checked = false;
+    $('#askButtons').innerHTML = buttons.map(([v, l, cls]) => `<button type="button" class="btn ${cls || ''}" data-v="${esc(v)}">${esc(l)}</button>`).join('');
+    d.showModal();
+    return new Promise((resolve) => {
+      let value = null;
+      $('#askButtons').onclick = (e) => { const b = e.target.closest('[data-v]'); if (b) { value = b.dataset.v; d.close(); } };
+      d.onclose = () => resolve({ value, all: $('#askAll').checked });
+    });
   }
 
   // ================================================================ Alert-Ziele
@@ -1077,7 +1309,7 @@
     }
   }
   $('#layoutEditBtn').onclick = () => showForPositioning(false);
-  const htmlSelected = () => $$('#fMedia input:checked').some((i) => (mediaFiles.find((f) => f.name === i.value) || {}).kind === 'html');
+  const htmlSelected = () => expandMedia(readPick($('#fMedia'))).some((n) => (mediaFiles.find((f) => f.name === n) || {}).kind === 'html');
   function updateHtmlRow() {
     $('#htmlParamsRow').hidden = !(htmlSelected() || (draft && draft.htmlParams));
   }
@@ -1229,9 +1461,9 @@
     draft.volume = parseInt($('#fVolume').value, 10);
     draft.duration = parseFloat(String($('#fDuration').value).replace(',', '.')) || info.defaultDuration || 6;
     draft.htmlParams = $('#fHtmlParams').value.trim();
-    draft.media = $$('#fMedia input:checked').map((i) => i.value);
+    draft.media = readPick($('#fMedia'), draft.media);
     draft.mediaMuted = $('#fMediaMuted').checked;
-    draft.sounds = $$('#fSounds input:checked').map((i) => i.value);
+    draft.sounds = readPick($('#fSounds'), draft.sounds);
     draft.soundVolume = parseInt($('#fSoundVolume').value, 10);
     draft.endWith = ($('#endAsk input[name=endWith]:checked') || {}).value || '';
     draft.source = $('#fSource').value;
@@ -1262,26 +1494,11 @@
     }
   });
 
+  wirePick($('#fMedia'));
+  wirePick($('#fSounds'));
   function renderMediaPick() {
-    const box = $('#fMedia');
-    const names = new Set(mediaFiles.map((f) => f.name));
-    const missing = (draft.media || []).filter((m) => !names.has(m));
-    if (!mediaFiles.length && !missing.length) {
-      box.innerHTML = '<span class="hint">Noch keine Medien – im Tab <a href="#media">Medien</a> hochladen.</span>';
-      return;
-    }
-    box.innerHTML = mediaFiles.filter((f) => f.kind !== 'css').map((f) => `
-      <label>
-        <input type="checkbox" value="${esc(f.name)}" ${draft.media.includes(f.name) ? 'checked' : ''}>
-        <span class="kind">${KIND_ICON[f.kind] || ''}</span>
-        <span class="nm">${esc(f.name)}</span>
-        ${f.warning ? `<span class="warn-icon" title="${esc(f.warning)}">⚠️</span>` : ''}
-        <button type="button" class="play" data-name="${esc(f.name)}" data-src="${esc(f.src)}" data-kind="${f.kind}" title="Datei in der Vorschau abspielen">▶</button>
-      </label>`).join('') + missing.map((m) => `
-      <label class="missing" title="Datei existiert nicht mehr">
-        <input type="checkbox" value="${esc(m)}" checked>
-        <span class="kind">?</span><span class="nm">${esc(m)} (fehlt)</span>
-      </label>`).join('');
+    renderPick($('#fMedia'), mediaFiles.filter((f) => f.kind !== 'css'), draft.media || [],
+      '<span class="hint">Noch keine Medien – im Tab <a href="#media">Medien</a> hochladen.</span>');
     updateHtmlRow();
   }
   $('#fMedia').addEventListener('click', (e) => {
@@ -1299,25 +1516,8 @@
 
   // ---------------- Zusätzlicher Sound (parallel zum Medium) und Ende-Regel
   function renderSoundPick() {
-    const box = $('#fSounds');
-    const audio = mediaFiles.filter((f) => f.kind === 'audio');
-    const names = new Set(audio.map((f) => f.name));
-    const missing = (draft.sounds || []).filter((m) => !names.has(m));
-    if (!audio.length && !missing.length) {
-      box.innerHTML = '<span class="hint">Noch keine Ton-Dateien (mp3, ogg, wav …) – im Tab <a href="#media">Medien</a> hochladen.</span>';
-    } else {
-      box.innerHTML = audio.map((f) => `
-        <label>
-          <input type="checkbox" value="${esc(f.name)}" ${draft.sounds.includes(f.name) ? 'checked' : ''}>
-          <span class="kind">${KIND_ICON.audio}</span>
-          <span class="nm">${esc(f.name)}</span>
-          <button type="button" class="play" data-src="${esc(f.src)}" title="Sound in der Vorschau abspielen">▶</button>
-        </label>`).join('') + missing.map((m) => `
-        <label class="missing" title="Datei existiert nicht mehr">
-          <input type="checkbox" value="${esc(m)}" checked>
-          <span class="kind">?</span><span class="nm">${esc(m)} (fehlt)</span>
-        </label>`).join('');
-    }
+    renderPick($('#fSounds'), mediaFiles.filter((f) => f.kind === 'audio'), draft.sounds || [],
+      '<span class="hint">Noch keine Ton-Dateien (mp3, ogg, wav …) – im Tab <a href="#media">Medien</a> hochladen.</span>');
     updateSoundOpts();
   }
   $('#fSounds').addEventListener('click', (e) => {
@@ -1349,8 +1549,13 @@
   let lengthRun = 0;
   async function updateSoundOpts() {
     if (!draft) return;
-    const sounds = $$('#fSounds input:checked').map((i) => i.value);
-    const media = $$('#fMedia input:checked').map((i) => i.value);
+    const LIM = 12; // bei ganzen Ordnern nicht jede Datei laden
+    const allSounds = expandMedia(readPick($('#fSounds')), true);
+    const picked = readPick($('#fMedia'));
+    const allMedia = expandMedia(picked);
+    const sounds = allSounds.slice(0, LIM);
+    const media = allMedia.slice(0, LIM);
+    const more = allSounds.length > LIM || allMedia.length > LIM;
     $('#soundOpts').hidden = !sounds.length;
     if (!sounds.length) return;
     const run = ++lengthRun;
@@ -1372,14 +1577,14 @@
     }));
     if (run !== lengthRun || !draft) return;
     const tol = info.endTolerance || 2;
-    let ask = false;
+    let ask = more;
     for (const m of mediaLen) for (const so of soundLen) {
       if (!(Number.isFinite(m.v) && Number.isFinite(so.v)) || Math.abs(m.v - so.v) > tol) ask = true;
     }
-    const chip = (x) => `<span class="len">${esc(x.n)}: <b>${fmtSec(x.v)}</b>${x.note && x.note !== 'fehlt' ? ` <small>(${esc(x.note)})</small>` : ''}${x.note === 'fehlt' ? ' <small>(fehlt)</small>' : ''}</span>`;
+    const chip = (x) => `<span class="len" title="${esc(x.n)}">${esc(fileBase(x.n))}: <b>${fmtSec(x.v)}</b>${x.note && x.note !== 'fehlt' ? ` <small>(${esc(x.note)})</small>` : ''}${x.note === 'fehlt' ? ' <small>(fehlt)</small>' : ''}</span>`;
     $('#endInfo').innerHTML = `
-      <div class="row"><b>Medium</b>${mediaLen.map(chip).join('')}</div>
-      <div class="row"><b>Sound</b>${soundLen.map(chip).join('')}</div>
+      <div class="row"><b>Medium</b>${mediaLen.map(chip).join('')}${allMedia.length > LIM ? `<small>und ${allMedia.length - LIM} weitere</small>` : ''}</div>
+      <div class="row"><b>Sound</b>${soundLen.map(chip).join('')}${allSounds.length > LIM ? `<small>und ${allSounds.length - LIM} weitere</small>` : ''}</div>
       ${ask ? '' : `<div class="row same">✓ Gleich lang (± ${tol} s) – es zählt das Längere, keine Auswahl nötig.</div>`}`;
     const chosen = ($('#endAsk input[name=endWith]:checked') || {}).value || '';
     $('#endAsk').hidden = !ask;
@@ -1744,65 +1949,201 @@
   });
 
   // ================================================================ Medien
+  const MOPEN_KEY = 'alertServer.mediaOpen';
+  let mediaOpen = new Set();
+  try { mediaOpen = new Set(JSON.parse(localStorage.getItem(MOPEN_KEY) || '[]')); } catch (_) { /* egal */ }
+  const mediaSel = new Set(); // angehakte Dateien
+  const keepOpen = () => { try { localStorage.setItem(MOPEN_KEY, JSON.stringify([...mediaOpen])); } catch (_) { /* egal */ } };
+  const openPath = (folder) => { let acc = ''; for (const seg of folder ? folder.split('/') : []) { acc = acc ? `${acc}/${seg}` : seg; mediaOpen.add(acc); } keepOpen(); };
+  const folderOptions = (extra = '') => `<option value="">📁 Hauptordner</option>${mediaFolders.map((d) => `<option value="${esc(d.name)}">${'\u00a0\u00a0'.repeat(d.name.split('/').length)}📁 ${esc(d.name)}</option>`).join('')}${extra}`;
+
   function renderMediaTable() {
     $('#uploadLimit').textContent = `Video, Sound, Bild, HTML oder CSS (für Widgets) · max. ${info.maxUploadMb} MB pro Datei · für Transparenz: WebM (VP9 mit Alpha)`;
-    $('#mediaEmpty').hidden = mediaFiles.length > 0;
-    $('#mediaTable').innerHTML = mediaFiles.map((f) => {
+    const names = new Set(mediaFiles.map((f) => f.name));
+    [...mediaSel].forEach((n) => { if (!names.has(n)) mediaSel.delete(n); });
+    const keep = (sel, extra) => { const v = sel.value; sel.innerHTML = folderOptions(extra); sel.value = v; if (sel.selectedIndex < 0) sel.value = ''; };
+    keep($('#upTarget'));
+    keep($('#mediaMoveTo'), '<option value="/neu">➕ Neuer Ordner …</option>');
+    $('#mediaEmpty').hidden = mediaFiles.length + mediaFolders.length > 0;
+    const chips = (f) => {
+      const c = [
+        ...f.usedBy.map((n) => `<span class="chip">${esc(n)}</span>`),
+        ...(f.usedByFolder || []).map((n) => `<span class="chip" title="Der Alert nutzt den ganzen Ordner">📁 ${esc(n)}</span>`),
+        ...(f.usedByWidgets || []).map((n) => `<span class="chip chip-w" title="Widget-Einstellung">🧩 ${esc(n)}</span>`),
+        ...(f.usedByOverlays || []).map((n) => `<span class="chip chip-w" title="Medium im Overlay">🎞️ ${esc(n)}</span>`),
+        ...(f.usedByViews || []).map((n) => `<span class="chip chip-w" title="Webansicht">📱 ${esc(n)}</span>`),
+      ];
+      return c.length ? c.join(' ') : '<span class="hint">–</span>';
+    };
+    const fileRow = (f, depth) => {
       let thumb;
-      if (f.kind === 'video') thumb = `<video class="thumb checker" src="${esc(f.src)}#t=0.5" preload="metadata" muted></video>`;
-      else if (f.kind === 'image') thumb = `<img class="thumb checker" src="${esc(f.src)}" loading="lazy" alt="">`;
+      if (f.kind === 'video') thumb = `<video class="thumb checker" data-src="${esc(f.src)}#t=0.5" preload="metadata" muted></video>`;
+      else if (f.kind === 'image') thumb = `<img class="thumb checker" data-src="${esc(f.src)}" alt="" draggable="false">`;
       else thumb = `<div class="thumb audio">${f.kind === 'html' ? '🧩' : f.kind === 'css' ? '🎨' : '🔊'}</div>`;
-      return `<tr data-name="${esc(f.name)}">
-        <td data-act="view">${thumb}</td>
-        <td><b>${esc(f.name)}</b>${f.warning ? `<br><span class="warn-icon">⚠️ ${esc(f.warning)}</span>` : ''}</td>
+      return `<tr class="file" draggable="true" data-name="${esc(f.name)}" data-parent="${esc(f.folder)}" style="--d:${depth}">
+        <td class="sel"><input type="checkbox" data-sel="${esc(f.name)}" ${mediaSel.has(f.name) ? 'checked' : ''} title="Auswählen"></td>
+        <td class="ind" data-act="view">${thumb}</td>
+        <td><b>${esc(fileBase(f.name))}</b>${f.folder ? `<br><small class="mp-path">📁 ${esc(f.folder)}</small>` : ''}${f.warning ? `<br><span class="warn-icon">⚠️ ${esc(f.warning)}</span>` : ''}</td>
         <td>${fmtSize(f.size)}</td>
-        <td>${f.usedBy.length || (f.usedByWidgets || []).length || (f.usedByOverlays || []).length ? [...f.usedBy.map((n) => `<span class="chip">${esc(n)}</span>`), ...(f.usedByWidgets || []).map((n) => `<span class="chip chip-w" title="Widget-Einstellung">🧩 ${esc(n)}</span>`), ...(f.usedByOverlays || []).map((n) => `<span class="chip chip-w" title="Medium im Overlay">🎞️ ${esc(n)}</span>`)].join(' ') : '<span class="hint">–</span>'}</td>
+        <td>${chips(f)}</td>
         <td class="actions">
           <button class="btn small sec" data-act="view">▶</button>
           <button class="btn small sec" data-act="rename">Umbenennen</button>
           <button class="btn small danger" data-act="delete">Löschen</button>
         </td>
       </tr>`;
-    }).join('');
+    };
+    const dirRow = (d, depth) => {
+      const u = (mediaFolders.find((x) => x.name === d.path) || {}).usedBy || [];
+      return `<tr class="dir" draggable="true" data-dir="${esc(d.path)}" data-parent="${esc(fileDir(d.path))}" style="--d:${depth}">
+        <td class="sel"><input type="checkbox" data-seldir="${esc(d.path)}" ${d.all.length ? '' : 'disabled'} title="Alle Dateien in diesem Ordner auswählen"></td>
+        <td class="ind" colspan="2" data-act="toggle"><span class="mp-tw"></span>📁 <b>${esc(d.name)}</b> <small>${d.all.length ? nDateien(d.all.length) : 'leer'}</small></td>
+        <td>${d.all.length ? fmtSize(d.all.reduce((n, f) => n + f.size, 0)) : ''}</td>
+        <td>${u.length ? u.map((n) => `<span class="chip" title="Der Alert nutzt den ganzen Ordner">${esc(n)}</span>`).join(' ') : ''}</td>
+        <td class="actions">
+          <button class="btn small sec" data-act="upload" title="Dateien in diesen Ordner hochladen">⬆</button>
+          <button class="btn small sec" data-act="newdir" title="Unterordner anlegen">＋📁</button>
+          <button class="btn small sec" data-act="renamedir">Umbenennen</button>
+          <button class="btn small danger" data-act="deletedir" ${d.all.length ? 'disabled title="Nur leere Ordner lassen sich löschen"' : ''}>Löschen</button>
+        </td>
+      </tr>`;
+    };
+    const rows = (n, depth) => [...n.dirs.values()].map((d) => dirRow(d, depth) + rows(d, depth + 1)).join('') + n.files.map((f) => fileRow(f, depth)).join('');
+    const root = mediaTree(mediaFiles, 'alle');
+    $('#mediaTable').innerHTML = (mediaFolders.length ? `<tr class="dir root" data-dir=""><td></td><td colspan="5">📁 <b>Hauptordner</b> <small>Dateien oder Ordner hierher ziehen, um sie aus einem Ordner herauszuholen</small></td></tr>` : '') + rows(root, 0);
+    mediaVisibility();
   }
+  /** Zeilen nach aufgeklappten Ordnern bzw. Suche zeigen; Vorschaubilder erst laden, wenn sie zu sehen sind */
+  function mediaVisibility() {
+    const q = $('#mediaSearch').value.trim().toLowerCase();
+    $('#mediaTable').classList.toggle('searching', !!q);
+    const shown = (folder) => { let acc = ''; for (const seg of folder ? folder.split('/') : []) { acc = acc ? `${acc}/${seg}` : seg; if (!mediaOpen.has(acc)) return false; } return true; };
+    let hits = 0;
+    $$('#mediaTable tr').forEach((tr) => {
+      const isDir = tr.classList.contains('dir');
+      tr.hidden = q ? isDir || !tr.dataset.name.toLowerCase().includes(q) : !shown(tr.dataset.parent || '');
+      if (isDir) tr.classList.toggle('open', mediaOpen.has(tr.dataset.dir));
+      if (!tr.hidden) { hits++; $$('[data-src]', tr).forEach((m) => { m.src = m.dataset.src; m.removeAttribute('data-src'); }); }
+    });
+    $('#mediaNoHit').hidden = !q || hits > 0;
+    mediaBulk();
+  }
+  function mediaBulk() {
+    $('#mediaBulk').hidden = !mediaSel.size;
+    $('#mediaBulkN').textContent = `${mediaSel.size} ausgewählt`;
+    $$('#mediaTable [data-seldir]').forEach((i) => {
+      const all = mediaFiles.filter((f) => f.name.startsWith(`${i.dataset.seldir}/`));
+      const n = all.filter((f) => mediaSel.has(f.name)).length;
+      i.checked = n > 0 && n === all.length;
+      i.indeterminate = n > 0 && n < all.length;
+    });
+  }
+  $('#mediaSearch').addEventListener('input', mediaVisibility);
+  $('#mediaTable').addEventListener('change', (e) => {
+    const t = e.target;
+    if (t.dataset.sel !== undefined) { if (t.checked) mediaSel.add(t.dataset.sel); else mediaSel.delete(t.dataset.sel); }
+    if (t.dataset.seldir !== undefined) {
+      mediaFiles.filter((f) => f.name.startsWith(`${t.dataset.seldir}/`)).forEach((f) => { if (t.checked) mediaSel.add(f.name); else mediaSel.delete(f.name); });
+      $$('#mediaTable [data-sel]').forEach((i) => (i.checked = mediaSel.has(i.dataset.sel)));
+    }
+    mediaBulk();
+  });
+  $('#mediaUnsel').onclick = () => { mediaSel.clear(); $$('#mediaTable [data-sel]').forEach((i) => (i.checked = false)); mediaBulk(); };
+
+  /** Ordner anlegen (Name per Rückfrage); gibt den Pfad zurück oder null */
+  async function newFolder(parent = '') {
+    const n = prompt(parent ? `Neuer Unterordner in „${parent}“:` : 'Neuer Ordner (mit „/“ auch gleich Unterordner, z. B. Raids/Gross):');
+    if (!n || !n.trim()) return null;
+    const r = await api('POST', '/api/media/folder', { action: 'create', name: parent ? `${parent}/${n}` : n, strict: true });
+    openPath(fileDir(r.name));
+    return r.name;
+  }
+  async function moveMedia(names, folder) {
+    names = names.filter((n) => fileDir(n) !== folder);
+    if (!names.length) return;
+    const r = await api('POST', '/api/media/move', { names, folder });
+    openPath(folder);
+    mediaSel.clear();
+    await mediaChanged();
+    if (r.moved.length) toast(`${nDateien(r.moved.length)} nach „${folder || 'Hauptordner'}“ verschoben – Verweise wurden angepasst`);
+    r.failed.slice(0, 5).forEach((x) => toast(`${fileBase(x.name)}: ${x.error}`, 'err', 8000));
+  }
+  async function moveFolder(from, parent) {
+    if (fileDir(from) === parent || from === parent) return;
+    const r = await api('POST', '/api/media/folder', { action: 'rename', from, to: [parent, fileBase(from)].filter(Boolean).join('/') });
+    openPath(parent);
+    await mediaChanged();
+    toast(`Ordner verschoben: ${r.name} – Verweise wurden angepasst`);
+  }
+  $('#mediaNewDir').onclick = async () => { try { if (await newFolder()) await loadMedia(); } catch (e) { fail(e); } };
+  $('#mediaMove').onclick = async () => {
+    try {
+      let to = $('#mediaMoveTo').value;
+      if (to === '/neu') { to = await newFolder(); if (!to) return; }
+      const names = [...mediaSel];
+      if (names.every((n) => fileDir(n) === to)) return toast('Die Auswahl liegt schon in diesem Ordner', 'warn');
+      await moveMedia(names, to);
+    } catch (e) { fail(e); }
+  };
 
   $('#mediaTable').addEventListener('click', async (e) => {
     const el = e.target.closest('[data-act]');
     if (!el) return;
-    const name = el.closest('tr').dataset.name;
-    const f = mediaFiles.find((x) => x.name === name);
-    if (!f) return;
     const act = el.dataset.act;
-    if (act === 'view') return openMediaDialog(f);
+    const tr = el.closest('tr');
+    const dir = tr.dataset.dir;
     try {
+      if (dir !== undefined) {
+        if (act === 'toggle') {
+          if (mediaOpen.has(dir)) mediaOpen.delete(dir); else mediaOpen.add(dir);
+          keepOpen();
+          return mediaVisibility();
+        }
+        if (act === 'upload') { $('#upTarget').value = dir; return $('#fileInput').click(); }
+        if (act === 'newdir') { const n = await newFolder(dir); if (!n) return; }
+        if (act === 'renamedir') {
+          const to = prompt('Neuer Name des Ordners:', fileBase(dir));
+          if (!to || !to.trim() || to === fileBase(dir)) return;
+          const r = await api('POST', '/api/media/folder', { action: 'rename', from: dir, to: [fileDir(dir), to].filter(Boolean).join('/') });
+          mediaOpen = new Set([...mediaOpen].map((p) => (p === dir || p.startsWith(`${dir}/`) ? r.name + p.slice(dir.length) : p)));
+          keepOpen();
+          toast(`Ordner umbenannt in „${r.name}“ – Verweise wurden angepasst`);
+        }
+        if (act === 'deletedir') {
+          const u = (mediaFolders.find((x) => x.name === dir) || {}).usedBy || [];
+          if (!confirm(`Leeren Ordner „${dir}“ löschen?${u.length ? `\n\nEr ist als ganzer Ordner gewählt in: ${u.join(', ')} – wird dort entfernt.` : ''}`)) return;
+          await api('POST', '/api/media/folder', { action: 'delete', name: dir });
+          toast(`Ordner „${dir}“ gelöscht`);
+        }
+        return await mediaChanged();
+      }
+      const name = tr.dataset.name;
+      const f = mediaFiles.find((x) => x.name === name);
+      if (!f) return;
+      if (act === 'view') return openMediaDialog(f);
+      const wu = f.usedByWidgets || [];
+      const ou = f.usedByOverlays || [];
+      const vu = f.usedByViews || [];
       if (act === 'rename') {
-        const to = prompt('Neuer Dateiname:', f.name);
-        if (!to || to === f.name) return;
-        const r = await api('POST', '/api/media/rename', { from: f.name, to });
-        toast(`Umbenannt in „${r.name}“${f.usedBy.length || (f.usedByWidgets || []).length ? ' – Verweise in Alerts und Widget-Einstellungen wurden angepasst' : ''}`);
+        const to = prompt('Neuer Dateiname:', fileBase(f.name));
+        if (!to || to === fileBase(f.name)) return;
+        const r = await api('POST', '/api/media/rename', { from: f.name, to: [f.folder, to].filter(Boolean).join('/') });
+        toast(`Umbenannt in „${r.name}“${f.usedBy.length || wu.length || ou.length || vu.length ? ' – Verweise wurden angepasst' : ''}`);
       } else if (act === 'delete') {
-        const wu = f.usedByWidgets || [];
-        const ou = f.usedByOverlays || [];
         let msg = `„${f.name}“ wirklich löschen?`;
-        if (f.usedBy.length || wu.length || ou.length) {
+        if (f.usedBy.length || wu.length || ou.length || vu.length) {
           msg = `„${f.name}“ wird verwendet:`;
           if (f.usedBy.length) msg += `\n• Alerts: ${f.usedBy.join(', ')} – die Datei wird dort entfernt`;
           if (ou.length) msg += `\n• Overlays: ${ou.join(', ')} – das Medium wird dort entfernt`;
           if (wu.length) msg += `\n• Widget-Einstellungen:\n  - ${wu.join('\n  - ')}\n  (der Name bleibt dort stehen, das Feld zeigt dann „Datei fehlt“)`;
+          if (vu.length) msg += `\n• Webansichten:\n  - ${vu.join('\n  - ')}\n  (der Name bleibt dort stehen)`;
           msg += '\n\nTrotzdem löschen?';
         }
         if (!confirm(msg)) return;
         await api('POST', '/api/media/delete', { name: f.name });
         toast(`„${f.name}“ gelöscht`);
       }
-      await Promise.all([loadMedia(), loadAlerts()]);
-      if (draft && selected !== '__new') {
-        const fresh = alerts.find((a) => a.name === selected);
-        if (fresh && !(saveTargets.alerts.active() && saveTargets.alerts.diff().length)) {
-          draft = clone(fresh);
-          fillEditor();
-        }
-      }
+      await mediaChanged();
     } catch (err) { fail(err); }
   });
 
@@ -1832,14 +2173,72 @@
   $('#mediaDialog').addEventListener('close', () => ($('#mediaDialogBody').innerHTML = ''));
 
   // ---------------- Upload
+  // Ziehen auf die Seite: Dateien/Ordner vom PC hochladen, Zeilen der Tabelle verschieben
+  const DRAG = 'application/x-alert-media';
   const dz = $('#dropzone');
-  ['dragenter', 'dragover'].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add('over'); }));
-  ['dragleave', 'drop'].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove('over'); }));
-  dz.addEventListener('drop', (e) => uploadFiles([...e.dataTransfer.files]));
-  $('#fileInput').addEventListener('change', (e) => {
-    uploadFiles([...e.target.files]);
-    e.target.value = '';
+  const mtab = $('#tab-media');
+  const dropDir = (e) => { const tr = e.target.closest('#mediaTable tr'); return tr ? tr.dataset.dir ?? tr.dataset.parent : null; };
+  function markDrop(e) {
+    const own = e && e.dataTransfer.types.includes(DRAG);
+    const dir = e ? dropDir(e) : null;
+    $$('#mediaTable tr.dir').forEach((tr) => tr.classList.toggle('over', dir !== null && tr.dataset.dir === dir));
+    dz.classList.toggle('over', !!e && !own && dir === null);
+  }
+  mtab.addEventListener('dragstart', (e) => {
+    const tr = e.target.closest && e.target.closest('#mediaTable tr');
+    if (!tr) return;
+    const names = tr.dataset.name ? (mediaSel.has(tr.dataset.name) ? [...mediaSel] : [tr.dataset.name]) : [];
+    e.dataTransfer.setData(DRAG, JSON.stringify({ names, dir: tr.dataset.dir }));
+    e.dataTransfer.effectAllowed = 'move';
   });
+  mtab.addEventListener('dragover', (e) => { e.preventDefault(); markDrop(e); });
+  mtab.addEventListener('dragleave', (e) => { if (!mtab.contains(e.relatedTarget)) markDrop(null); });
+  mtab.addEventListener('dragend', () => markDrop(null));
+  mtab.addEventListener('drop', async (e) => {
+    e.preventDefault();
+    const dir = dropDir(e);
+    markDrop(null);
+    try {
+      const own = e.dataTransfer.getData(DRAG);
+      if (own) {
+        if (dir === null) return;
+        const d = JSON.parse(own);
+        if (d.dir) await moveFolder(d.dir, dir); else await moveMedia(d.names, dir);
+        return;
+      }
+      const list = await dropEntries(e.dataTransfer);
+      await uploadFiles(list, dir ?? $('#upTarget').value);
+    } catch (err) { fail(err); }
+  });
+  /** Gezogene Dateien und Ordner (mit Unterordnern) als [{ file, rel }] – die Einträge müssen vor dem ersten await geholt werden */
+  async function dropEntries(dt) {
+    const plain = [...dt.files].map((file) => ({ file, rel: file.name }));
+    const entries = [...(dt.items || [])].filter((i) => i.kind === 'file').map((i) => (i.webkitGetAsEntry ? i.webkitGetAsEntry() : null));
+    if (!entries.length || entries.some((x) => !x)) return plain;
+    const out = [];
+    const walk = async (en, prefix) => {
+      if (en.isFile) {
+        const file = await new Promise((ok, no) => en.file(ok, no));
+        out.push({ file, rel: prefix + file.name });
+        return;
+      }
+      const reader = en.createReader();
+      for (;;) { // liefert höchstens 100 Einträge auf einmal
+        const part = await new Promise((ok, no) => reader.readEntries(ok, no));
+        if (!part.length) break;
+        for (const x of part) await walk(x, `${prefix}${en.name}/`);
+      }
+    };
+    for (const en of entries) await walk(en, '');
+    return out;
+  }
+  for (const id of ['#fileInput', '#dirInput']) {
+    $(id).addEventListener('change', (e) => {
+      const list = [...e.target.files].map((file) => ({ file, rel: file.webkitRelativePath || file.name }));
+      e.target.value = '';
+      uploadFiles(list, $('#upTarget').value).catch(fail);
+    });
+  }
   // Dateien versehentlich irgendwo anders fallen lassen -> nicht im Browser öffnen
   window.addEventListener('dragover', (e) => e.preventDefault());
   window.addEventListener('drop', (e) => e.preventDefault());
@@ -1863,25 +2262,37 @@
     });
   }
 
-  async function uploadFiles(files) {
-    const list = $('#uploadList');
+  /** list = [{ file, rel }] (rel = Pfad im hochgeladenen Ordner), target = Zielordner */
+  async function uploadFiles(list, target = '') {
+    const ul = $('#uploadList');
+    const line = (html) => { const li = document.createElement('li'); li.innerHTML = html; ul.prepend(li); return li; };
+    list = list.filter((x) => !x.rel.split('/').some((seg) => seg.startsWith('.') || /^(thumbs\.db|desktop\.ini|__macosx)$/i.test(seg)));
+    const extOk = (n) => !mediaExts || !mediaExts.size || mediaExts.has((/\.[^.]+$/.exec(n) || [''])[0].toLowerCase());
+    const wrong = list.filter((x) => !extOk(x.rel));
+    list = list.filter((x) => extOk(x.rel));
     const uploaded = [];
-    for (const file of files) {
-      const li = document.createElement('li');
-      li.innerHTML = `<span>${esc(file.name)} <small>(${fmtSize(file.size)})</small></span><progress max="1" value="0"></progress><span class="st">wartet</span>`;
-      list.prepend(li);
+    let skipped = 0;
+    let rule = null; // „für alle weiteren“: ersetzen | überspringen
+    const jobs = list.map((x) => ({ ...x, li: line(`<span>${esc(x.rel)} <small>(${fmtSize(x.file.size)})</small></span><progress max="1" value="0"></progress><span class="st">wartet</span>`) }));
+    for (const { file, rel, li } of jobs) {
       const st = $('.st', li);
       const bar = $('progress', li);
       const setSt = (t, cls = '') => { st.textContent = t; st.className = `st ${cls}`; };
       try {
         if (file.size > info.maxUploadMb * 1048576) throw new Error(`zu groß (max. ${info.maxUploadMb} MB)`);
-        const chk = await api('GET', `/api/media/check?name=${encodeURIComponent(file.name)}`);
+        const chk = await api('GET', `/api/media/check?name=${encodeURIComponent([target, rel].filter(Boolean).join('/'))}`);
         let overwrite = false;
         if (chk.exists) {
-          if (!confirm(`„${chk.name}“ existiert bereits. Überschreiben?`)) {
-            setSt('übersprungen');
-            continue;
+          let what = rule;
+          if (!what) {
+            const a = await askDialog({
+              title: 'Datei existiert bereits', text: `„${chk.name}“ gibt es schon. Was soll passieren?`,
+              buttons: [['ersetzen', 'Überschreiben'], ['skip', 'Überspringen', 'sec']], all: jobs.length > 1 ? 'für alle weiteren ebenso' : '',
+            });
+            what = a.value || 'skip';
+            if (a.all) rule = what;
           }
+          if (what === 'skip') { skipped++; setSt('übersprungen'); continue; }
           overwrite = true;
         }
         setSt('lädt…');
@@ -1891,12 +2302,18 @@
         setSt(r.replaced ? 'ersetzt ✓' : 'fertig ✓', 'ok');
       } catch (e) {
         setSt(e.message, 'err');
-        toast(`${file.name}: ${e.message}`, 'err', 6000);
+        toast(`${rel}: ${e.message}`, 'err', 6000);
       }
     }
-    await loadMedia();
+    if (wrong.length) {
+      line(`<span class="wrong">Nicht hochgeladen, Dateityp nicht unterstützt: ${wrong.map((x) => esc(x.rel)).join(', ')}</span>`);
+      if (!jobs.length) toast('Dateityp nicht unterstützt', 'err', 6000);
+    }
+    uploaded.forEach((n) => openPath(fileDir(n)));
+    await mediaChanged();
+    if (jobs.length > 1 || wrong.length) toast(`${nDateien(uploaded.length)} hochgeladen${skipped ? `, ${skipped} übersprungen` : ''}${wrong.length ? `, ${wrong.length} nicht unterstützt` : ''}`);
     const warned = mediaFiles.filter((f) => f.warning && uploaded.includes(f.name));
-    warned.forEach((f) => toast(`${f.name}: ${f.warning}`, 'warn', 9000));
+    warned.slice(0, 5).forEach((f) => toast(`${f.name}: ${f.warning}`, 'warn', 9000));
   }
 
   // ================================================================ Warteschlange & Status
@@ -2140,6 +2557,7 @@
     const li = e.target.closest('li[data-id]');
     if (!li || li.dataset.id === selWidget) return;
     if (!saveBar.confirmLeave('Ungespeicherte Änderungen an diesem Widget verwerfen?')) return;
+    stopWidgetPreview(); // die Vorschau gehört zum bisherigen Widget; das neue startet erst auf Klick
     selWidget = li.dataset.id;
     widgetFormFor = null;
     renderWidgetList();
@@ -2203,15 +2621,7 @@
           `<option value="${esc(o.value)}" ${String(o.value) === String(value) ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>`);
       case 'media': {
         // accept filtert nach Art; ein gewählter Wert, der nicht (mehr) passt oder fehlt, bleibt sichtbar
-        const acc = Array.isArray(f.accept) && f.accept.length ? f.accept : null;
-        const files = acc ? mediaFiles.filter((m) => acc.includes(m.kind)) : mediaFiles.filter((m) => m.kind !== 'css');
-        let extra = '';
-        if (value && !files.some((m) => m.name === value)) {
-          const exists = mediaFiles.some((m) => m.name === value);
-          extra = `<option value="${esc(value)}" selected>${esc(value)} (${exists ? 'passt nicht' : 'Datei fehlt'})</option>`;
-        }
-        return label(`<select id="${id}" ${dk}><option value="">– keine –</option>${extra}${files.map((m) =>
-          `<option value="${esc(m.name)}" ${m.name === value ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>`);
+        return label(mediaField(id, dk, value, Array.isArray(f.accept) && f.accept.length ? f.accept : null));
       }
       case 'event':
         return label(`<input id="${id}" ${dk} list="evOptions" value="${esc(value)}" placeholder="z.B. Twitch.Cheer oder follow" autocomplete="off" spellcheck="false">
@@ -2632,7 +3042,8 @@
     if (b.dataset.act === 'hcenter') { if (m) layoutEd.setGeom('widget', { left: (wc.w - m.width) / 2 }); else setWidgetPos({ ...widgetLayout, x: wc.w / 2 }); }
     else if (b.dataset.act === 'reset') setWidgetPos({ ...LAYOUT_DEFAULT.widget, ...((w && w.defaultLayout) || { x: wc.w / 2, y: wc.h / 2 }) });
   });
-  $('#wStopPreview').onclick = () => visiblePreview().contentWindow.postMessage({ type: 'widget-stop' }, location.origin);
+  function stopWidgetPreview() { widgetFrame().contentWindow.postMessage({ type: 'widget-stop' }, location.origin); }
+  $('#wStopPreview').onclick = stopWidgetPreview;
   $('#wSendChat').onclick = async (_e, target) => {
     const samples = [
       ['Zuschauer42', 'Hallo zusammen! Kappa', ''], ['ModMaxi', 'Bitte nett bleiben im Chat', 'mod'],
@@ -2718,6 +3129,7 @@
     try {
       await api('POST', '/api/widgets/delete', { id: w.id });
       toast('Widget gelöscht');
+      stopWidgetPreview();
       selWidget = null;
       loadWidgets();
     } catch (e) { fail(e); }
@@ -2738,6 +3150,7 @@
       if (!d.ok) throw new Error(d.error || 'Upload fehlgeschlagen');
       toast(`Widget „${d.widget.name}“ installiert`);
       if (d.widget.needsUpdate) toast(`Hinweis: „${d.widget.name}“ braucht Server ${d.widget.minServer} – du hast ${info.version}. Bitte den Server aktualisieren.`, 'warn', 12000);
+      stopWidgetPreview();
       selWidget = d.widget.id;
       widgetFormFor = null;
       loadWidgets();
@@ -2795,15 +3208,13 @@
     av: [['endlos', 'endlos wiederholen'], ['endlos-pause', 'wiederholen mit Pause (aus-/einblenden)'], ['anzahl', 'X-mal ohne Pause'], ['anzahl-pause', 'X-mal mit Pause']],
   };
   const mediaChoices = () => mediaFiles.filter((f) => ['image', 'video', 'audio'].includes(f.kind));
-  const mediaSlug = (t) => slugify(String(t || '').replace(/\.[^.]+$/, '')) || 'medium';
+  const mediaSlug = (t) => slugify(fileBase(t).replace(/\.[^.]+$/, '')) || 'medium';
   function defaultMediaOpts(kind) {
     return { start: 'immer', mode: kind === 'image' ? 'immer' : 'endlos', count: 3, pause: 10, fadeIn: 0.5, fadeOut: 0.5, duration: 10, end: 'ausblenden', sound: false, volume: 100, opacity: 100 };
   }
   function fillMediaBox(it) {
     const o = it.opts || {};
-    const files = mediaChoices();
-    $('#omFile').innerHTML = (files.some((f) => f.name === it.file) ? '' : `<option value="${esc(it.file)}">${esc(it.file)} (Datei fehlt)</option>`)
-      + files.map((f) => `<option value="${esc(f.name)}" ${f.name === it.file ? 'selected' : ''}>${KIND_ICON[f.kind] || ''} ${esc(f.name)}</option>`).join('');
+    $('#omFileBox').innerHTML = mediaField('omFile', '', it.file, ['image', 'video', 'audio'], false);
     $('#omName').value = it.name || '';
     $('#omStart').value = o.start || 'immer';
     $('#omMode').innerHTML = MEDIA_MODE_LABELS[it.mkind === 'image' ? 'image' : 'av'].map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
@@ -2892,8 +3303,11 @@
     if (it && it.kind === 'media') mediaBoxVis(it);
   }
   $('#ovAddMedia').onclick = async () => {
-    const f = mediaFiles.find((x) => x.name === $('#ovAddMediaSel').value);
-    if (!f || !ovDraft) return toast('Erst eine Datei in den Medien hochladen (Bild, Video oder Ton)', 'warn');
+    if (!ovDraft) return;
+    if (!mediaChoices().length) return toast('Erst eine Datei in den Medien hochladen (Bild, Video oder Ton)', 'warn');
+    const picked = await pickMediaFile({ title: 'Medium ins Overlay einfügen', files: mediaChoices() });
+    const f = picked && mediaFiles.find((x) => x.name === picked);
+    if (!f || !ovDraft) return;
     let name = mediaSlug(f.name);
     const names = new Set(ovDraft.items.filter((x) => x.kind === 'media').map((x) => x.name));
     for (let i = 2; names.has(name); i++) name = `${mediaSlug(f.name)}-${i}`;
@@ -2964,7 +3378,6 @@
     $('#ovCanvasH').value = oc.h;
     $('#ovCanvasW').disabled = $('#ovCanvasH').disabled = !ovDraft.ownCanvas;
     $('#ovAddSel').innerHTML = ovWidgets.map((w) => `<option value="${esc(w.id)}">${esc(w.name)}${w.builtin ? ' (eingebaut)' : ''}</option>`).join('');
-    $('#ovAddMediaSel').innerHTML = mediaChoices().map((f) => `<option value="${esc(f.name)}">${KIND_ICON[f.kind] || ''} ${esc(f.name)}</option>`).join('') || '<option value="">(keine Medien)</option>';
     renderOvItems();
     renderOvItem();
   }

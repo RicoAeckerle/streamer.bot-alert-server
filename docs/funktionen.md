@@ -45,6 +45,8 @@
 - **KI-Zugriff (MCP):** Claude Code, Claude Desktop & Co. im Heimnetz können Alerts, Medien, Widgets und das
   Aussehen lesen und – je nach freigeschalteter Stufe – anlegen, ändern und löschen; mit Zugangsschlüssel,
   automatischen Sicherungen und Protokoll
+- **Medien-Ordner:** Ordner und Unterordner anlegen, hochladen, per Ziehen sortieren; ein Alert kann einen ganzen Ordner als
+  Zufallsauswahl nutzen
 - **Medien direkt in Overlays:** Bild, Video (z. B. animierter Rahmen) oder Ton ohne Widget – endlos, mit Pause,
   X-mal, Ein-/Ausblenden, Start „immer“ oder per Link (`/medium/<name>/start`)
 - **Neue Ereignisse erkennen:** unbenutzte Streamer.bot-Ereignisse und unbekannte Alert-Namen erscheinen als

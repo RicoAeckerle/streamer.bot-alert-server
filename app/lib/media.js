@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const cfg = require('./config');
-const { HttpError, safeFileName } = require('./util');
+const { HttpError, safeFileName, safeFolderName } = require('./util');
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -59,11 +59,77 @@ function resolveMedia(rel) {
   return { full, clean };
 }
 
+// ------------------------------------------------------------ Ordner
+/*
+ * Medienname = Pfad im Medienordner mit "/", z.B. "Raids/Gross/raid.webm". Ordner enden in Verweisen mit "/"
+ * ("Raids/" = eine zufällige Datei daraus, inkl. Unterordner).
+ */
+const DEPTH_MAX = 12;
+const SKIP_DIR = new Set(['@eadir', '#recycle', '$recycle.bin', 'system volume information']);
+const JUNK = new Set(['.ds_store', 'thumbs.db', 'desktop.ini']);
+const isFolder = (name) => String(name || '').endsWith('/');
+const baseName = (name) => String(name || '').split('/').pop();
+const isFile = (full) => { try { return fs.statSync(full).isFile(); } catch { return false; } };
+const isDir = (full) => { try { return fs.statSync(full).isDirectory(); } catch { return false; } };
+
+let treeCache = null; // { at, files, dirs } – kurz zwischengespeichert, Änderungen über die Freigabe sind nach 2 s da
+const touched = () => { treeCache = null; };
+/** Alle Dateien (jede Art) und Ordner als Pfade relativ zum Medienordner; Verknüpfungen werden nicht verfolgt */
+function tree() {
+  if (treeCache && Date.now() - treeCache.at < 2000) return treeCache;
+  const files = [];
+  const dirs = [];
+  const walk = (rel, depth) => {
+    let entries;
+    try { entries = fs.readdirSync(path.join(cfg.MEDIA_DIR, rel), { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      if (e.name.startsWith('.')) continue;
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isFile()) files.push(r);
+      else if (e.isDirectory() && depth < DEPTH_MAX && !SKIP_DIR.has(e.name.toLowerCase())) { dirs.push(r); walk(r, depth + 1); }
+    }
+  };
+  walk('', 0);
+  treeCache = { at: Date.now(), files, dirs };
+  return treeCache;
+}
+
+/**
+ * Datei zu einem Namen: genau dieser Pfad, sonst derselbe Pfad bereinigt (Leerzeichen, Umlaute), sonst der Dateiname in
+ * irgendeinem Ordner – nur wenn es ihn genau einmal gibt. So laufen feste Namen in HTML-Dateien und Streamer.bot-Aktionen
+ * nach dem Verschieben weiter. null = nicht gefunden.
+ */
+function locate(rel) {
+  let r;
+  try { r = resolveMedia(rel); } catch { return null; }
+  if (isFile(r.full)) return r.clean;
+  const segs = r.clean.split('/').filter(Boolean);
+  if (!segs.length) return null;
+  const base = segs[segs.length - 1];
+  const clean = [...segs.slice(0, -1).map(safeFolderName), safeFileName(base)].join('/');
+  const { files } = tree();
+  if (files.includes(clean)) return clean;
+  for (const want of new Set([base, safeFileName(base)])) {
+    const hits = files.filter((f) => baseName(f) === want);
+    if (hits.length === 1) return hits[0];
+  }
+  return null;
+}
+/** Dateien eines Ordner-Verweises ("Raids/"), inkl. Unterordner */
+const inFolder = (folder) => tree().files.filter((f) => f.startsWith(folder) && kindOf(f));
+/** Neuer Name nach dem Verschieben von "from" (Datei oder Ordner mit "/" am Ende) nach "to"; null = nicht betroffen */
+function movedName(name, from, to) {
+  if (isFolder(from)) return String(name).startsWith(from) ? to + String(name).slice(from.length) : null;
+  return name === from ? to : null;
+}
+
 /** Prüft, ob eine Datei existiert und abspielbar ist. Gibt { kind, src } zurück oder null. */
 function playable(rel) {
   let r;
   try {
-    r = resolveMedia(rel);
+    const found = locate(rel);
+    if (!found) return null;
+    r = resolveMedia(found);
   } catch {
     return null;
   }
@@ -126,19 +192,17 @@ function codecWarning(full, st) {
 }
 
 // ------------------------------------------------------------ Verwaltung
+const srcOf = (name, st) => '/media/' + name.split('/').map(encodeURIComponent).join('/') + `?v=${Math.round(st.mtimeMs)}`;
+const byPath = (a, b) => a.localeCompare(b, 'de', { numeric: true, sensitivity: 'base' });
+
+/** Alle Medien aus allen Ordnern: name = Pfad, folder = Ordner ('' = Hauptordner) */
 function list() {
-  let entries = [];
-  try {
-    entries = fs.readdirSync(cfg.MEDIA_DIR, { withFileTypes: true });
-  } catch {
-    return [];
-  }
+  touched();
   const out = [];
-  for (const e of entries) {
-    if (!e.isFile() || e.name.startsWith('.')) continue;
-    const kind = kindOf(e.name);
+  for (const name of tree().files) {
+    const kind = kindOf(name);
     if (!kind) continue;
-    const full = path.join(cfg.MEDIA_DIR, e.name);
+    const full = path.join(cfg.MEDIA_DIR, name);
     let st;
     try {
       st = fs.statSync(full);
@@ -146,21 +210,49 @@ function list() {
       continue;
     }
     out.push({
-      name: e.name,
+      name,
+      folder: name.includes('/') ? name.slice(0, name.lastIndexOf('/')) : '',
       kind,
       size: st.size,
       mtime: Math.round(st.mtimeMs),
-      src: '/media/' + encodeURIComponent(e.name) + `?v=${Math.round(st.mtimeMs)}`,
+      src: srcOf(name, st),
       warning: codecWarning(full, st),
     });
   }
-  return out.sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  return out.sort((x, y) => byPath(x.name, y.name));
 }
+/** Alle Ordner (auch leere) */
+const folders = () => [...tree().dirs].sort(byPath);
 
-function flatPath(name) {
-  const n = String(name || '');
-  if (!n || n.includes('/') || n.includes('\\') || n.startsWith('.')) throw new HttpError(400, 'Ungültiger Dateiname');
-  return path.join(cfg.MEDIA_DIR, n);
+/** Segmente eines Namens; wirft bei "..", versteckten Namen usw. */
+function segments(name) {
+  const segs = String(name || '').replace(/\\/g, '/').split('/').map((x) => x.trim()).filter(Boolean);
+  if (!segs.length || segs.length > DEPTH_MAX || segs.some((x) => x.startsWith('.') || x.includes('\0'))) throw new HttpError(400, 'Ungültiger Name');
+  return segs;
+}
+/** Vollständiger Pfad zu einem vorhandenen Medium bzw. Ordner */
+function safePath(name) {
+  return resolveMedia(segments(name).join('/')).full;
+}
+/** Ordnersegmente für etwas Neues: vorhandene Ordner behalten ihre Schreibweise (auch bei anderer Groß-/Kleinschreibung), neue werden bereinigt */
+function folderSegs(segs) {
+  const out = [];
+  for (const raw of segs) {
+    const clean = safeFolderName(raw);
+    let here = [];
+    try { here = fs.readdirSync(path.join(cfg.MEDIA_DIR, ...out), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name); } catch { /* neu */ }
+    out.push(here.find((n) => n === raw) || here.find((n) => n === clean) || here.find((n) => n.toLowerCase() === clean.toLowerCase()) || clean);
+  }
+  return out;
+}
+function ensureDir(rel) {
+  if (!rel) return;
+  try {
+    fs.mkdirSync(path.join(cfg.MEDIA_DIR, rel), { recursive: true });
+  } catch (e) {
+    if (['EEXIST', 'ENOTDIR'].includes(e.code)) throw new HttpError(409, `„${rel}“ gibt es schon als Datei`);
+    throw writeError(e);
+  }
 }
 
 function writeError(e) {
@@ -172,10 +264,16 @@ function writeError(e) {
 }
 
 function checkName(name) {
-  const safe = safeFileName(name);
-  if (!kindOf(safe)) throw new HttpError(400, `Dateityp nicht unterstützt: ${path.extname(safe) || '(keine Endung)'}`);
+  const segs = String(name || '').replace(/\\/g, '/').split('/').filter((x) => x.trim());
+  const file = safeFileName(segs.pop());
+  if (!kindOf(file)) throw new HttpError(400, `Dateityp nicht unterstützt: ${path.extname(file) || '(keine Endung)'}`);
+  const safe = [...(segs.length ? folderSegs(segments(segs.join('/'))) : []), file].join('/');
   return { name: safe, exists: fs.existsSync(path.join(cfg.MEDIA_DIR, safe)) };
 }
+
+const dirOf = (name) => (name.includes('/') ? name.slice(0, name.lastIndexOf('/')) : '');
+/** Zwischendatei im Zielordner (Umbenennen klappt nur auf demselben Laufwerk) */
+const tmpFor = (name) => path.join(cfg.MEDIA_DIR, dirOf(name), `.upload-${crypto.randomBytes(6).toString('hex')}.tmp`);
 
 /** Upload als roher Request-Body (kein multipart nötig) */
 function saveUpload(req, name, overwrite) {
@@ -190,8 +288,9 @@ function saveUpload(req, name, overwrite) {
     const announced = parseInt(req.headers['content-length'] || '0', 10);
     if (announced > max) return drainReject(new HttpError(413, `Datei zu groß (max. ${cfg.MAX_UPLOAD_MB} MB)`));
 
+    try { ensureDir(dirOf(safe)); } catch (e) { return drainReject(e); }
     const dest = path.join(cfg.MEDIA_DIR, safe);
-    const tmp = path.join(cfg.MEDIA_DIR, `.upload-${crypto.randomBytes(6).toString('hex')}.tmp`);
+    const tmp = tmpFor(safe);
     let size = 0;
     let failed = false;
     const out = fs.createWriteStream(tmp);
@@ -214,36 +313,98 @@ function saveUpload(req, name, overwrite) {
     out.on('finish', () => {
       if (failed) return;
       if (size === 0) return fail(new HttpError(400, 'Leere Datei'));
-      fs.rename(tmp, dest, (err) => (err ? fail(err) : resolve({ name: safe, size, replaced: exists })));
+      fs.rename(tmp, dest, (err) => { touched(); return err ? fail(err) : resolve({ name: safe, size, replaced: exists }); });
     });
     req.pipe(out);
   });
 }
 
+/** Datei umbenennen/verschieben: from und to sind vollständige Pfade (ohne "/" = Hauptordner) */
 function rename(from, to) {
-  const src = flatPath(from);
-  if (!fs.existsSync(src)) throw new HttpError(404, `Datei nicht gefunden: ${from}`);
+  const src = safePath(from);
+  if (!isFile(src)) throw new HttpError(404, `Datei nicht gefunden: ${from}`);
   let target = String(to || '').trim();
   if (!path.extname(target)) target += path.extname(from);
-  const { name: safe, exists } = checkName(target);
+  // Nur verschieben: Dateiname bleibt, auch wenn er über die Freigabe mit Leerzeichen o.ä. angelegt wurde
+  let { name: safe } = checkName(target);
+  if (baseName(target) === baseName(from)) safe = [dirOf(safe), baseName(from)].filter(Boolean).join('/');
   if (safe === from) return safe;
-  if (exists) throw new HttpError(409, `Es gibt bereits eine Datei „${safe}“`);
+  const dest = path.join(cfg.MEDIA_DIR, safe);
+  const sameFile = safe.toLowerCase() === String(from).toLowerCase(); // nur Groß-/Kleinschreibung (Windows)
+  if (fs.existsSync(dest) && !sameFile) throw new HttpError(409, `Es gibt bereits eine Datei „${safe}“`);
+  ensureDir(dirOf(safe));
   try {
-    fs.renameSync(src, path.join(cfg.MEDIA_DIR, safe));
+    fs.renameSync(src, dest);
   } catch (e) {
     throw writeError(e);
   }
+  touched();
   return safe;
 }
 
+/** Ordner anlegen (auch verschachtelt); gibt den bereinigten Pfad zurück */
+function createFolder(name) {
+  const rel = folderSegs(segments(name)).join('/');
+  const exists = isDir(path.join(cfg.MEDIA_DIR, rel));
+  ensureDir(rel);
+  touched();
+  return { name: rel, exists };
+}
+/** Ordner umbenennen/verschieben; gibt den neuen Pfad zurück */
+function renameFolder(from, to) {
+  const old = segments(from).join('/');
+  const src = safePath(old);
+  if (!isDir(src)) throw new HttpError(404, `Ordner nicht gefunden: ${old}`);
+  const segs = segments(to);
+  const last = segs.pop();
+  const parent = segs.length ? folderSegs(segs).join('/') : '';
+  const safe = [parent, last === baseName(old) ? last : safeFolderName(last)].filter(Boolean).join('/');
+  if (safe === old) return old;
+  if (`${safe}/`.startsWith(`${old}/`)) throw new HttpError(400, 'Ein Ordner lässt sich nicht in sich selbst verschieben');
+  const dest = path.join(cfg.MEDIA_DIR, safe);
+  if (fs.existsSync(dest) && safe.toLowerCase() !== old.toLowerCase()) throw new HttpError(409, `Es gibt dort bereits „${safe}“`);
+  ensureDir(parent);
+  try {
+    fs.renameSync(src, dest);
+  } catch (e) {
+    throw writeError(e);
+  }
+  touched();
+  return safe;
+}
+/** Ordner löschen – nur, wenn weder er noch seine Unterordner Dateien enthalten */
+function removeFolder(name) {
+  const rel = segments(name).join('/');
+  const full = safePath(rel);
+  if (!isDir(full)) throw new HttpError(404, `Ordner nicht gefunden: ${rel}`);
+  const left = [];
+  const walk = (dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (e.isDirectory()) walk(path.join(dir, e.name));
+      else if (!JUNK.has(e.name.toLowerCase())) left.push(e.name);
+    }
+  };
+  try {
+    walk(full);
+    if (left.length) throw new HttpError(409, `Der Ordner „${rel}“ ist nicht leer: ${left.slice(0, 3).join(', ')}${left.length > 3 ? ` und ${left.length - 3} weitere` : ''}`);
+    fs.rmSync(full, { recursive: true });
+  } catch (e) {
+    throw writeError(e);
+  }
+  touched();
+  return rel;
+}
+
 function remove(name) {
-  const full = flatPath(name);
+  const full = safePath(name);
+  if (isDir(full)) throw new HttpError(400, `„${name}“ ist ein Ordner`);
   try {
     fs.unlinkSync(full);
   } catch (e) {
     if (e.code === 'ENOENT') throw new HttpError(404, `Datei nicht gefunden: ${name}`);
     throw writeError(e);
   }
+  touched();
 }
 
 /** Datei aus einem Puffer speichern (z.B. über die MCP-Schnittstelle) */
@@ -252,8 +413,9 @@ function writeBuffer(name, buf, overwrite = false) {
   if (exists && !overwrite) throw new HttpError(409, `Datei existiert bereits: ${safe}`, { exists: true, name: safe });
   if (!buf || !buf.length) throw new HttpError(400, 'Leere Datei');
   if (buf.length > cfg.MAX_UPLOAD_MB * 1024 * 1024) throw new HttpError(413, `Datei zu groß (max. ${cfg.MAX_UPLOAD_MB} MB)`);
+  ensureDir(dirOf(safe));
   const dest = path.join(cfg.MEDIA_DIR, safe);
-  const tmp = path.join(cfg.MEDIA_DIR, `.upload-${crypto.randomBytes(6).toString('hex')}.tmp`);
+  const tmp = tmpFor(safe);
   try {
     fs.writeFileSync(tmp, buf);
     fs.renameSync(tmp, dest);
@@ -261,20 +423,21 @@ function writeBuffer(name, buf, overwrite = false) {
     try { fs.unlinkSync(tmp); } catch { /* egal */ }
     throw writeError(e);
   }
+  touched();
   return { name: safe, size: buf.length, replaced: exists };
 }
 
 /** Textinhalt einer HTML-/SVG-/CSS-Datei aus den Medien (max. 1 MB) */
 const TEXT_EXT = new Set(['.html', '.htm', '.svg', '.css']);
 function readText(name) {
-  const full = flatPath(name);
+  const full = safePath(name);
   if (!TEXT_EXT.has(path.extname(full).toLowerCase())) throw new HttpError(400, 'Nur HTML-, SVG- und CSS-Dateien lassen sich als Text lesen');
   let st;
   try { st = fs.statSync(full); } catch { throw new HttpError(404, `Datei nicht gefunden: ${name}`); }
   if (st.size > 1024 * 1024) throw new HttpError(413, 'Datei zu groß zum Lesen (max. 1 MB)');
   return fs.readFileSync(full, 'utf8');
 }
-const fullPath = (name) => flatPath(name);
+const fullPath = (name) => safePath(name);
 
 /** Liefert eine Datei aus – mit Range-Support (wichtig für Videos) */
 function serveFile(req, res, full, cache = 'no-cache') {
@@ -325,5 +488,6 @@ function serveFile(req, res, full, cache = 'no-cache') {
 }
 
 module.exports = {
-  MIME, TEXT_EXT, kindOf, resolveMedia, playable, list, checkName, saveUpload, writeBuffer, readText, fullPath, rename, remove, serveFile,
+  MIME, TEXT_EXT, EXTS: [...VIDEO_EXT, ...AUDIO_EXT, ...IMAGE_EXT, ...HTML_EXT, ...CSS_EXT],
+  kindOf, resolveMedia, locate, playable, list, folders, inFolder, isFolder, movedName, baseName, createFolder, renameFolder, removeFolder, checkName, saveUpload, writeBuffer, readText, fullPath, rename, remove, serveFile,
 };

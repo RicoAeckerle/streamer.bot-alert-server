@@ -37,7 +37,8 @@ Der Code schickt den Alert-Namen und **alle Variablen des Triggers** mit.
 1. In Streamer.bot den Trigger per Rechtsklick → **Test** auslösen.
 2. In der Verwaltung links unter **„Empfangen, aber nicht angelegt“** auf **Anlegen** klicken.
 3. In der Liste der empfangenen Variablen fügt ein Klick auf `{user}` die Variable in die Text-Vorlage ein.
-4. Medien anhaken, **Vorschau** ansehen, **Speichern**.
+4. Medien anhaken, **Vorschau** ansehen, **Speichern**. Mehrere Medien oder **„ganzer Ordner“** = bei jedem Alert eine zufällige
+   Datei, beim Ordner auch später hinzugefügte ([Medien-Ordner](overlay-typen.md#ordner-in-den-medien)).
 
 ## Mehrere Alerts auf einem Link (Bedingungen)
 Der **Link-Name** im Alert (unter *Auslöser*) ist der Name, mit dem Streamer.bot den Alert aufruft

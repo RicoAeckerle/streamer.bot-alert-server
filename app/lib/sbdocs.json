@@ -1,7 +1,7 @@
 {
- "generatedAt": "2026-12-31",
+ "generatedAt": "2027-01-01",
  "clientVersion": "2.0.2",
- "docsCommit": "dc78228",
+ "docsCommit": "439f242",
  "sources": {
   "General": [
    "Custom"
@@ -566,14 +566,23 @@
     "oldCategoryId",
     "oldCategoryName",
     "oldCategoryThumbnail",
-    "statusUpdated",
+    "statusUpdate",
     "status",
     "oldStatus"
    ]
   },
   "Kick.FirstWords": {
    "trigger": [
-    "firstMessage"
+    "firstMessage",
+    "firstMessageTimestamp",
+    "returningChatter",
+    "monthsSubscribed",
+    "isInternal"
+   ]
+  },
+  "Kick.Follow": {
+   "trigger": [
+    "timestamp"
    ]
   },
   "Kick.GiftSubscription": {
@@ -626,7 +635,11 @@
     "badge",
     "badge",
     "badge",
-    "badge"
+    "badge",
+    "color",
+    "colorR",
+    "colorG",
+    "colorB"
    ]
   },
   "Kick.SevenTVEmoteAdded": {
@@ -666,7 +679,11 @@
     "badge",
     "badge",
     "badge",
-    "badge"
+    "badge",
+    "color",
+    "colorR",
+    "colorG",
+    "colorB"
    ]
   },
   "Kick.UserBanned": {
@@ -3734,7 +3751,15 @@
     "publishedAt",
     "rawInput",
     "rawInputEscaped",
-    "input"
+    "firstMessage",
+    "firstMessageTimestamp",
+    "emoteCount",
+    "parts",
+    "emotes",
+    "rawInputUrlEncoded",
+    "inputEscaped",
+    "inputUrlEncoded",
+    "returningChatter"
    ]
   },
   "YouTube.GiftMembershipReceived": {
@@ -3744,7 +3769,6 @@
     "gifterUser",
     "gifterUserName",
     "gifterUserId",
-    "gifterUserType",
     "gifterProfileUrl",
     "gifterIsSponsor"
    ]
@@ -3764,7 +3788,17 @@
     "message",
     "publishedAt",
     "parts",
-    "emotes"
+    "emotes",
+    "firstMessage",
+    "firstMessageTimestamp",
+    "emoteCount",
+    "rawInput",
+    "rawInputEscaped",
+    "rawInputUrlEncoded",
+    "input",
+    "inputEscaped",
+    "inputUrlEncoded",
+    "returningChatter"
    ]
   },
   "YouTube.NewSponsor": {
@@ -3781,6 +3815,25 @@
     "poll",
     "poll",
     "poll",
+    "poll",
+    "poll",
+    "poll",
+    "publishedAt"
+   ]
+  },
+  "YouTube.PollStarted": {
+   "trigger": [
+    "publishedAt",
+    "poll",
+    "poll",
+    "poll",
+    "poll",
+    "poll"
+   ]
+  },
+  "YouTube.PollUpdated": {
+   "trigger": [
+    "publishedAt",
     "poll",
     "poll",
     "poll",
@@ -3837,8 +3890,7 @@
   },
   "YouTube.UserBanned": {
    "trigger": [
-    "banType",
-    "banDuration"
+    "banType"
    ]
   }
  }

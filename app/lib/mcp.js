@@ -184,7 +184,7 @@ const ALERT_FIELDS = {
   }),
   enabled: S.bool('aktiv (Standard true)'),
   text: S.str('Text-Vorlage: {variable}, {variable|Ersatz}, **hervorheben**, \\n = neue Zeile'),
-  media: { type: 'array', items: { type: 'string' }, description: 'Dateinamen aus den Medien; mehrere = Zufallsauswahl' },
+  media: { type: 'array', items: { type: 'string' }, description: 'Dateinamen aus den Medien mit Ordner (z.B. "Raids/raid.webm"); mehrere = Zufallsauswahl. Ordner mit "/" am Ende ("Raids/") = zufällige Datei daraus, inkl. Unterordner' },
   htmlParams: S.str('Nur für HTML-Medien: URL-Parameter mit Variablen, z.B. "name={user}&count={count}"'),
   duration: S.num('Dauer in Sekunden für Text, Bild und HTML ohne Video (Video/Sound laufen bis zum Ende)'),
   volume: S.num('Lautstärke des Mediums 0–100'),
@@ -278,12 +278,13 @@ const TOOLS = [
   },
   {
     name: 'list_media', level: 'read', title: 'Medien auflisten', annotations: RO,
-    description: 'Dateien in den Medien (Video, Sound, Bild, HTML, CSS) mit Größe, Verwendung in Alerts (usedBy) und Widget-Einstellungen (usedByWidgets) und Warnungen (z.B. HEVC). CSS-Dateien sind nur für Widgets (Medien-Feld mit accept "css"), nicht für Alerts.',
+    description: 'Dateien in den Medien (Video, Sound, Bild, HTML, CSS) und Ordner (folders). name = Pfad mit Ordner, z.B. "Raids/raid.webm". Mit Größe, Verwendung in Alerts (usedBy) und Widget-Einstellungen (usedByWidgets) und Warnungen (z.B. HEVC). CSS-Dateien sind nur für Widgets (Medien-Feld mit accept "css"), nicht für Alerts.',
     inputSchema: S.obj('', {}),
     run: () => {
       const usage = deps.alerts.mediaUsage();
       const wUsage = deps.widgetMediaUsage ? deps.widgetMediaUsage() : {};
-      return { files: deps.media.list().map((f) => ({ name: f.name, kind: f.kind, size: f.size, usedBy: usage[f.name] || [], usedByWidgets: wUsage[f.name] || [], warning: f.warning || null, url: f.src })) };
+      const dirs = Object.keys(usage).filter(deps.media.isFolder);
+      return { folders: deps.media.folders(), files: deps.media.list().map((f) => ({ name: f.name, kind: f.kind, size: f.size, usedBy: usage[f.name] || [], usedByFolder: dirs.filter((d) => f.name.startsWith(d)).flatMap((d) => usage[d]), usedByWidgets: wUsage[f.name] || [], warning: f.warning || null, url: f.src })) };
     },
   },
   {
@@ -420,7 +421,7 @@ const TOOLS = [
   {
     name: 'create_media_text', level: 'create', title: 'HTML-/SVG-Datei anlegen', annotations: WR,
     description: 'Neue HTML- oder SVG-Datei in den Medien anlegen, z.B. einen HTML-Alert (transparenter Hintergrund, 1920x1080, startet selbst). Schlägt fehl, wenn die Datei existiert.',
-    inputSchema: S.obj('', { name: S.str('Dateiname, z.B. "checkin.html"'), content: S.str('Dateiinhalt') }, { required: ['name', 'content'] }),
+    inputSchema: S.obj('', { name: S.str('Dateiname, z.B. "checkin.html" oder mit Ordner "Checkin/checkin.html" (fehlende Ordner werden angelegt)'), content: S.str('Dateiinhalt') }, { required: ['name', 'content'] }),
     run: (a) => {
       const { name, exists } = deps.media.checkName(needArg(a, 'name'));
       if (!deps.media.TEXT_EXT.has(path.extname(name).toLowerCase())) throw new HttpError(400, 'Nur .html, .htm, .svg oder .css');
@@ -432,7 +433,7 @@ const TOOLS = [
   {
     name: 'upload_media', level: 'create', title: 'Datei hochladen', annotations: WR,
     description: `Video, Sound oder Bild als Base64 in die Medien laden (max. ${cfg.MCP_MAX_UPLOAD_MB} MB). Überschreiben nur mit overwrite=true und Stufe "Bearbeiten".`,
-    inputSchema: S.obj('', { name: S.str('Dateiname mit Endung'), base64: S.str('Dateiinhalt als Base64'), overwrite: S.bool('vorhandene Datei ersetzen') }, { required: ['name', 'base64'] }),
+    inputSchema: S.obj('', { name: S.str('Dateiname mit Endung, auch mit Ordner ("Raids/raid.webm"); fehlende Ordner werden angelegt'), base64: S.str('Dateiinhalt als Base64'), overwrite: S.bool('vorhandene Datei ersetzen') }, { required: ['name', 'base64'] }),
     run: (a) => {
       if (a.overwrite && !allows('edit')) throw new HttpError(403, 'Überschreiben braucht die Stufe „Bearbeiten“');
       const buf = Buffer.from(str(needArg(a, 'base64'), 40e6), 'base64');
@@ -481,18 +482,24 @@ const TOOLS = [
     },
   },
   {
-    name: 'rename_media', level: 'edit', title: 'Datei umbenennen', annotations: WR,
-    description: 'Datei in den Medien umbenennen; Verweise in Alerts, Widget-Einstellungen und Overlay-Überschreibungen werden angepasst.',
-    inputSchema: S.obj('', { from: S.str('bisheriger Name'), to: S.str('neuer Name') }, { required: ['from', 'to'] }),
+    name: 'rename_media', level: 'edit', title: 'Datei oder Ordner umbenennen/verschieben', annotations: WR,
+    description: 'Datei oder Ordner (mit "/" am Ende) in den Medien umbenennen oder verschieben; Verweise in Alerts, Widget-Einstellungen, Overlays und Webansichten werden angepasst. Fehlende Ordner werden angelegt.',
+    inputSchema: S.obj('', { from: S.str('bisheriger Pfad, z.B. "raid.webm" oder Ordner "Raids/"'), to: S.str('vollständiger neuer Pfad, z.B. "Raids/raid.webm" – ohne Ordner landet die Datei im Hauptordner') }, { required: ['from', 'to'] }),
     run: (a) => {
       const from = needArg(a, 'from');
-      const { name: to } = deps.media.checkName(needArg(a, 'to').includes('.') ? a.to : `${a.to}${path.extname(from)}`);
-      const backupId = backup('rename_media', `Datei „${from}“ → „${to}“`, [
-        { path: alertPath() }, { path: widgetState() }, { path: overlayFile() }, { rename: { from: deps.media.fullPath(from), to: path.join(cfg.MEDIA_DIR, to) } },
+      const ask = needArg(a, 'to');
+      const dir = deps.media.isFolder(from);
+      const old = from.replace(/\/+$/, '');
+      const abs = deps.media.fullPath(old);
+      const name = dir ? deps.media.renameFolder(old, ask) : deps.media.rename(from, ask);
+      if (name === old) return { name: from };
+      // Verweise stehen noch auf dem alten Stand – erst sichern, dann anpassen
+      const backupId = backup('rename_media', `${dir ? 'Ordner' : 'Datei'} „${old}“ → „${name}“`, [
+        { path: alertPath() }, { path: widgetState() }, { path: overlayFile() }, { path: path.join(cfg.CONFIG_DIR, 'views.json') },
+        { rename: { from: abs, to: path.join(cfg.MEDIA_DIR, name) } },
       ]);
-      const name = deps.media.rename(from, to);
-      if (deps.renameMediaEverywhere) deps.renameMediaEverywhere(from, name); else deps.alerts.renameMediaRefs(from, name);
-      return { name, backupId };
+      deps.renameMediaEverywhere(dir ? `${old}/` : from, dir ? `${name}/` : name);
+      return { name: dir ? `${name}/` : name, backupId };
     },
   },
   {
@@ -690,13 +697,14 @@ const TOOLS = [
   },
   {
     name: 'delete_media', level: 'full', title: 'Datei löschen', annotations: DEL,
-    description: `Datei aus den Medien löschen (wird aus Alerts entfernt). Dateien über ${cfg.BACKUP_FILE_MAX_MB} MB werden nicht mitgesichert.`,
+    description: `Datei aus den Medien löschen (wird aus Alerts und Overlays entfernt). Dateien über ${cfg.BACKUP_FILE_MAX_MB} MB werden nicht mitgesichert.`,
     inputSchema: S.obj('', { name: S.str('Dateiname') }, { required: ['name'] }),
     run: (a) => {
       const name = needArg(a, 'name');
-      const backupId = backup('delete_media', `Datei „${name}“ gelöscht`, [{ path: alertPath() }, { path: deps.media.fullPath(name) }]);
+      const backupId = backup('delete_media', `Datei „${name}“ gelöscht`, [{ path: alertPath() }, { path: overlayFile() }, { path: deps.media.fullPath(name) }]);
       deps.media.remove(name);
       deps.alerts.removeMediaRefs(name);
+      deps.overlays.removeMediaFile(name);
       return { deleted: name, backupId };
     },
   },

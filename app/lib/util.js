@@ -87,6 +87,16 @@ function safeFileName(s) {
   return stem + ext;
 }
 
+/** Name eines Medien-Ordners – bereinigt wie Dateinamen */
+function safeFolderName(s) {
+  return translit(String(s || '').trim())
+    .replace(/\s+/g, '_')
+    .replace(/[^A-Za-z0-9._-]+/g, '')
+    .replace(/^\.+|\.+$/g, '')
+    .slice(0, 60)
+    .replace(/\.+$/, '') || 'ordner';
+}
+
 function readJson(file, def) {
   let raw;
   try {
@@ -135,6 +145,6 @@ function debouncedSaver(file, getData, delay = 1000) {
 }
 
 module.exports = {
-  HttpError, log, sendJson, readRaw, readBody, clampInt, slugName, safeFileName,
+  HttpError, log, sendJson, readRaw, readBody, clampInt, slugName, safeFileName, safeFolderName,
   readJson, writeJsonAtomic, debouncedSaver, freezeWrites, isFrozen,
 };

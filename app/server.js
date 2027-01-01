@@ -557,11 +557,28 @@ function widgetMediaUsage() {
   }
   return map;
 }
-/** Datei umbenannt: Alerts, Widget-Einstellungen und Overlay-Überschreibungen anpassen */
+/** Datei oder Ordner ("Raids/") umbenannt: Alerts, Widget-Einstellungen, Overlays und Webansichten anpassen */
 function renameMediaEverywhere(from, to) {
   alerts.renameMediaRefs(from, to);
   widgets.renameMediaRefs(from, to);
   overlays.renameMediaRefs(from, to);
+  views.renameMediaRefs(from, to);
+}
+/** Dateien, die außerhalb der Verwaltung verschoben wurden (Freigabe, Explorer): Verweise nachziehen, wenn der Name eindeutig ist */
+function healMovedMedia() {
+  const have = new Set(media.list().map((f) => f.name));
+  if (!have.size) return 0;
+  const used = new Set([alerts.mediaUsage(), widgetMediaUsage(), overlays.mediaItemUsage(), views.mediaUsage()].flatMap((m) => Object.keys(m)));
+  let n = 0;
+  for (const name of used) {
+    if (have.has(name) || media.isFolder(name)) continue;
+    const found = media.locate(name);
+    if (!found || found === name || media.baseName(found) !== media.baseName(name)) continue;
+    renameMediaEverywhere(name, found);
+    log(`Datei wurde verschoben: ${name} -> ${found} (Verweise angepasst)`);
+    n++;
+  }
+  return n;
 }
 
 /** Ereignisliste von Streamer.bot (live) oder aus der Doku */
@@ -971,11 +988,60 @@ async function handleApi(req, res, url, p) {
 
   // --- Medien
   if (p === '/api/media' && M === 'GET') {
+    const healed = healMovedMedia();
     const usage = alerts.mediaUsage();
     const wUsage = widgetMediaUsage();
     const oUsage = overlays.mediaItemUsage();
-    const files = media.list().map((f) => ({ ...f, usedBy: usage[f.name] || [], usedByWidgets: wUsage[f.name] || [], usedByOverlays: oUsage[f.name] || [] }));
-    return sendJson(res, 200, { ok: true, files, maxUploadMb: cfg.MAX_UPLOAD_MB });
+    const vUsage = views.mediaUsage();
+    const dirRefs = Object.keys(usage).filter(media.isFolder); // Alerts, die einen ganzen Ordner nutzen
+    const files = media.list().map((f) => ({
+      ...f, usedBy: usage[f.name] || [], usedByWidgets: wUsage[f.name] || [], usedByOverlays: oUsage[f.name] || [], usedByViews: vUsage[f.name] || [],
+      usedByFolder: [...new Set(dirRefs.filter((d) => f.name.startsWith(d)).flatMap((d) => usage[d]))],
+    }));
+    const folders = media.folders().map((name) => ({ name, usedBy: usage[`${name}/`] || [] }));
+    return sendJson(res, 200, { ok: true, files, folders, healed, exts: media.EXTS, maxUploadMb: cfg.MAX_UPLOAD_MB });
+  }
+  if (p === '/api/media/folder' && M === 'POST') {
+    // action: create { name } | rename { from, to } | delete { name } – Pfade ohne "/" am Ende
+    const b = await readBody(req);
+    if (b.action === 'create') {
+      const r = media.createFolder(b.name);
+      if (r.exists && b.strict) throw new HttpError(409, `Den Ordner „${r.name}“ gibt es schon`);
+      log(`Medien-Ordner angelegt: ${r.name}`);
+      return sendJson(res, 200, { ok: true, ...r });
+    }
+    if (b.action === 'rename') {
+      const from = String(b.from || '').replace(/\/+$/, '');
+      const to = media.renameFolder(from, b.to);
+      if (to !== from) renameMediaEverywhere(`${from}/`, `${to}/`);
+      log(`Medien-Ordner umbenannt: ${from} -> ${to}`);
+      return sendJson(res, 200, { ok: true, name: to });
+    }
+    if (b.action === 'delete') {
+      const name = media.removeFolder(b.name);
+      alerts.removeMediaRefs(`${name}/`);
+      log(`Medien-Ordner gelöscht: ${name}`);
+      return sendJson(res, 200, { ok: true });
+    }
+    throw new HttpError(400, 'Unbekannte Aktion');
+  }
+  if (p === '/api/media/move' && M === 'POST') {
+    // mehrere Dateien in einen Ordner ('' = Hauptordner); was dort schon gleich heißt, bleibt liegen
+    const b = await readBody(req);
+    const folder = String(b.folder || '').replace(/^\/+|\/+$/g, '');
+    const moved = [];
+    const failed = [];
+    for (const from of (Array.isArray(b.names) ? b.names : []).map(String)) {
+      try {
+        const to = media.rename(from, [folder, media.baseName(from)].filter(Boolean).join('/'));
+        if (to !== from) { renameMediaEverywhere(from, to); moved.push(to); }
+      } catch (e) {
+        if (!(e instanceof HttpError)) throw e;
+        failed.push({ name: from, error: e.message });
+      }
+    }
+    if (moved.length) log(`${moved.length} Datei(en) nach „${folder || 'Hauptordner'}“ verschoben`);
+    return sendJson(res, 200, { ok: true, moved, failed });
   }
   if (p === '/api/media/check' && M === 'GET') {
     return sendJson(res, 200, { ok: true, ...media.checkName(url.searchParams.get('name')) });
@@ -1340,7 +1406,8 @@ async function handle(req, res) {
     return media.serveFile(req, res, full);
   }
   if (p.startsWith('/media/')) {
-    const { full } = media.resolveMedia(decodeURIComponent(p.slice('/media/'.length)));
+    const name = decodeURIComponent(p.slice('/media/'.length));
+    const { full } = media.resolveMedia(media.locate(name) || name); // verschobene Dateien über ihren Namen finden
     return media.serveFile(req, res, full);
   }
   if (p === '/events') {
@@ -1559,6 +1626,7 @@ server.listen(cfg.PORT, cfg.LOCAL_ONLY ? '127.0.0.1' : undefined, () => {
   log(`Alert-Server v${cfg.VERSION} läuft auf Port ${cfg.PORT}${cfg.LOCAL_ONLY ? ' (nur von diesem PC aus erreichbar)' : ''}`);
   log(`Daten:   ${cfg.DATA_DIR}${runAs ? ` (läuft als ${runAs})` : ''}`);
   log(`Medien:  ${cfg.MEDIA_DIR}`);
+  try { healMovedMedia(); } catch (e) { log(`Medien-Verweise nicht geprüft: ${e.message}`); }
   log(`Config:  ${cfg.CONFIG_DIR}`);
   log(`Verwaltung: ${auth.enabled() ? 'aktiv (Passwort gesetzt)' : cfg.MODE === 'windows' ? 'noch kein Passwort – am PC http://localhost:' + cfg.PORT + '/admin öffnen' : 'GESPERRT – ADMIN_PASSWORD setzen'}`);
 });

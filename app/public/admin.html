@@ -178,11 +178,11 @@
             </label>
           </div>
           <div class="field">
-            <div class="label">Medien <small>mehrere angehakt = zufällige Auswahl bei jedem Alert</small></div>
+            <div class="label">Medien <small>mehrere angehakt oder ganzer Ordner = zufällige Auswahl bei jedem Alert</small></div>
             <div id="fMedia" class="media-pick"></div>
           </div>
           <div class="field">
-            <div class="label">Zusätzlicher Sound <small>läuft gleichzeitig zum Medium (auch zu Bild oder Text) · mehrere angehakt = zufällige Auswahl</small></div>
+            <div class="label">Zusätzlicher Sound <small>läuft gleichzeitig zum Medium (auch zu Bild oder Text) · mehrere angehakt oder ganzer Ordner = zufällige Auswahl</small></div>
             <div id="fSounds" class="media-pick"></div>
           </div>
           <div id="soundOpts" class="sub-box sound-box" hidden>
@@ -279,19 +279,29 @@
   <section id="tab-media" class="tab" hidden>
     <div class="panel">
       <div id="dropzone" class="dropzone">
-        <div><b>Dateien hierher ziehen</b> oder
-          <label class="link">auswählen<input type="file" id="fileInput" multiple accept="video/*,audio/*,image/*,.webm,.mov,.html,.htm" hidden></label>
+        <div><b>Dateien oder ganze Ordner hierher ziehen</b> oder
+          <label class="link">Dateien auswählen<input type="file" id="fileInput" multiple accept="video/*,audio/*,image/*,.webm,.mov,.html,.htm,.css" hidden></label> ·
+          <label class="link">Ordner auswählen<input type="file" id="dirInput" webkitdirectory multiple hidden></label>
         </div>
+        <label class="up-target">Ziel <select id="upTarget" title="Hier landen die hochgeladenen Dateien"></select></label>
         <small id="uploadLimit" class="hint"></small>
       </div>
       <ul id="uploadList" class="upload-list"></ul>
     </div>
     <div class="panel">
-      <table class="table">
-        <thead><tr><th class="thumb-col"></th><th>Datei</th><th>Größe</th><th>Verwendet in</th><th></th></tr></thead>
+      <div class="media-bar">
+        <input type="search" id="mediaSearch" placeholder="In allen Ordnern suchen …">
+        <button id="mediaNewDir" class="btn small sec">＋ Neuer Ordner</button>
+        <span id="mediaBulk" class="btn-row" hidden><b id="mediaBulkN"></b> verschieben nach <select id="mediaMoveTo"></select>
+          <button id="mediaMove" class="btn small">Verschieben</button><button id="mediaUnsel" class="btn small sec">Auswahl aufheben</button></span>
+      </div>
+      <table class="table media-table">
+        <thead><tr><th class="sel"></th><th class="thumb-col"></th><th>Datei</th><th>Größe</th><th>Verwendet in</th><th></th></tr></thead>
         <tbody id="mediaTable"></tbody>
       </table>
+      <p id="mediaNoHit" class="hint" hidden>Nichts gefunden.</p>
       <p id="mediaEmpty" class="hint" hidden>Noch keine Dateien vorhanden.</p>
+      <p class="hint">Ordner aufklappen per Klick, Dateien und Ordner per Ziehen verschieben. Verweise in Alerts, Widgets, Overlays und Webansichten werden angepasst.</p>
     </div>
   </section>
 
@@ -337,8 +347,7 @@
               <button id="ovAdd" class="btn small">+ Hinzufügen</button>
             </div>
             <div class="profile-row">
-              <select id="ovAddMediaSel" title="Bild, Video oder Ton aus den Medien"></select>
-              <button id="ovAddMedia" class="btn small sec">+ Medium</button>
+              <button id="ovAddMedia" class="btn small sec" title="Bild, Video oder Ton aus den Medien">+ Medium …</button>
             </div>
           </div>
 
@@ -381,7 +390,7 @@
             <!-- Medium im Overlay (Bild, Video, Ton) -->
             <div id="ovMediaBox" class="ov-media" hidden>
               <div class="grid2">
-                <label>Datei <select id="omFile"></select></label>
+                <div class="field"><div class="label">Datei</div><span id="omFileBox"></span></div>
                 <label>Name für Links <small>a–z, 0–9, -</small> <input id="omName" spellcheck="false"></label>
                 <label>Start
                   <select id="omStart"><option value="immer">Immer – sobald das Overlay geladen ist</option><option value="link">Per Link – z.B. aus Streamer.bot</option></select></label>
@@ -1138,6 +1147,18 @@
   </section>
 </main>
 
+<!-- Auswahl eines Mediums (Widgets, Overlays, Webansichten) -->
+<dialog id="pickDialog" class="media-dialog pick-dialog">
+  <div class="dialog-head"><b id="pickTitle"></b><button class="btn small sec" id="pickClose">✕</button></div>
+  <input type="search" id="pickSearch" placeholder="In allen Ordnern suchen …">
+  <div id="pickList" class="pick-list"></div>
+</dialog>
+<dialog id="askDialog" class="media-dialog ask-dialog">
+  <div class="dialog-head"><b id="askTitle"></b></div>
+  <div class="ask-body"><p id="askText"></p>
+    <label id="askAllRow" class="switch"><input type="checkbox" id="askAll"> <span id="askAllText"></span></label>
+    <div id="askButtons" class="btn-row"></div></div>
+</dialog>
 <dialog id="mediaDialog" class="media-dialog">
   <div class="dialog-head"><b id="mediaDialogTitle"></b><button class="btn small sec" id="mediaDialogClose">✕</button></div>
   <div id="mediaDialogBody" class="checker"></div>

@@ -31,7 +31,7 @@ const blink = (on) => ({
     options: [{ value: 'aus', label: 'aus' }, { value: 'ping1', label: 'Ping 1 (hell)' }, { value: 'ping2', label: 'Ping 2 (zwei Töne)' },
       { value: 'ping3', label: 'Ping 3 (doppelt kurz)' }, { value: 'ping4', label: 'Ping 4 (Glocke)' }, { value: 'datei', label: 'Datei aus Medien' }],
   },
-  tonDatei: { type: 'media', label: 'Ton-Datei (bei „Datei aus Medien“)', default: '', group: 'Blinken & Ton' },
+  tonDatei: { type: 'media', accept: ['audio'], label: 'Ton-Datei (bei „Datei aus Medien“)', default: '', group: 'Blinken & Ton' },
   tonLautstaerke: { type: 'range', label: 'Lautstärke (%)', min: 0, max: 100, step: 5, default: 70, group: 'Blinken & Ton' },
 });
 /** Ausnahmen fürs Blinken/Ton bei Chat-Nachrichten */
@@ -163,7 +163,7 @@ const TYPES = {
   image: {
     label: 'Bild', size: { w: 200, h: 200 },
     fields: {
-      bild: { type: 'media', label: 'Bild aus Medien', default: '', group: 'Inhalt' },
+      bild: { type: 'media', accept: ['image'], label: 'Bild aus Medien', default: '', group: 'Inhalt' },
       anpassen: { type: 'select', label: 'Einpassen', default: 'contain', group: 'Inhalt', options: [{ value: 'contain', label: 'ganz sichtbar' }, { value: 'cover', label: 'füllen (abschneiden)' }, { value: 'fill', label: 'strecken' }] },
       rundung: { ...FONT.rundung, default: 0, group: 'Inhalt' },
     },
@@ -183,7 +183,7 @@ const TYPES = {
     label: 'Hintergrund', size: { w: 800, h: 480 },
     fields: {
       farbe: { type: 'color', label: 'Farbe', default: '#0e0e10', group: 'Inhalt' },
-      bild: { type: 'media', label: 'Bild aus Medien (optional)', default: '', group: 'Inhalt' },
+      bild: { type: 'media', accept: ['image'], label: 'Bild aus Medien (optional)', default: '', group: 'Inhalt' },
       anpassen: { type: 'select', label: 'Bild einpassen', default: 'cover', group: 'Inhalt', options: [{ value: 'cover', label: 'füllen (abschneiden)' }, { value: 'contain', label: 'ganz sichtbar' }, { value: 'fill', label: 'strecken' }] },
       rundung: { ...FONT.rundung, default: 0, group: 'Inhalt' },
     },
@@ -201,7 +201,7 @@ const TYPES = {
       abfrage: { type: 'checkbox', label: 'Vor dem Auslösen nachfragen', default: false, group: 'Aktion' },
       farbe: { type: 'color', label: 'Farbe', default: '#9146ff', group: 'Darstellung' },
       textFarbe: { type: 'color', label: 'Textfarbe', default: '#ffffff', group: 'Darstellung' },
-      bild: { type: 'media', label: 'Bild (optional)', default: '', group: 'Darstellung' },
+      bild: { type: 'media', accept: ['image'], label: 'Bild (optional)', default: '', group: 'Darstellung' },
       schrift: { ...FONT.schrift, default: 20, max: 80 },
       rundung: { ...FONT.rundung, default: 12 },
     },

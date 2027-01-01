@@ -279,7 +279,7 @@
     },
 
     /** URL einer Datei aus dem Medien-Ordner bzw. aus dem eigenen Widget-Ordner */
-    media: function (name) { return '/media/' + encodeURIComponent(name); },
+    media: function (name) { return '/media/' + String(name || '').split('/').map(encodeURIComponent).join('/'); },
     asset: function (rel) { return '/widgets/' + encodeURIComponent(ID) + '/' + String(rel).replace(/^\/+/, ''); },
 
     /** Kleiner dauerhafter Speicher pro Widget (max. 1 MB JSON). In der Vorschau und in HTML-Alerts nur im Arbeitsspeicher. */

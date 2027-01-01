@@ -120,7 +120,7 @@ Mindestanforderungen an `index.html`:
 | `color` | `"#rrggbb"` | |
 | `checkbox` | `true` / `false` | |
 | `select` | String | `options`: `["a","b"]` oder `[{ "value": "a", "label": "A" }]` |
-| `media` | Dateiname aus *Medien* | URL mit `AlertServer.media(name)`; `accept` filtert die Auswahl |
+| `media` | Dateiname aus *Medien*, mit Ordner (`Raids/raid.webm`) | URL mit `AlertServer.media(name)`; `accept` filtert die Auswahl |
 | `event` | String: Ereignis, z. B. `"Twitch.Cheer"` oder `"follow"` | Auswahl mit Suche + freie Eingabe |
 | `list` | Array von Einträgen (siehe unten) | `layout`, `itemTypes`, `items`, `sortable`, `max` |
 

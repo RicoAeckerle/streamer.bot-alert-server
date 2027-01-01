@@ -28,7 +28,7 @@
     const n = parseInt(f, 16) || 0;
     return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${Math.max(0, Math.min(100, pct ?? 100)) / 100})`;
   };
-  const mediaUrl = (f) => (f ? `/media/${encodeURIComponent(f)}` : '');
+  const mediaUrl = (f) => (f ? `/media/${String(f).split('/').map(encodeURIComponent).join('/')}` : '');
   function toast(msg, ms = 2500) {
     const t = $('#toast');
     t.textContent = msg;

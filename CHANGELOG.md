@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.8.3 – 2027-01-01 (dev)
+
+- **Medien-Ordner:** Ordner und Unterordner anlegen, umbenennen, auf- und zuklappen; Dateien und Ordner per Ziehen verschieben,
+  mehrere Dateien per Häkchen. Es sind echte Ordner, auch über die Freigabe oder den Explorer sortierbar
+- **Ganze Ordner hochladen**, samt Unterordnern: auf die Seite ziehen oder „Ordner auswählen“. Gibt es eine Datei schon, wird
+  gefragt (überschreiben/überspringen, auf Wunsch für alle); nicht unterstützte Dateien werden übersprungen und aufgelistet
+- **Auswahl mit Ordnern** in Alerts (Medien, Sounds), Widgets, Overlays und Webansichten, mit Suche über alle Ordner. Ordner mit
+  einem gewählten Medium sind aufgeklappt
+- **Ganzer Ordner im Alert:** bei jedem Alert eine zufällige Datei daraus, auch später hinzugefügte
+- Verschieben und Umbenennen passt alle Verweise an. Feste Namen in HTML-Dateien und Streamer.bot-Aktionen funktionieren weiter,
+  solange es den Dateinamen nur einmal gibt
+- Behoben: Beim Umbenennen einer Datei wurden Webansichten nicht angepasst
+- Behoben: Im Tab *Widgets* lief die Vorschau beim Wechsel zu einem anderen Widget weiter. Sie wird jetzt beendet, die neue startet
+  auf Klick
+- KI-Zugriff (MCP): Namen mit Ordner, Ordner verschieben, Ordner als Zufallsauswahl
+- Docker/Unraid und Windows: nichts Neues einzustellen, kein neues Windows-Setup nötig
+- Doku-Abgleich vor dem Build: Streamer.bot-Doku 439f242 übernommen (`@streamerbot/client` 2.0.2) – neue und geänderte Variablen bei
+  12 Ereignissen von YouTube und Kick, für Twitch nichts
+
 ## 0.8.2 – 2026-12-31 (beta)
 
 - **Windows: `AlertServer-Setup.exe`** ersetzt das Installations-Skript. Alles enthalten, nichts wird nachgeladen,

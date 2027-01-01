@@ -337,11 +337,11 @@ function normalize(input, existing, { requireName = true } = {}) {
   return {
     name,
     enabled: input.enabled !== false,
-    media: [...new Set(mediaList.map(String).filter(Boolean))].slice(0, 20),
+    media: [...new Set(mediaList.map(String).filter(Boolean))].slice(0, 100), // Datei oder Ordner ("Raids/")
     text: String(input.text || '').replace(/\r\n/g, '\n').slice(0, 500),
     volume: clampInt(input.volume, 0, 100, cfg.DEFAULT_VOLUME),
     // Zusätzlicher Sound: läuft gleichzeitig zum Medium (mehrere = Zufallsauswahl)
-    sounds: [...new Set(soundList.map(String).filter(Boolean))].slice(0, 20),
+    sounds: [...new Set(soundList.map(String).filter(Boolean))].slice(0, 100),
     soundVolume: clampInt(input.soundVolume, 0, 100, clampInt(input.volume, 0, 100, cfg.DEFAULT_VOLUME)),
     mediaMuted: input.mediaMuted === true, // Originalton von Video/HTML stumm
     endWith: END_WITH.includes(input.endWith) ? input.endWith : '', // '' = das Längere zählt
@@ -430,12 +430,9 @@ function renameMediaRefs(from, to) {
   for (const a of data.alerts) {
     for (const key of ['media', 'sounds']) {
       const arr = a[key] || [];
-      const i = arr.indexOf(from);
-      if (i !== -1) {
-        arr[i] = to;
-        a[key] = [...new Set(arr)];
-        changed = true;
-      }
+      if (!arr.some((m) => media.movedName(m, from, to) !== null)) continue;
+      a[key] = [...new Set(arr.map((m) => media.movedName(m, from, to) ?? m))];
+      changed = true;
     }
   }
   if (changed) saver.now();
@@ -456,7 +453,15 @@ function removeMediaRefs(name) {
 // ------------------------------------------------------------ Abspielbare Alerts
 /** Wählt zufällig ein vorhandenes Medium, möglichst nicht dasselbe wie beim letzten Mal */
 function pickMedia(key, files, onlyKind = null) {
-  const available = files.map((f) => media.playable(f)).filter((p) => p && (!onlyKind || p.kind === onlyKind));
+  // Ordner: alle Dateien daraus; als Medium zählen Töne nur, wenn nichts Sichtbares darin liegt
+  const names = files.flatMap((f) => {
+    if (!media.isFolder(f)) return [f];
+    const all = media.inFolder(f);
+    if (onlyKind) return all;
+    const seen = all.filter((n) => !['audio', 'css'].includes(media.kindOf(n)));
+    return seen.length ? seen : all;
+  });
+  const available = [...new Map(names.map((f) => media.playable(f)).filter((p) => p && (!onlyKind || p.kind === onlyKind)).map((p) => [p.file, p])).values()];
   if (!available.length) return null;
   let pool = available;
   if (available.length > 1 && lastPick.has(key)) pool = available.filter((p) => p.file !== lastPick.get(key));

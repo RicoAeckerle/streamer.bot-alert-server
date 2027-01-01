@@ -105,7 +105,7 @@ function restore(id) {
     if (it.kind === 'rename') {
       const from = abs(it.to);
       const to = abs(it.from);
-      if (fs.existsSync(from) && !fs.existsSync(to)) fs.renameSync(from, to);
+      if (fs.existsSync(from) && !fs.existsSync(to)) { fs.mkdirSync(path.dirname(to), { recursive: true }); fs.renameSync(from, to); }
       continue;
     }
     const target = abs(it.path);

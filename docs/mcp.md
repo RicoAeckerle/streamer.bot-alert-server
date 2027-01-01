@@ -121,7 +121,7 @@ Diese Infos bekommt der KI-Client beim Verbinden auch direkt vom Server (MCP-`in
 | `list_alerts`, `get_alert` | Lesen | Alerts mit Vorlagen, Medien, Position, empfangenen Variablen |
 | `render_alert` | Lesen | Variablen einsetzen und Ergebnis zeigen (spielt nichts ab) |
 | `list_unknown_alerts` | Lesen | von Streamer.bot empfangene, noch nicht angelegte Alerts mit Variablen |
-| `list_media`, `read_media_text` | Lesen | Medien; Inhalt von HTML-/SVG-Dateien |
+| `list_media`, `read_media_text` | Lesen | Medien und Ordner (Name = Pfad, z. B. `Raids/raid.webm`); Inhalt von HTML-/SVG-Dateien |
 | `list_widgets`, `get_widget`, `read_widget_file` | Lesen | Widgets, Manifest, Einstellungen, Dateien |
 | `get_css` | Lesen | eigenes CSS |
 | `get_session_events`, `get_queue` | Lesen | Stream-Protokoll, Warteschlange und Verlauf |

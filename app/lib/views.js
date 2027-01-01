@@ -9,6 +9,7 @@ const crypto = require('crypto');
 const cfg = require('./config');
 const types = require('./viewtypes');
 const targets = require('./targets');
+const media = require('./media');
 const { HttpError, log, slugName, readJson, writeJsonAtomic } = require('./util');
 
 const FILE = path.join(cfg.CONFIG_DIR, 'views.json');
@@ -135,6 +136,37 @@ function removeView(slug) {
   save();
 }
 
+// ------------------------------------------------------------ Medien in Elementen (Bilder, Töne)
+const mediaFields = (e) => Object.entries((types.TYPES[e.type] || {}).fields || {}).filter(([, f]) => f.type === 'media');
+/** Datei -> [Fundstellen] */
+function mediaUsage() {
+  const map = {};
+  for (const v of data.views) {
+    for (const e of v.elements) {
+      for (const [k] of mediaFields(e)) {
+        const file = e.settings[k];
+        const label = `${v.name} → ${e.name || types.TYPES[e.type].label}`;
+        if (file && !(map[file] = map[file] || []).includes(label)) map[file].push(label);
+      }
+    }
+  }
+  return map;
+}
+/** Datei oder Ordner (from mit "/" am Ende) umbenannt */
+function renameMediaRefs(from, to) {
+  let n = 0;
+  for (const v of data.views) {
+    for (const e of v.elements) {
+      for (const [k] of mediaFields(e)) {
+        const neu = e.settings[k] ? media.movedName(e.settings[k], from, to) : null;
+        if (neu !== null) { e.settings[k] = neu; n++; }
+      }
+    }
+  }
+  if (n) save();
+  return n;
+}
+
 // ------------------------------------------------------------ Geräte freigeben
 const sha = (t) => crypto.createHash('sha256').update(String(t)).digest('hex');
 function deviceFor(token) {
@@ -230,6 +262,7 @@ function access(v, ctx) {
 }
 
 module.exports = {
+  mediaUsage, renameMediaRefs,
   removeTarget: (id) => { for (const v of data.views) v.alerts.targets = targets.without(v.alerts.targets, id); save(); },
   init, reload, FILE, isEnabled, setEnabled, get, list, publicView, saveView, removeView, pwMatches,
   request, poll, pending, approve, deny, updateDevice, revoke, devices, access, deviceFor,
