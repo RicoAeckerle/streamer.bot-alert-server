@@ -2895,6 +2895,14 @@
     if (e.target.type === 'checkbox' || e.target.tagName === 'SELECT') $('#wFields').dispatchEvent(new Event('input'));
   });
 
+  function renderWidgetNotes(w) {
+    $('#wNotes').innerHTML = [
+      w.help ? `<a class="btn small sec" href="${esc(w.help)}" target="_blank" rel="noopener">ℹ️ Anleitung</a>` : '',
+      w.needsUpdate ? `<span class="hint warn">⚠️ Dieses Widget braucht Server ${esc(w.minServer)} – du hast ${esc(info.version)}. Bitte den Server aktualisieren, sonst fehlen ihm Funktionen.</span>` : '',
+      offerHtml(w.id),
+    ].filter(Boolean).join(' ');
+    $('#wNotes').hidden = !$('#wNotes').innerHTML;
+  }
   function renderWidgetEditor() {
     const w = widgetsList.find((x) => x.id === selWidget);
     $('#widgetEmpty').hidden = !!w;
@@ -2924,11 +2932,7 @@
     applyShowIf('#wFields', w.fields, w.settings);
     $('#wNoFields').hidden = keys.length > 0;
     // Anleitung (help) und Mindestversion (minServer)
-    $('#wNotes').innerHTML = [
-      w.help ? `<a class="btn small sec" href="${esc(w.help)}" target="_blank" rel="noopener">ℹ️ Anleitung</a>` : '',
-      w.needsUpdate ? `<span class="hint warn">⚠️ Dieses Widget braucht Server ${esc(w.minServer)} – du hast ${esc(info.version)}. Bitte den Server aktualisieren, sonst fehlen ihm Funktionen.</span>` : '',
-    ].filter(Boolean).join(' ');
-    $('#wNotes').hidden = !$('#wNotes').innerHTML;
+    renderWidgetNotes(w);
     widgetLayout = { ...LAYOUT_DEFAULT.widget, ...(w.layout || {}) };
     widgetCanvas = canvasIndividual() && w.ownCanvas ? { ...w.ownCanvas } : null;
     setPreviewCanvas(widgetFrame(), widgetCanvas || centralCanvas());
@@ -4002,6 +4006,61 @@
       if (vl) { vlFilled = false; renderVerlauf(); }
     },
   };
+
+  // ================================================================ Neu in dieser Version, mitgelieferte Widgets
+  let newsData = null;
+  const offerButtons = (o) => `<button type="button" class="btn small" data-offer="apply" data-id="${esc(o.id)}">Neue Fassung übernehmen</button> <button type="button" class="btn small sec" data-offer="dismiss" data-id="${esc(o.id)}">Meine behalten</button>`;
+  /** Hinweis im Widget-Editor: geändertes Widget, zu dem es eine neuere mitgelieferte Fassung gibt */
+  function offerHtml(id) {
+    const o = newsData && newsData.offers.find((x) => x.id === id);
+    return o ? `<span class="hint">🆕 Mitgelieferte Fassung ${esc(o.version)} verfügbar – dein Widget weicht davon ab.</span> ${offerButtons(o)}` : '';
+  }
+  function renderNews() {
+    const n = newsData;
+    $('#newsTitle').textContent = n.unseen ? `Aktualisiert auf ${n.version}` : `Neu in Version ${n.version}`;
+    const many = n.entries.length > 1;
+    const wl = (l) => l.map((w) => `<b>${esc(w.name)}</b>${w.version ? ` ${esc(w.version)}` : ''}`).join(', ');
+    $('#newsBody').innerHTML = [
+      ...n.entries.map((e) => `${many ? `<h3>${esc(e.version)}</h3>` : ''}<ul>${e.points.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`),
+      n.entries.length ? '' : '<p>Kleinere Verbesserungen und Fehlerbehebungen.</p>',
+      n.added.length ? `<p>➕ Neu im Tab Widgets: ${wl(n.added)} <span class="hint">– noch in keinem Overlay</span></p>` : '',
+      n.updated.length ? `<p>🔄 Aktualisiert: ${wl(n.updated)} <span class="hint">– deine Einstellungen bleiben</span></p>` : '',
+      ...n.offers.map((o) => `<div class="offer"><span>✋ <b>${esc(o.name)}</b> nicht aktualisiert, weil es von der mitgelieferten Fassung abweicht (neu: ${esc(o.version)})</span>${offerButtons(o)}</div>`),
+    ].join('');
+    $('#newsLink').href = n.releaseUrl;
+  }
+  async function loadNews(auto) {
+    newsData = await api('GET', '/api/news');
+    if (!auto || newsData.unseen) { renderNews(); $('#newsModal').hidden = false; }
+  }
+  $('#version').onclick = () => loadNews(false).catch(fail);
+  $('#newsClose').onclick = async () => {
+    $('#newsModal').hidden = true;
+    if (newsData && newsData.unseen) { newsData.unseen = false; try { await api('POST', '/api/news', { act: 'seen' }); } catch (e) { fail(e); } }
+  };
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#newsModal').hidden) $('#newsClose').click(); });
+  document.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-offer]');
+    if (!b) return;
+    const o = newsData.offers.find((x) => x.id === b.dataset.id);
+    if (!o) return;
+    const act = b.dataset.offer;
+    if (act === 'apply' && !confirm(`Mitgelieferte Fassung ${o.version} von „${o.name}“ übernehmen?\n\nDeine Änderungen an den Dateien des Widgets werden ersetzt, die Einstellungen bleiben. Der alte Stand wird vorher gesichert (Verwaltung → KI-Zugriff → Sicherungen).`)) return;
+    const unseen = newsData.unseen;
+    try {
+      try { newsData = await api('POST', '/api/news', { act, id: o.id }); } catch (err) {
+        if (act !== 'apply' || !err.data || !err.data.tooBig || !confirm('Der Widget-Ordner ist zu groß für eine Sicherung. Trotzdem ersetzen?')) throw err;
+        newsData = await api('POST', '/api/news', { act, id: o.id, force: true });
+      }
+      newsData.unseen = unseen && newsData.unseen;
+      renderNews();
+      if (act === 'apply' && selWidget === o.id) widgetFormFor = null; // Felder können sich geändert haben
+      await loadWidgets();
+      const cur = widgetsList.find((x) => x.id === selWidget);
+      if (cur) renderWidgetNotes(cur);
+      toast(act === 'apply' ? `„${o.name}“ ist jetzt Fassung ${o.version}` : `„${o.name}“ bleibt, wie es ist`);
+    } catch (err) { fail(err); }
+  });
 
   // ================================================================ Updates
   let upState = {};
@@ -5578,7 +5637,7 @@
     upState = up;
     $('#updatePill').hidden = !up.show;
     $('#updatePill').textContent = `⬆ Update ${up.latest || ''}`;
-    if (up.ask && !updAsked) { updAsked = true; openUpdate(); }
+    if (up.ask && !updAsked && $('#newsModal').hidden) { updAsked = true; openUpdate(); }
     const uc = (s.unknown && s.unknown.count) || 0;
     $('#unknownPill').hidden = !uc;
     $('#unknownPill').textContent = `ℹ️ ${uc} ${uc === 1 ? 'neues Ereignis' : 'neue Ereignisse'}`;
@@ -5671,6 +5730,7 @@
     if (info.targets) { targetsList = info.targets; }
     loadTargets();
     await Promise.all([loadAlerts().catch(fail), loadMedia().catch(fail)]);
+    await loadNews(true).catch(() => {});
     await refreshState();
     setInterval(refreshState, 2000);
     setInterval(() => loadAlerts().catch(() => {}), 10000);

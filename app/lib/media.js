@@ -488,6 +488,7 @@ function serveFile(req, res, full, cache = 'no-cache') {
 }
 
 module.exports = {
+  touched,
   MIME, TEXT_EXT, EXTS: [...VIDEO_EXT, ...AUDIO_EXT, ...IMAGE_EXT, ...HTML_EXT, ...CSS_EXT],
   kindOf, resolveMedia, locate, playable, list, folders, inFolder, isFolder, movedName, baseName, createFolder, renameFolder, removeFolder, checkName, saveUpload, writeBuffer, readText, fullPath, rename, remove, serveFile,
 };

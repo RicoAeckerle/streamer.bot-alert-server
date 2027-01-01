@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Intro – Anleitung</title>
+  <style>
+    body { margin: 0 auto; max-width: 900px; padding: 32px 20px 60px; background: #15131d; color: #ece9f5; font: 16px/1.6 "Segoe UI", Arial, sans-serif; }
+    h1 { margin-top: 0; } h2 { margin-top: 2em; color: #b18cff; }
+    code, pre { background: #221e30; border-radius: 6px; font-family: Consolas, monospace; font-size: 14px; }
+    code { padding: 2px 6px; overflow-wrap: anywhere; } pre { padding: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    button { font: 600 16px "Segoe UI", Arial, sans-serif; color: #fff; background: #7a35e0; border: 0; border-radius: 8px; padding: 12px 20px; cursor: pointer; }
+    table { border-collapse: collapse; width: 100%; } td, th { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid #37314a; }
+  </style>
+</head>
+<body>
+  <h1>Intro – Anleitung</h1>
+
+  <h2>Starten über Streamer.bot (Fetch URL)</h2>
+  <table>
+    <tr><th>Adresse</th><th>Wirkung</th></tr>
+    <tr><td><code class="url">start</code></td><td>Standardlied, der Timer läuft so lang wie das Lied</td></tr>
+    <tr><td><code class="url">start?lied=intro.mp3</code></td><td>Lied aus den Medien, der Timer endet mit dem Lied</td></tr>
+    <tr><td><code class="url">start?lied=intro.mp3&amp;zeit=300</code></td><td>Timer über 300 Sekunden (5 Minuten), das Lied wird am Ende ausgeblendet</td></tr>
+    <tr><td><code class="url">start?zeit=300</code></td><td>Standardlied, 5 Minuten</td></tr>
+    <tr><td><code class="url">stop</code></td><td>Intro ausblenden und beenden</td></tr>
+  </table>
+  <p>Leerzeichen im Dateinamen als <code>%20</code> schreiben. Ist das Lied kürzer als die Zeit, beginnt es von vorn.</p>
+  <p>Nach Ablauf bleibt der Schlusstext stehen, bis du die Szene wechselst oder das Intro stoppst.</p>
+
+  <h2>Vorschau</h2>
+  <p>Die Vorschau zeigt im Wechsel den Anfang, die letzten Sekunden und den Schlusstext, damit du nicht warten musst.</p>
+
+  <h2>Text und Timer verschieben</h2>
+  <p>Unter „Position“ wählst du, ob Text und Timer automatisch in der Mitte des Intro-Bereichs stehen oder ob du sie gemeinsam oder einzeln verschiebst.
+    Die Regler gehen von 0 bis 100 % der Leinwand, das Hintergrundbild bleibt stehen. Mit der Ausrichtung legst du fest,
+    ob sich die Regler auf die linke Kante, die Mitte oder die rechte Kante beziehen.</p>
+
+  <h2>Platz für den Chat</h2>
+  <p>Unter „Platz auf dem Bild“ die Breite verkleinern und die Seite wählen. Die Vorschau zeigt, wie viele Pixel frei sind.
+    Den Chat legst du im selben Overlay in den freien Bereich.</p>
+
+  <h2>Eigenes Design</h2>
+  <ol>
+    <li>Prompt kopieren, den Wunsch eintragen und an einen Designer oder eine KI geben.</li>
+    <li>Die gelieferten Dateien in der Verwaltung unter <b>Medien</b> hochladen.</li>
+    <li>In den Einstellungen unter <b>Design</b> bei „Eigenes Design“ „Ja, eigene Dateien“ wählen und die CSS-Datei auswählen, falls vorhanden auch die HTML-Datei.</li>
+  </ol>
+  <p><button id="kopieren">Design-Prompt kopieren</button></p>
+  <pre id="prompt"></pre>
+
+  <script src="design-prompt.js"></script>
+  <script>
+    document.querySelectorAll('.url').forEach(function (e) { e.textContent = location.origin + '/widget/intro/' + e.textContent; });
+    document.getElementById('prompt').textContent = window.DESIGN_PROMPT;
+    document.getElementById('kopieren').onclick = async function () {
+      this.textContent = (await window.designPromptKopieren()) ? 'Kopiert' : 'Bitte unten markieren und kopieren';
+    };
+  </script>
+</body>
+</html>

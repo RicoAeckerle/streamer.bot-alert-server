@@ -97,4 +97,4 @@ gibt, `:beta` verwenden – mehr unter [Updates und Kanäle](docs/updates.md).
 
 ## Lizenz
 
-[MIT](LICENSE). Nutzung auf eigene Verantwortung, siehe [SECURITY.md](SECURITY.md).
+[MIT](LICENSE), ausgenommen die zwei mitgelieferten Lieder ([Nutzungsrechte](examples/LIZENZ-MUSIK.md)). Nutzung auf eigene Verantwortung, siehe [SECURITY.md](SECURITY.md).

@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Rahmen-Studio</title>
+<style>
+  body { font: 15px/1.55 "Segoe UI", system-ui, sans-serif; color: #e8e6f0; background: #17141f; margin: 0; padding: 24px; }
+  main { max-width: 780px; margin: 0 auto; }
+  h1 { font-size: 24px; margin: 0 0 6px; } h2 { font-size: 18px; margin: 26px 0 6px; color: #c9a7ff; }
+  code { background: #2a2438; padding: 1px 6px; border-radius: 4px; }
+  table { border-collapse: collapse; width: 100%; } td { border-top: 1px solid #352d47; padding: 6px 10px 6px 0; vertical-align: top; } td:first-child { white-space: nowrap; }
+</style>
+</head>
+<body>
+<main>
+<h1>Rahmen-Studio</h1>
+<p>Ein Rahmen für das ganze Bild oder für die Kamera. Das Widget läuft dauerhaft und wird in ein Overlay eingefügt.</p>
+
+<h2>So geht es los</h2>
+<ol>
+  <li>Widget im Overlay hinzufügen. Ohne weitere Angaben umrahmt es das <b>ganze Bild</b>.</li>
+  <li>Eine <b>Vorlage</b> wählen. „Automatisch“ wechselt mit Jahreszeit und Feiertag.</li>
+  <li>Einzelnes ändern: Alles, was auf „Wie Vorlage“ steht, kommt aus der Vorlage. Der Rest gehört dir.</li>
+</ol>
+
+<h2>Als Kamera-Rahmen</h2>
+<p>Im Overlay am Rand des Rahmens ziehen, bis er passt, und ihn über die Kamera schieben. Oder <b>Breite</b> und <b>Höhe</b> in Pixeln eintragen; 0 bedeutet ganzes Bild. Dicke, Ecken und Verzierungen der Vorlage werden bei kleinen Rahmen passend kleiner. Eigene Werte gelten immer genau.</p>
+<p>In OBS liegt die Browserquelle über der Kamera. Für eine runde Kamera die Form „Oval / Kreis“ mit gleicher Breite und Höhe nehmen und die Kamera in OBS mit einem Maskenfilter rund zuschneiden. Das Widget selbst kann eine Kamera nicht beschneiden.</p>
+
+<h2>Bilder und Videos in den Ecken</h2>
+<p>Unter „Ecken“ entweder ein Bild für alle vier Ecken oder jede Ecke einzeln. Das Bild hängt immer an der Ecke:</p>
+<table>
+  <tr><td><b>Sitz 0</b></td><td>Die Mitte des Bildes liegt genau auf der Ecke.</td></tr>
+  <tr><td><b>Sitz 100</b></td><td>Die Ränder des Bildes schließen bündig mit der Ecke ab.</td></tr>
+  <tr><td><b>Welche Ecke zählt?</b></td><td>Außenkante, Mitte der Leiste oder Innenkante.</td></tr>
+  <tr><td><b>Ebene</b></td><td>Vor oder hinter dem Rahmen.</td></tr>
+  <tr><td><b>Ausrichtung</b></td><td>Gleich, gespiegelt oder zur Ecke gedreht. So reicht ein Bild für alle Ecken.</td></tr>
+</table>
+<p>Transparente Videos am besten als WebM. Videos laufen stumm in Schleife.</p>
+
+<h2>Texte</h2>
+<p>Jeder Text bekommt Seite, Stelle, Schrift, Farbe und Animation. „Lücke im Rahmen“ unterbricht den Rahmen hinter dem Text. Mehrere Texte mit <code>|</code> trennen, dann wechseln sie sich ab.</p>
+<table>
+  <tr><td><code>{uhrzeit}</code> <code>{datum}</code></td><td>Uhrzeit und Datum</td></tr>
+  <tr><td><code>{follower}</code> <code>{sub}</code> <code>{gift}</code></td><td>letzter Follower, Sub, verschenkter Sub</td></tr>
+  <tr><td><code>{raid}</code> <code>{bits}</code> <code>{dono}</code></td><td>letzter Raid, letzte Bits, letzte Spende</td></tr>
+</table>
+<p>Die Namen kommen aus dem Protokoll des laufenden Streams. Gibt es noch keinen, steht dort „–“. Schriften müssen auf dem Stream-PC installiert sein.</p>
+
+<h2>Reaktionen</h2>
+<p>Der Rahmen kann bei jedem Alert, bei Chatnachrichten oder bei einzelnen Ereignissen reagieren. Der Chat ist anfangs ausgeschaltet.</p>
+
+<h2>Leistung</h2>
+<p>Der Alert-Server liefert nur die Dateien aus. Gezeichnet wird in OBS. Der Rahmen wird einmal berechnet, danach bewegen sich nur die Effekte. Mit „Animation: Keine“ steht das Bild still und braucht fast nichts. Wird es knapp: 15 Bilder pro Sekunde einstellen und wenige Effekte nutzen. In OBS spart „Quelle deaktivieren, wenn nicht sichtbar“ zusätzlich.</p>
+</main>
+</body>
+</html>

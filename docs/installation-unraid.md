@@ -26,7 +26,7 @@ Alternativ die Datei [`unraid/streamerbot-alert-server.xml`](../unraid/streamerb
 | *Erweitert:* Erlaubte Netze | leer | leer = nur private Netze |
 
 **Apply**, dann im Docker-Tab auf das Icon → **WebUI** klicken (oder `http://UNRAID-IP:8787` öffnen) und anmelden.
-Beim ersten Start werden ein **Beispiel-Alert** mit Beispielvideo und drei **Beispiel-Widgets** angelegt.
+Beim ersten Start werden ein **Beispiel-Alert** mit Beispielvideo und sechs **Beispiel-Widgets** angelegt.
 Du kannst sie löschen, sie kommen nicht wieder.
 
 > [!NOTE]

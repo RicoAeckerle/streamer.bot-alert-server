@@ -254,8 +254,13 @@ installiert, beim Hochladen und beim Widget erscheint aber ein Hinweis.
   liegen; ein einzelner gemeinsamer Ordner (`mein-widget/index.html`) wird automatisch entfernt.
   Gibt es das Widget schon, fragt die Verwaltung, ob es ersetzt werden soll; Einstellungen und Speicher bleiben dabei erhalten.
 - **Oder direkt als Ordner** nach `/data/widgets/<id>/` kopieren (z. B. per SMB-Freigabe auf Unraid).
-- Beim allerersten Start werden drei Beispiele installiert: `countdown`, `rahmen`, `ereignis-monitor`
-  (Quellcode unter [`examples/widgets/`](../examples/widgets/)).
+- Mitgeliefert werden sechs Beispiele: `intro`, `credits`, `rahmen-studio`, `countdown`, `rahmen`, `ereignis-monitor`
+  (Quellcode unter [`examples/widgets/`](../examples/widgets/)). Die Lieder von Intro und Credits (Ordner `musik`) liegen auch in
+  den Medien ([Nutzungsrechte](../examples/LIZENZ-MUSIK.md)).
+- **Bei einem Update des Servers:** Neue Beispiele kommen dazu, aber in kein Overlay. Beispiele, deren Dateien du nicht geändert
+  hast, werden aktualisiert; deine Einstellungen bleiben. Geänderte oder selbst hochgeladene mit gleichem Namen bleiben, wie sie
+  sind – im Widget und im Fenster „Aktualisiert auf …“ steht dann „Neue Fassung übernehmen“ (der alte Stand wird gesichert).
+  Gelöschte Beispiele kommen nicht wieder.
 
 ## Starten und Stoppen
 

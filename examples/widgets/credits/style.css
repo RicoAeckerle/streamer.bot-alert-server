@@ -1,0 +1,127 @@
+/* Credits – Standard-Design (transparent, jede Leinwandgröße). Eigenes CSS überschreibt diese Regeln. */
+
+:root {
+  /* werden aus den Einstellungen gesetzt */
+  --e: calc(min(100vw, 100vh) / 1080);   /* 1 Pixel bei 1920x1080, wächst mit der Leinwand */
+  --schrift: calc(38 * var(--e));
+  --schriftart: "Segoe UI", Roboto, Arial, sans-serif;
+  --titel: #ffffff;
+  --kopf: #b18cff;
+  --namen: #ffffff;
+  --akzent: #9146ff;
+  --flaeche: transparent;
+  --links: 0%;            /* Credits-Bereich */
+  --breite: 100%;
+  --trenner-breite: 40%;
+}
+
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+
+body { font-family: var(--schriftart); color: var(--namen); transition: opacity 1.4s ease; }
+body.ausblenden { opacity: 0; }
+
+#flaeche, #hintergrund, #bilder, #vordergrund, #buehne { position: absolute; inset: 0; overflow: hidden; }
+#flaeche { background: var(--flaeche); }
+#vordergrund { pointer-events: none; }
+#buehne, #flaeche.bereich { left: var(--links); right: auto; width: var(--breite); }
+.festbild { position: absolute; transform: translate(-50%, -50%); }
+
+/* Text blendet oben und unten weich aus */
+#buehne {
+  -webkit-mask-image: linear-gradient(transparent, #000 9%, #000 91%, transparent);
+  mask-image: linear-gradient(transparent, #000 9%, #000 91%, transparent);
+}
+
+#credits {
+  position: absolute; left: 0; top: 0; width: 100%; box-sizing: border-box; padding: 0 2%;
+  text-align: center;
+  transform: translate3d(0, 110vh, 0);
+  will-change: transform;
+  text-shadow: 0 calc(2 * var(--e)) calc(6 * var(--e)) rgba(0, 0, 0, .85), 0 0 calc(2 * var(--e)) rgba(0, 0, 0, .9);
+}
+
+.titel, .schluss { max-width: calc(1600 * var(--e)); font-weight: 800; line-height: 1.15; color: var(--titel); overflow-wrap: anywhere; }
+.titel { margin: 0 auto calc(var(--schrift) * 2.4); font-size: calc(var(--schrift) * 2); }
+.titel::after {
+  content: ""; display: block;
+  width: calc(260 * var(--e)); height: calc(4 * var(--e)); border-radius: calc(2 * var(--e));
+  margin: calc(var(--schrift) * .6) auto 0;
+  background: linear-gradient(90deg, transparent, var(--akzent), transparent);
+}
+.schluss { margin: calc(var(--schrift) * 3) auto calc(var(--schrift) * 2); font-size: calc(var(--schrift) * 1.6); }
+
+.bild { display: block; max-width: 100%; height: auto; margin: 0 auto calc(var(--schrift) * 2.2); }
+
+.kategorie { margin: 0 auto calc(var(--schrift) * 2.2); max-width: calc(1600 * var(--e)); }
+.kategorie h2 {
+  display: flex; align-items: center; justify-content: center; gap: .8em;
+  margin: 0 0 calc(var(--schrift) * .6);
+  font-size: calc(var(--schrift) * .95);
+  font-weight: 700; letter-spacing: .12em; text-transform: uppercase;
+  color: var(--kopf); overflow-wrap: anywhere;
+}
+.kategorie h2::before, .kategorie h2::after { content: ""; flex: 0 1 calc(90 * var(--e)); height: calc(2 * var(--e)); background: var(--akzent); }
+.kategorie h2::before { mask-image: linear-gradient(90deg, transparent, #000); }
+.kategorie h2::after { mask-image: linear-gradient(90deg, #000, transparent); }
+
+.namen { font-size: var(--schrift); line-height: 1.5; }
+.namen.spalten-2, .namen.spalten-3 { display: grid; justify-content: center; column-gap: 1.5em; }
+.namen.spalten-2 { grid-template-columns: repeat(2, minmax(0, calc(560 * var(--e)))); }
+.namen.spalten-3 { grid-template-columns: repeat(3, minmax(0, calc(480 * var(--e)))); }
+
+.eintrag { overflow-wrap: anywhere; padding: 0 .3em; }
+.menge, .gesamt { font-weight: 300; }
+.menge { opacity: .85; }
+.gesamt { opacity: .6; font-size: .8em; }
+/* Wer die verschenkten Subs bekommen hat */
+.empfaenger { max-width: 90%; margin: 0 auto .6em; font-size: .65em; font-weight: 300; line-height: 1.4; opacity: .6; text-wrap: balance; }
+.badge { height: .85em; width: auto; vertical-align: -.08em; margin-right: .22em; }
+
+/* Rollen: --rolle ist die eingestellte Farbe der Rolle */
+.effekt-farbe .name, .effekt-leuchten .name, .effekt-pulsieren .name { color: var(--rolle); font-weight: 600; }
+.effekt-leuchten .name { text-shadow: 0 0 .15em var(--rolle), 0 0 .5em var(--rolle), 0 calc(2 * var(--e)) calc(5 * var(--e)) rgba(0, 0, 0, .8); }
+.effekt-pulsieren .name { animation: pulsieren 1.8s ease-in-out infinite; }
+.effekt-schimmern .name {
+  font-weight: 700;
+  color: transparent; text-shadow: none;
+  background: linear-gradient(100deg, var(--rolle) 38%, #fff 50%, var(--rolle) 62%) 0 0 / 250% 100%;
+  -webkit-background-clip: text; background-clip: text;
+  filter: drop-shadow(0 0 .2em var(--rolle)) drop-shadow(0 calc(2 * var(--e)) calc(3 * var(--e)) rgba(0, 0, 0, .8));
+  animation: schimmern 2.8s linear infinite;
+}
+@keyframes schimmern { from { background-position: 120% 0; } to { background-position: -50% 0; } }
+@keyframes pulsieren {
+  0%, 100% { text-shadow: 0 0 .1em var(--rolle), 0 calc(2 * var(--e)) calc(5 * var(--e)) rgba(0, 0, 0, .8); }
+  50% { text-shadow: 0 0 .25em var(--rolle), 0 0 .9em var(--rolle), 0 calc(2 * var(--e)) calc(5 * var(--e)) rgba(0, 0, 0, .8); }
+}
+/* Animationen außerhalb des Bildes anhalten (spart Leistung) */
+.kategorie:not(.sichtbar) .name { animation-play-state: paused; }
+
+/* Trenner */
+.trenner { width: var(--trenner-breite); margin: 0 auto calc(var(--schrift) * 2.2); }
+.trenner-linie { height: calc(3 * var(--e)); background: var(--akzent); }
+.trenner-verlauf { height: calc(4 * var(--e)); background: linear-gradient(90deg, transparent, var(--akzent), transparent); }
+.trenner-punkte { height: calc(12 * var(--e)); background: radial-gradient(circle, var(--akzent) calc(5 * var(--e)), transparent calc(6 * var(--e))) center / calc(36 * var(--e)) calc(12 * var(--e)) round; }
+.trenner-neon { height: calc(4 * var(--e)); border-radius: calc(2 * var(--e)); background: #fff; box-shadow: 0 0 calc(6 * var(--e)) var(--akzent), 0 0 calc(16 * var(--e)) var(--akzent), 0 0 calc(34 * var(--e)) var(--akzent); }
+.trenner-welle {
+  height: calc(24 * var(--e)); background: var(--akzent);
+  --form: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='24'%3E%3Cpath d='M0 12Q20-6 40 12T80 12' fill='none' stroke='%23000' stroke-width='4'/%3E%3C/svg%3E");
+  -webkit-mask: var(--form) center / calc(80 * var(--e)) calc(24 * var(--e)) round; mask: var(--form) center / calc(80 * var(--e)) calc(24 * var(--e)) round;
+}
+.trenner-ornament { display: flex; align-items: center; gap: calc(18 * var(--e)); height: calc(44 * var(--e)); }
+.trenner-ornament::before, .trenner-ornament::after { content: ""; flex: 1; height: calc(3 * var(--e)); background: linear-gradient(90deg, transparent, var(--akzent)); }
+.trenner-ornament::after { transform: scaleX(-1); }
+.trenner-ornament i {
+  width: calc(96 * var(--e)); height: calc(44 * var(--e)); background: var(--akzent);
+  --form: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 44'%3E%3Cpath d='M48 2l16 20-16 20-16-20zM48 13l-7 9 7 9 7-9zM14 13l8 9-8 9-8-9zM82 13l8 9-8 9-8-9z' fill-rule='evenodd'/%3E%3C/svg%3E");
+  -webkit-mask: var(--form) center / contain no-repeat; mask: var(--form) center / contain no-repeat;
+}
+.trenner-datei { display: block; height: auto; }
+
+/* Nur in der Vorschau: freier Platz neben den Credits, Hinweis */
+#frei div {
+  position: absolute; top: 0; bottom: 0; box-sizing: border-box; display: flex; align-items: center; justify-content: center;
+  border: calc(3 * var(--e)) dashed rgba(255, 255, 255, .55); background: rgba(145, 70, 255, .16);
+  font: 600 calc(34 * var(--e)) "Segoe UI", Arial, sans-serif; color: #fff; text-align: center; text-shadow: 0 calc(2 * var(--e)) calc(6 * var(--e)) #000;
+}
+#hinweis { position: absolute; left: calc(30 * var(--e)); right: calc(30 * var(--e)); top: calc(30 * var(--e)); padding: calc(20 * var(--e)) calc(28 * var(--e)); border-radius: calc(12 * var(--e)); background: #7a1f2b; color: #fff; font: 600 calc(30 * var(--e)) "Segoe UI", Arial, sans-serif; }

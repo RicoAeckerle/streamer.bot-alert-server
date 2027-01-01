@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.8.4 – 2027-01-01 (dev)
+
+- **Neue Beispiel-Widgets:** Intro (Countdown mit Lied), Credits (Abspann) und Rahmen-Studio (Rahmen für das ganze Bild oder die
+  Kamera). Die Lieder kommen auch in die Medien; Nutzungsrechte: `examples/LIZENZ-MUSIK.md`
+- **Mitgelieferte Widgets bleiben aktuell:** Bei jedem Update kommen neue Beispiele dazu (in kein Overlay), nicht geänderte werden
+  aktualisiert, Einstellungen bleiben. Geänderte oder selbst hochgeladene mit gleichem Namen bleiben, mit Knopf „Neue Fassung
+  übernehmen“ (sichert vorher den alten Stand). Gelöschte kommen nicht wieder
+- **„Neu in dieser Version“:** nach einem Update einmalig ein kurzes Fenster in der Verwaltung, mit Link zu den Details auf GitHub.
+  Jederzeit über die Versionsnummer oben abrufbar
+- Behoben: Die einzelnen Abos einer Gift-Bomb bekamen mit echten Twitch-Daten je eine eigene Zeile in der Ereignisliste
+  (Kennzeichen `fromCommunitySubGift`). Jetzt steht dort eine Zeile, der Zähler zählt weiter jedes Abo
+- Docker/Unraid und Windows: nichts einzustellen, kein neues Windows-Setup nötig; Download rund 8 MB größer
+- Doku-Abgleich vor dem Build: Streamer.bot-Doku 439f242, `@streamerbot/client` 2.0.2 – keine Änderungen
+
 ## 0.8.3 – 2027-01-01 (beta)
 
 - **Medien-Ordner:** Ordner und Unterordner anlegen, umbenennen, auf- und zuklappen; Dateien und Ordner per Ziehen verschieben,

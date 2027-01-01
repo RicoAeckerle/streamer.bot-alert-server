@@ -1,0 +1,63 @@
+/* Rahmen-Studio */
+:root { --e: calc(min(100vw, 100vh) / 1080); }
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+#buehne, #rahmen, #texte, .ecken, #flaeche { position: absolute; inset: 0; }
+#buehne { transition: opacity .6s; }
+#buehne.weg { opacity: 0; }
+#kasten { position: absolute; pointer-events: none; }
+#rahmen canvas { position: absolute; }
+#flaeche i { position: absolute; display: block; }
+
+/* Auftritt */
+.auf-blenden { animation: blenden 1s ease-out; }
+.auf-zoomen { animation: zoomen .9s cubic-bezier(.2, 1.3, .4, 1); }
+.auf-aufziehen { animation: aufziehen 1.4s ease-in-out; }
+.auf-fallen { animation: fallen 1s cubic-bezier(.3, 1.4, .5, 1); }
+@keyframes blenden { from { opacity: 0; } }
+@keyframes zoomen { from { opacity: 0; transform: scale(1.12); } }
+@keyframes aufziehen { from { clip-path: inset(0 50% 0 50%); } to { clip-path: inset(0); } }
+@keyframes fallen { from { opacity: 0; transform: translateY(-30%); } }
+.wackeln { animation: ruetteln .4s linear infinite; }
+@keyframes ruetteln { 0%, 100% { transform: none; } 20% { transform: translate(calc(-7 * var(--e)), calc(3 * var(--e))); } 45% { transform: translate(calc(6 * var(--e)), calc(-5 * var(--e))); } 70% { transform: translate(calc(-4 * var(--e)), calc(-3 * var(--e))); } 85% { transform: translate(calc(5 * var(--e)), calc(4 * var(--e))); } }
+
+/* Ecken: äußeres Element sitzt fest in der Ecke, das innere bewegt sich */
+.ecke { position: absolute; }
+.ecke > div, .ecke > div > * { display: block; width: 100%; }
+.ecke img, .ecke video, .ecke canvas { display: block; width: 100%; height: auto; }
+.a-schweben { animation: schweben calc(3s / var(--t)) ease-in-out infinite; }
+.a-pulsieren { animation: pulsieren calc(1.6s / var(--t)) ease-in-out infinite; }
+.a-drehen { animation: drehen calc(8s / var(--t)) linear infinite; }
+.a-wackeln { animation: wackeln calc(1.8s / var(--t)) ease-in-out infinite; }
+.a-leuchten { animation: leuchten calc(2s / var(--t)) ease-in-out infinite; }
+@keyframes schweben { 50% { transform: translateY(-7%); } }
+@keyframes pulsieren { 50% { transform: scale(1.12); } }
+@keyframes drehen { to { transform: rotate(360deg); } }
+@keyframes wackeln { 0%, 100% { transform: rotate(-7deg); } 50% { transform: rotate(7deg); } }
+@keyframes leuchten { 50% { opacity: .45; } }
+
+/* Texte */
+.text { position: absolute; white-space: nowrap; line-height: 1.15; }
+.text > div { transition: opacity .5s; }
+.text .fluss { display: inline-block; }
+.s-leuchten { text-shadow: 0 0 .12em currentColor, 0 0 .35em currentColor, 0 0 .8em currentColor; }
+.s-schatten { text-shadow: 0 .06em .12em rgba(0, 0, 0, .9), 0 0 .05em #000; }
+.s-kontur { text-shadow: .05em .05em 0 #000, -.05em .05em 0 #000, .05em -.05em 0 #000, -.05em -.05em 0 #000, 0 .07em 0 #000, 0 -.07em 0 #000, .07em 0 0 #000, -.07em 0 0 #000; }
+.s-verlauf .fluss { color: transparent; background: var(--verlauf); -webkit-background-clip: text; background-clip: text; }
+.s-verlauf.t-welle .fluss { background: none; }
+.s-relief { text-shadow: 0 -.03em 0 rgba(0, 0, 0, .75), 0 .03em 0 rgba(255, 255, 255, .45); }
+.g-plakette > div { background: var(--grund); padding: .18em .7em; border-radius: .35em; box-shadow: 0 .08em .3em rgba(0, 0, 0, .5); }
+.g-band > div { background: var(--grund); padding: .18em 1.1em; clip-path: polygon(0 0, 100% 0, calc(100% - .55em) 50%, 100% 100%, 0 100%, .55em 50%); }
+.g-aussparung > div { padding: 0 .55em; }
+.t-pulsieren > div { animation: pulsieren calc(1.8s / var(--t)) ease-in-out infinite; }
+.t-leuchten > div { animation: leuchten calc(2s / var(--t)) ease-in-out infinite; }
+.t-flackern > div { animation: flackern calc(4s / var(--t)) linear infinite; }
+.t-welle i { display: inline-block; font-style: inherit; white-space: pre; animation: welle calc(1.6s / var(--t)) ease-in-out infinite; }
+.t-tippen .fluss { animation: tippen calc(6s / var(--t)) steps(var(--n)) infinite; }
+.t-regenbogen > div { animation: bunt calc(5s / var(--t)) linear infinite; }
+.t-lauf > div { overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); }
+.t-lauf .fluss { animation: lauf var(--dauer) linear infinite; }
+@keyframes flackern { 0%, 18%, 22%, 25%, 53%, 57%, 100% { opacity: 1; } 20%, 24%, 55% { opacity: .35; } }
+@keyframes welle { 50% { transform: translateY(-.22em); } }
+@keyframes tippen { 0% { clip-path: inset(-20% 100% -20% 0); } 45%, 85% { clip-path: inset(-20% 0 -20% 0); } 100% { clip-path: inset(-20% 0 -20% 100%); } }
+@keyframes bunt { from { filter: hue-rotate(0); } to { filter: hue-rotate(360deg); } }
+@keyframes lauf { from { transform: translateX(var(--weg)); } to { transform: translateX(-100%); } }

@@ -201,9 +201,13 @@ function recent(pred) {
 const typeFits = (hint, ev) => !hint || (hint.sbType ? hint.sbType.toLowerCase() === String(ev.sbType || '').toLowerCase() : !hint.type || hint.type === ev.type);
 const userFits = (a, b) => !a || !b || a === b;
 
-/** Einzelnes Abo aus einer Gift-Bomb? Die Bomb hat ihre eigene Zeile – das Abo zählt nur mit (Zähler) */
+/**
+ * Einzelnes Abo aus einer Gift-Bomb? Die Bomb hat ihre eigene Zeile – das Abo zählt nur mit (Zähler).
+ * Echte Daten: fromCommunitySubGift, Streamer.bot-Doku: fromSubBomb, Trigger-Variable: fromGiftBomb
+ */
 const isTrue = (v) => String(v).toLowerCase() === 'true';
-const fromBomb = (type, d) => type === 'Twitch.GiftSub' && !!d && (isTrue(d.fromSubBomb) || isTrue(d.fromGiftBomb));
+const bombFlag = (d) => ['fromCommunitySubGift', 'fromSubBomb', 'fromGiftBomb'].some((k) => isTrue(d[k]));
+const fromBomb = (type, d) => type === 'Twitch.GiftSub' && !!d && bombFlag(d);
 let bombGifts = []; // gerade ausgelassene Abos: Link-/C#-Alerts dazu bekommen auch keine Zeile
 
 /** Ereignis eintragen – gibt es einen passenden Alert ohne Ereignis, wird er ergänzt */
@@ -260,7 +264,7 @@ function onAlert(name, opts = {}) {
   const ev = opts.sbType ? describe(opts.sbType, opts.data || {}) : null;
   const hint = ev ? { sbType: ev.sbType, type: ev.type } : hintOf(vars);
   const isGift = hint && hint.sbType === 'Twitch.GiftSub';
-  if (fromBomb(opts.sbType, opts.data) || (isGift && isTrue(vars.fromGiftBomb))) return;
+  if (fromBomb(opts.sbType, opts.data) || (isGift && bombFlag(vars))) return;
   const partner = recent((e) => e.sbType && !e.alert && userFits(ev ? ev.user : alertUser, e.user) && typeFits(hint, e));
   if (partner) {
     Object.assign(partner, { alert: name, alertText, ...mode, money: isMoney(partner.type, opts.money) });

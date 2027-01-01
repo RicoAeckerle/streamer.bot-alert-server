@@ -1,0 +1,165 @@
+{
+  "id": "credits",
+  "name": "Credits",
+  "description": "Abspann mit allen, die beim Stream dabei waren. Start: /widget/credits/start?lied=outro.mp3&zeit=90 (beides optional).",
+  "version": "3.3.1",
+  "minServer": "0.6.3",
+  "help": "info.html",
+  "layer": "background",
+  "order": 0,
+  "fadeOut": 1.5,
+  "startData": {},
+  "streamerbot": ["Twitch.StreamOnline", "Twitch.ChatMessage", "Twitch.Follow", "Twitch.Raid", "Twitch.Sub", "Twitch.ReSub", "Twitch.GiftSub", "Twitch.GiftBomb", "Twitch.Cheer"],
+  "fields": {
+    "musik": { "type": "media", "label": "Standardlied", "accept": ["audio"], "default": "Credits.mp3", "description": "Leer = mitgeliefertes Credits.mp3. Ein Lied aus der Start-Adresse hat Vorrang." },
+    "lautstaerke": { "type": "range", "label": "Lautstärke (%)", "min": 0, "max": 100, "step": 5, "default": 40 },
+    "ausblendzeit": { "type": "number", "label": "Lied ausblenden (Sekunden)", "min": 0, "max": 30, "step": 1, "default": 5, "description": "Gilt, wenn beim Start eine Zeit übergeben wird." },
+
+    "ablauf": {
+      "type": "list", "label": "Was läuft durch, und in welcher Reihenfolge?", "group": "Ablauf", "layout": "rows", "sortable": true, "max": 80,
+      "description": "Zum Verschieben am Griff ziehen. Kategorien ohne Einträge erscheinen im Abspann nicht.",
+      "itemTypes": {
+        "text": { "label": "Text", "toggle": true, "fields": {
+          "text": { "type": "text", "label": "Text", "default": "" }
+        } },
+        "einfach": { "label": "Kategorie", "toggle": true, "fields": {
+          "titel": { "type": "text", "label": "Überschrift", "default": "" },
+          "trenner": { "type": "checkbox", "label": "Trenner danach", "default": true }
+        } },
+        "info": { "label": "Kategorie", "toggle": true, "fields": {
+          "titel": { "type": "text", "label": "Überschrift", "default": "" },
+          "menge": { "type": "checkbox", "label": "Zuschauerzahl bzw. Sub-Stufe zeigen", "default": true },
+          "trenner": { "type": "checkbox", "label": "Trenner danach", "default": true }
+        } },
+        "spende": { "label": "Kategorie", "toggle": true, "fields": {
+          "titel": { "type": "text", "label": "Überschrift", "default": "" },
+          "anzeige": { "type": "select", "label": "Anzeige", "default": "einzeln", "options": [{ "value": "einzeln", "label": "Jede Spende einzeln" }, { "value": "person", "label": "Pro Person zusammengefasst" }] },
+          "folge": { "type": "select", "label": "Reihenfolge", "default": "alt", "options": [{ "value": "alt", "label": "Älteste zuerst" }, { "value": "neu", "label": "Neueste zuerst" }, { "value": "gross", "label": "Größte zuerst" }] },
+          "menge": { "type": "checkbox", "label": "Menge zeigen", "default": true },
+          "gesamt": { "type": "checkbox", "label": "Bei mehreren Spenden (gesamt: x) zeigen", "default": true, "showIf": { "field": "anzeige", "is": "einzeln" } },
+          "trenner": { "type": "checkbox", "label": "Trenner danach", "default": true }
+        } },
+        "verschenkt": { "label": "Kategorie", "toggle": true, "fields": {
+          "titel": { "type": "text", "label": "Überschrift", "default": "" },
+          "anzeige": { "type": "select", "label": "Anzeige", "default": "einzeln", "options": [{ "value": "einzeln", "label": "Jede Spende einzeln" }, { "value": "person", "label": "Pro Person zusammengefasst" }] },
+          "folge": { "type": "select", "label": "Reihenfolge", "default": "alt", "options": [{ "value": "alt", "label": "Älteste zuerst" }, { "value": "neu", "label": "Neueste zuerst" }, { "value": "gross", "label": "Größte zuerst" }] },
+          "menge": { "type": "checkbox", "label": "Menge zeigen", "default": true },
+          "gesamt": { "type": "checkbox", "label": "Bei mehreren Spenden (gesamt: x) zeigen", "default": true, "showIf": { "field": "anzeige", "is": "einzeln" } },
+          "empfaenger": { "type": "checkbox", "label": "Empfänger zeigen (wer die Subs bekommen hat)", "default": false },
+          "trenner": { "type": "checkbox", "label": "Trenner danach", "default": true }
+        } },
+        "dono": { "label": "Kategorie", "toggle": true, "fields": {
+          "titel": { "type": "text", "label": "Überschrift", "default": "" },
+          "ereignis": { "type": "event", "label": "Quelle (Alert oder Ereignis)", "default": "donation", "description": "Name des Alerts oder ein Streamer.bot-Ereignis, z. B. StreamElements.Tip" },
+          "ereignis2": { "type": "event", "label": "Zweite Quelle (optional)", "default": "" },
+          "feldBetrag": { "type": "text", "label": "Variable mit dem Betrag (leer = automatisch)", "default": "" },
+          "feldWaehrung": { "type": "text", "label": "Variable mit der Währung (leer = automatisch)", "default": "" },
+          "anzeige": { "type": "select", "label": "Anzeige", "default": "einzeln", "options": [{ "value": "einzeln", "label": "Jede Spende einzeln" }, { "value": "person", "label": "Pro Person zusammengefasst" }] },
+          "folge": { "type": "select", "label": "Reihenfolge", "default": "alt", "options": [{ "value": "alt", "label": "Älteste zuerst" }, { "value": "neu", "label": "Neueste zuerst" }, { "value": "gross", "label": "Größte zuerst" }] },
+          "menge": { "type": "checkbox", "label": "Betrag zeigen", "default": true },
+          "gesamt": { "type": "checkbox", "label": "Bei mehreren Spenden (gesamt: x) zeigen", "default": true, "showIf": { "field": "anzeige", "is": "einzeln" } },
+          "trenner": { "type": "checkbox", "label": "Trenner danach", "default": true }
+        } },
+        "weitere": { "label": "Kategorie", "toggle": true, "fields": {
+          "trenner": { "type": "checkbox", "label": "Trenner danach", "default": true }
+        } },
+        "chatter": { "label": "Kategorie", "toggle": true, "fields": {
+          "titel": { "type": "text", "label": "Überschrift", "default": "" },
+          "sortierung": { "type": "select", "label": "Sortierung", "default": "name", "options": [{ "value": "name", "label": "Alphabetisch" }, { "value": "rolle", "label": "Nach Rolle" }] },
+          "trenner": { "type": "checkbox", "label": "Trenner danach", "default": true }
+        } },
+        "eigene": { "label": "Eigene Kategorie", "add": true, "toggle": true, "titleField": "titel", "fields": {
+          "titel": { "type": "text", "label": "Überschrift", "default": "Neue Kategorie" },
+          "ereignis": { "type": "event", "label": "Ereignis", "default": "", "description": "Name eines Alerts, ein Typ aus dem Stream-Protokoll oder ein Streamer.bot-Ereignis, z. B. Twitch.WatchStreak" },
+          "zahl": { "type": "select", "label": "Zahl hinter dem Namen", "default": "keine", "options": [{ "value": "keine", "label": "Keine" }, { "value": "anzahl", "label": "Wie oft in diesem Stream" }, { "value": "letzte", "label": "Letzter Wert einer Variable" }, { "value": "summe", "label": "Summe einer Variable" }] },
+          "feld": { "type": "text", "label": "Variable", "default": "", "description": "Zum Beispiel counter", "showIf": { "field": "zahl", "is": ["letzte", "summe"] } },
+          "einheit": { "type": "text", "label": "Text hinter der Zahl", "default": "", "showIf": { "field": "zahl", "is": ["anzahl", "letzte", "summe"] } },
+          "trenner": { "type": "checkbox", "label": "Trenner danach", "default": true }
+        } },
+        "bild": { "label": "Bild / Video", "add": true, "toggle": true, "titleField": "datei", "fields": {
+          "datei": { "type": "media", "label": "Datei", "accept": ["image", "video"], "default": "" },
+          "breite": { "type": "range", "label": "Breite (px)", "min": 50, "max": 1920, "step": 10, "default": 600 }
+        } }
+      },
+      "items": [
+        { "id": "titel", "type": "text", "label": "Titel", "values": { "text": "Danke fürs Zuschauen!" } },
+        { "id": "spiele", "type": "einfach", "label": "Gespielte Spiele", "values": { "titel": "Gespielt" } },
+        { "id": "chatter", "type": "chatter", "label": "Chatter", "values": { "titel": "Chat" } },
+        { "id": "follower", "type": "einfach", "label": "Neue Follower", "values": { "titel": "Neue Follower" } },
+        { "id": "raids", "type": "info", "label": "Raids", "values": { "titel": "Raids" } },
+        { "id": "subs", "type": "info", "label": "Neue Subs", "values": { "titel": "Neue Subs" } },
+        { "id": "resubs", "type": "info", "label": "Resubs", "values": { "titel": "Resubs" } },
+        { "id": "gifts", "type": "verschenkt", "label": "Verschenkte Subs", "values": { "titel": "Verschenkte Subs" } },
+        { "id": "bits", "type": "spende", "label": "Bits", "values": { "titel": "Bits" } },
+        { "id": "donos", "type": "dono", "label": "Donations", "values": { "titel": "Donations" } },
+        { "id": "hype", "type": "einfach", "label": "Hype Train", "values": { "titel": "Hype Train" } },
+        { "id": "kanalpunkte", "type": "einfach", "label": "Kanalpunkte", "enabled": false, "values": { "titel": "Kanalpunkte" } },
+        { "id": "weitere", "type": "weitere", "label": "Weitere Credits aus Streamer.bot", "enabled": false },
+        { "id": "schluss", "type": "text", "label": "Schlusstext", "values": { "text": "Bis zum nächsten Mal!" } }
+      ]
+    },
+
+    "trenner": { "type": "select", "label": "Trenner zwischen den Kategorien", "group": "Trenner", "default": "verlauf", "options": [
+      { "value": "keiner", "label": "Keiner" }, { "value": "linie", "label": "Linie" }, { "value": "verlauf", "label": "Linie mit Verlauf" }, { "value": "punkte", "label": "Punkte" },
+      { "value": "ornament", "label": "Ornament" }, { "value": "neon", "label": "Neon-Linie" }, { "value": "welle", "label": "Welle" }, { "value": "datei", "label": "Eigene Datei" }] },
+    "trennerDatei": { "type": "media", "label": "Trenner-Datei", "group": "Trenner", "accept": ["image", "video"], "default": "", "showIf": { "field": "trenner", "is": "datei" } },
+    "trennerBreite": { "type": "range", "label": "Breite des Trenners (% des Credits-Bereichs)", "group": "Trenner", "min": 10, "max": 100, "step": 5, "default": 70, "showIf": { "field": "trenner", "is": ["linie", "verlauf", "punkte", "ornament", "neon", "welle", "datei"] } },
+
+    "rollen": {
+      "type": "list", "label": "Rollen", "group": "Rollen in der Chat-Liste", "layout": "cards", "sortable": false,
+      "description": "Badges werden kombiniert. Die Farbe kommt von der höchsten Rolle: Mod/VIP, dann Sub 3, 2, 1/Prime, dann Follower.",
+      "itemTypes": { "rolle": { "label": "Rolle", "fields": {
+        "farbe": { "type": "color", "label": "Farbe", "default": "#ffffff" },
+        "effekt": { "type": "select", "label": "Hervorhebung", "default": "farbe", "options": [{ "value": "aus", "label": "Aus (nächste Rolle gilt)" }, { "value": "farbe", "label": "Farbe" }, { "value": "leuchten", "label": "Farbe + Leuchten" }, { "value": "schimmern", "label": "Farbe + Schimmern" }, { "value": "pulsieren", "label": "Farbe + Pulsieren" }] },
+        "badge": { "type": "checkbox", "label": "Badge anzeigen", "default": true }
+      } } },
+      "items": [
+        { "id": "mod", "type": "rolle", "label": "Moderatoren", "values": { "farbe": "#00c853", "effekt": "leuchten" } },
+        { "id": "vip", "type": "rolle", "label": "VIPs", "values": { "farbe": "#ff5fa8", "effekt": "leuchten" } },
+        { "id": "t3", "type": "rolle", "label": "Sub Stufe 3", "values": { "farbe": "#ffc83d", "effekt": "schimmern" } },
+        { "id": "t2", "type": "rolle", "label": "Sub Stufe 2", "values": { "farbe": "#4dd8ff", "effekt": "leuchten" } },
+        { "id": "t1", "type": "rolle", "label": "Sub Stufe 1", "values": { "farbe": "#b18cff", "effekt": "farbe" } },
+        { "id": "prime", "type": "rolle", "label": "Sub Prime", "values": { "farbe": "#5fa8ff", "effekt": "farbe" } },
+        { "id": "follower", "type": "rolle", "label": "Neue Follower (dieser Stream)", "values": { "farbe": "#ff8a65", "effekt": "aus", "badge": false } }
+      ]
+    },
+    "badgeQuelle": { "type": "select", "label": "Badges", "group": "Rollen in der Chat-Liste", "default": "twitch", "options": [{ "value": "twitch", "label": "Twitch-Badges deines Kanals (sonst Symbole)" }, { "value": "symbole", "label": "Immer die mitgelieferten Symbole" }] },
+    "rollenUeberall": { "type": "checkbox", "label": "Rollen auch in den anderen Kategorien zeigen", "group": "Rollen in der Chat-Liste", "default": false },
+
+    "breite": { "type": "range", "label": "Breite des Credits-Bereichs (%)", "group": "Platz auf dem Bild", "min": 50, "max": 100, "step": 5, "default": 70, "description": "Macht Platz frei, z. B. für den Chat. Die Vorschau zeigt den freien Platz in Pixeln." },
+    "andocken": { "type": "select", "label": "Andocken", "group": "Platz auf dem Bild", "default": "links", "options": [{ "value": "links", "label": "Links (rechts ist Platz)" }, { "value": "mitte", "label": "Mitte (auf beiden Seiten Platz)" }, { "value": "rechts", "label": "Rechts (links ist Platz)" }], "showIf": { "field": "breite", "is": [50, 55, 60, 65, 70, 75, 80, 85, 90, 95] } },
+    "bild": { "type": "media", "label": "Hintergrundbild", "group": "Hintergrund", "accept": ["image", "video"], "default": "", "description": "Bild oder Video (ohne Ton), am besten so groß wie die Leinwand. Füllt die Fläche, überstehende Ränder werden abgeschnitten." },
+    "bildFlaeche": { "type": "select", "label": "Bild zeigen", "group": "Hintergrund", "default": "ganz", "options": [{ "value": "ganz", "label": "Im ganzen Bild" }, { "value": "bereich", "label": "Nur im Credits-Bereich" }] },
+    "bildDeckkraft": { "type": "range", "label": "Deckkraft des Bildes (%)", "group": "Hintergrund", "min": 0, "max": 100, "step": 5, "default": 100 },
+    "hintergrund": { "type": "select", "label": "Farbe über dem Bild", "group": "Hintergrund", "default": "aus", "description": "Dunkelt das Bild ab, geht auch ohne Bild.", "options": [{ "value": "aus", "label": "Keine" }, { "value": "bereich", "label": "Farbe nur im Credits-Bereich" }, { "value": "ganz", "label": "Farbe im ganzen Bild" }] },
+    "hintergrundFarbe": { "type": "color", "label": "Hintergrundfarbe", "group": "Hintergrund", "default": "#14101f", "showIf": { "field": "hintergrund", "is": ["bereich", "ganz"] } },
+    "hintergrundDeckkraft": { "type": "range", "label": "Deckkraft der Farbe (%)", "group": "Hintergrund", "min": 0, "max": 100, "step": 5, "default": 80, "showIf": { "field": "hintergrund", "is": ["bereich", "ganz"] } },
+
+    "festeBilder": {
+      "type": "list", "label": "Bilder und Videos an fester Stelle", "group": "Feste Bilder", "layout": "rows", "sortable": true, "max": 20,
+      "description": "Bleiben den ganzen Abspann über stehen, immer hinter dem Text. Bilder zum Mitlaufen fügst du beim Ablauf hinzu. Maße bezogen auf 1920 x 1080, sie wachsen mit der Leinwand.",
+      "itemTypes": { "festbild": { "label": "Bild / Video", "add": true, "toggle": true, "titleField": "datei", "fields": {
+        "datei": { "type": "media", "label": "Datei", "accept": ["image", "video"], "default": "" },
+        "x": { "type": "range", "label": "Mitte von links (px)", "min": 0, "max": 1920, "step": 10, "default": 960 },
+        "y": { "type": "range", "label": "Mitte von oben (px)", "min": 0, "max": 1080, "step": 10, "default": 540 },
+        "breite": { "type": "range", "label": "Breite (px)", "min": 20, "max": 1920, "step": 10, "default": 400 },
+        "deckkraft": { "type": "range", "label": "Deckkraft (%)", "min": 0, "max": 100, "step": 5, "default": 100 }
+      } } },
+      "items": []
+    },
+
+    "farbeTitel": { "type": "color", "label": "Farbe Titel und Schlusstext", "group": "Design", "default": "#ffffff" },
+    "farbeKopf": { "type": "color", "label": "Farbe Überschriften", "group": "Design", "default": "#b18cff" },
+    "farbeNamen": { "type": "color", "label": "Farbe Namen", "group": "Design", "default": "#ffffff" },
+    "farbeAkzent": { "type": "color", "label": "Farbe Linien und Trenner", "group": "Design", "default": "#9146ff" },
+    "schrift": { "type": "range", "label": "Schriftgröße (px)", "group": "Design", "min": 20, "max": 80, "step": 1, "default": 38, "description": "In Pixeln bei 1920 x 1080, wächst mit der Leinwand." },
+    "schriftart": { "type": "select", "label": "Schriftart", "group": "Design", "default": "Segoe UI", "options": ["Segoe UI", "Arial", "Georgia", "Trebuchet MS", "Impact", "Consolas"] },
+    "designModus": { "type": "select", "label": "Eigenes Design", "group": "Design", "default": "einfach", "options": [{ "value": "einfach", "label": "Nein, Standard-Design" }, { "value": "erweitert", "label": "Ja, eigene Dateien" }] },
+    "designCss": { "type": "media", "label": "CSS-Datei", "group": "Design", "accept": ["css"], "default": "", "description": "Vorher unter Medien hochladen. Vorgaben für Designer oder KI stehen in der Anleitung.", "showIf": { "field": "designModus", "is": "erweitert" } },
+    "designHtml": { "type": "media", "label": "HTML-Datei für Dekoration (optional)", "group": "Design", "accept": ["html"], "default": "", "showIf": { "field": "designModus", "is": "erweitert" } },
+
+    "ausblenden": { "type": "textarea", "label": "Namen ausblenden (Bots, mit Komma getrennt)", "group": "Daten", "default": "StreamElements, Streamlabs, Nightbot, Moobot, Fossabot, Wizebot, SoundAlerts" },
+    "stunden": { "type": "number", "label": "Ereignisse der letzten Stunden berücksichtigen", "group": "Daten", "min": 1, "max": 72, "step": 1, "default": 12, "description": "Obergrenze. Meldet Streamer.bot „Stream Online“, zählt alles ab Streamstart." },
+    "testEreignisse": { "type": "checkbox", "label": "Test-Ereignisse aus Streamer.bot mitzählen", "group": "Daten", "default": false }
+  }
+}

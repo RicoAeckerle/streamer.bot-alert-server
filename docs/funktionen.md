@@ -45,6 +45,9 @@
 - **KI-Zugriff (MCP):** Claude Code, Claude Desktop & Co. im Heimnetz können Alerts, Medien, Widgets und das
   Aussehen lesen und – je nach freigeschalteter Stufe – anlegen, ändern und löschen; mit Zugangsschlüssel,
   automatischen Sicherungen und Protokoll
+- **Mitgelieferte Widgets:** Intro, Credits, Rahmen-Studio, Countdown, Rahmen und Ereignis-Monitor – bleiben mit jedem Update
+  aktuell, eigene Änderungen bleiben erhalten
+- **„Neu in dieser Version“:** nach einem Update kurz in der Verwaltung, sonst per Klick auf die Versionsnummer
 - **Medien-Ordner:** Ordner und Unterordner anlegen, hochladen, per Ziehen sortieren; ein Alert kann einen ganzen Ordner als
   Zufallsauswahl nutzen
 - **Medien direkt in Overlays:** Bild, Video (z. B. animierter Rahmen) oder Ton ohne Widget – endlos, mit Pause,

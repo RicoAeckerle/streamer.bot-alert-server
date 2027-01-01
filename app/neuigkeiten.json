@@ -1,0 +1,8 @@
+{
+  "0.8.4": [
+    "Neue Beispiel-Widgets: Intro (Countdown mit Lied), Credits (Abspann) und Rahmen-Studio (Rahmen für Bild oder Kamera)",
+    "Mitgelieferte Widgets werden bei Updates aktualisiert. Was du selbst geändert hast, bleibt",
+    "Dieses Fenster zeigt nach jedem Update kurz, was neu ist. Später: Klick auf die Versionsnummer oben",
+    "Behoben: Eine Gift-Bomb ist in der Ereignisliste jetzt eine Zeile, nicht eine pro Beschenktem"
+  ]
+}

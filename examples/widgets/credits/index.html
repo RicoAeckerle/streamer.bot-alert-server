@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Credits</title>
+  <style>
+    #hintergrundbild { position: absolute; inset: 0; overflow: hidden; }
+    #hintergrundbild.bereich { left: var(--links); right: auto; width: var(--breite); }
+    #hintergrundbild > * { display: block; width: 100%; height: 100%; object-fit: cover; }
+  </style>
+  <link rel="stylesheet" href="style.css">
+  <!-- eigenes CSS landet hier (nach dem Standard, darf also alles überschreiben) -->
+  <style id="eigenes-design"></style>
+</head>
+<body>
+  <div id="hintergrundbild"></div>
+  <div id="flaeche"></div>
+  <div id="hintergrund"></div>
+  <div id="bilder"></div>
+  <div id="buehne"><div id="credits"></div></div>
+  <div id="vordergrund"></div>
+  <div id="frei"></div>
+
+  <script src="/widget-sdk.js"></script>
+  <script src="script.js"></script>
+  <script src="hintergrundbild.js"></script>
+</body>
+</html>

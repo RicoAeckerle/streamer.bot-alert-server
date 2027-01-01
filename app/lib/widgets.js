@@ -667,21 +667,6 @@ function installZip(buf, wantedId, overwrite) {
   return installFiles(unzip(buf, cfg.MAX_WIDGET_MB * 1048576), wantedId, overwrite);
 }
 
-/** Beispiel-Widgets aus dem Image kopieren (nur beim ersten Start) */
-function installExamples() {
-  let n = 0;
-  try {
-    for (const d of fs.readdirSync(cfg.EXAMPLES_DIR, { withFileTypes: true })) {
-      if (!d.isDirectory() || exists(d.name)) continue;
-      fs.cpSync(path.join(cfg.EXAMPLES_DIR, d.name), dataDir(d.name), { recursive: true });
-      n++;
-    }
-  } catch (e) {
-    log(`Beispiel-Widgets nicht installiert: ${e.message}`);
-  }
-  return n;
-}
-
 // ------------------------------------------------------------ Dateien & Speicher
 function filePath(id, rel) {
   const wid = slugName(id);
@@ -724,7 +709,7 @@ const flush = () => saver && saver.flush();
 module.exports = {
   init, list, runningList, describe, start, stop, toggle, done, saveSettings, setOptions, remove,
   isBuiltin, coerceSettings, legacyMainItems, clearLegacy, normalizeLayout, LAYERS,
-  installZip, installFiles, installExamples, filePath, storageGet, storageWrite, storageSet, context, flush, exists,
+  installZip, installFiles, filePath, storageGet, storageWrite, storageSet, context, flush, exists,
   listFiles, readFile, writeFiles, deleteFile, reload, dirPath, STATE_FILE,
   refs, refsOf, renameMediaIn, renameMediaRefs, setSbExtra, cmpVersion, MEDIA_KINDS, st: (id) => st(id), saveNow: () => changed(),
 };

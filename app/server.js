@@ -46,6 +46,8 @@ const sbevents = require('./lib/sbevents');
 const unknown = require('./lib/unknown');
 const verlauf = require('./lib/verlauf');
 const update = require('./lib/update');
+const examples = require('./lib/examples');
+const news = require('./lib/news');
 const canvas = require('./lib/canvas');
 canvas.init();
 const targets = require('./lib/targets');
@@ -112,9 +114,6 @@ if (!fs.existsSync(INIT_MARK)) {
         }],
       }, null, 2));
       log('Erster Start: Beispiel-Alert „beispiel“ angelegt');
-      fs.mkdirSync(cfg.WIDGETS_DIR, { recursive: true });
-      const n = widgets.installExamples();
-      if (n) log(`Erster Start: ${n} Beispiel-Widget(s) installiert`);
     }
     fs.writeFileSync(INIT_MARK, new Date().toISOString());
   } catch (e) {
@@ -133,6 +132,8 @@ queue.setRebuild((name, vars) => {
 queue.setTargetCheck((overlayName, alertTargets) => targets.accepts(alertTargets, overlays.alertTargetsOf(overlayName)));
 auth.init();
 session.init();
+// Mitgelieferte Widgets nachliefern bzw. aktualisieren, danach „Neu in dieser Version“ festhalten
+news.init(freshInstall, examples.sync(freshInstall));
 // Widgets: Änderungen sofort an alle Overlays, neue Overlays bekommen den aktuellen Stand
 widgets.init((list) => { queue.broadcast('widgets', { list }); applyWidgetConsumers(); if (typeof scheduleRecheck === 'function') scheduleRecheck(); });
 // Overlays = Zusammenstellungen von Widget-Instanzen (/overlay/<name>); beim Update von 0.3 entsteht "standard"
@@ -1161,6 +1162,23 @@ async function handleApi(req, res, url, p) {
     if (b.act === 'settings') return sendJson(res, 200, { ok: true, ...(await update.setSettings(b)) });
     if (b.act === 'install') return sendJson(res, 200, { ok: true, request: update.install('von Hand in der Verwaltung') });
     throw new HttpError(400, 'Unbekannte Aktion');
+  }
+  // --- Neu in dieser Version, mitgelieferte Widgets
+  if (p === '/api/news' && M === 'GET') return sendJson(res, 200, { ok: true, ...news.state(examples.offers()) });
+  if (p === '/api/news' && M === 'POST') {
+    const b = await readBody(req);
+    if (b.act === 'seen') news.seen();
+    else if (b.act === 'dismiss') examples.dismiss(slugName(b.id));
+    else if (b.act === 'apply') {
+      const id = slugName(b.id);
+      const o = examples.needOffer(id);
+      // alter Stand lässt sich unter „KI-Zugriff“ wiederherstellen
+      const m = backups.create('beispiel-widget', `Widget „${o.name}“: mitgelieferte Fassung ${o.version} übernommen`, [{ path: examples.ownDir(id), dir: true }]);
+      if (m.items.some((it) => it.skipped) && !b.force) throw new HttpError(409, 'Der Widget-Ordner ist zu groß für eine Sicherung', { tooBig: true });
+      examples.apply(id);
+      widgets.saveNow();
+    } else throw new HttpError(400, 'Unbekannte Aktion');
+    return sendJson(res, 200, { ok: true, ...news.state(examples.offers()) });
   }
   // --- Verlauf und Archiv
   if (p === '/api/verlauf' && M === 'GET') return sendJson(res, 200, { ok: true, ...verlauf.state() });

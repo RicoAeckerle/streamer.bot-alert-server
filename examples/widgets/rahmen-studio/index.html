@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Rahmen-Studio</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="buehne">
+    <div id="flaeche"><i></i></div>
+    <div id="hinten" class="ecken"></div>
+    <div id="rahmen">
+      <canvas id="schatten"></canvas>
+      <canvas id="leuchten"></canvas>
+      <canvas id="koerper"></canvas>
+      <canvas id="effekt"></canvas>
+    </div>
+    <div id="texte"></div>
+    <div id="vorn" class="ecken"></div>
+  </div>
+  <!-- diesen Bereich zeigt die Verwaltung beim Positionieren und Größe ändern -->
+  <div id="kasten" data-layout-box></div>
+
+  <script src="/widget-sdk.js"></script>
+  <script src="formen.js"></script>
+  <script src="muster.js"></script>
+  <script src="effekte.js"></script>
+  <script src="vorlagen.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>

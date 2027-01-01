@@ -10,7 +10,7 @@
 <!-- Kopfleiste + Reiter: immer oben fixiert -->
 <div id="topbar" class="topbar">
 <header class="top">
-  <div class="brand">Alert-Server <small id="version"></small></div>
+  <div class="brand">Alert-Server <button type="button" id="version" class="ver" title="Was ist neu?"></button></div>
   <div class="pills">
     <span id="obsPill" class="pill">…</span>
     <a id="queuePill" class="pill pill-link" href="#queue" title="Warteschlange &amp; Verlauf öffnen">…</a>
@@ -1174,6 +1174,8 @@
   </div>
 </div>
 <div id="toasts"></div>
+<div id="newsModal" class="restart-overlay" hidden><div class="panel news"><h2 id="newsTitle"></h2><div id="newsBody"></div>
+  <div class="btn-row"><button type="button" class="btn" id="newsClose">Verstanden</button><a id="newsLink" class="btn sec" target="_blank" rel="noopener">Ausführlich auf GitHub</a></div></div></div>
 <div id="updateModal" class="restart-overlay" hidden><div class="panel"><h2 id="updTitle">Update verfügbar</h2><p id="updText" class="hint"></p>
   <div class="btn-row" style="justify-content:center"><button type="button" class="btn" id="updNow">Jetzt aktualisieren</button><button type="button" class="btn sec" id="updLater">Später</button><button type="button" class="btn sec" id="updClose">Schließen</button></div></div></div>
 <div id="restartOverlay" class="restart-overlay" hidden><div class="panel"><h2>Server startet neu …</h2><p id="restartText" class="hint">Der zurückgespielte Stand wird eingelesen. Die Seite lädt gleich von selbst neu.</p></div></div>

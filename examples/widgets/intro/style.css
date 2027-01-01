@@ -1,0 +1,102 @@
+/* Intro – Standard-Design (transparent, jede Leinwandgröße), passend zum Credits-Widget. Eigenes CSS überschreibt diese Regeln. */
+
+:root {
+  /* werden aus den Einstellungen gesetzt */
+  --e: calc(min(100vw, 100vh) / 1080);   /* 1 Pixel bei 1920x1080, wächst mit der Leinwand */
+  --schrift: calc(240 * var(--e));         /* Ziffern */
+  --schrift-text: calc(58 * var(--e));
+  --schrift-ende: calc(120 * var(--e));
+  --platz: 100vw;         /* Breite, die der Timer höchstens haben darf */
+  --schriftart: "Segoe UI", Roboto, Arial, sans-serif;
+  --titel: #ffffff;
+  --kopf: #b18cff;
+  --akzent: #9146ff;
+  --flaeche: transparent;
+  --links: 0%;            /* Intro-Bereich */
+  --breite: 100%;
+  --rest: 1;              /* verbleibende Zeit, 1 bis 0, läuft ständig mit */
+}
+
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+body { font-family: var(--schriftart); color: var(--titel); transition: opacity 1.4s ease; }
+body.ausblenden { opacity: 0; }
+
+#flaeche, #hintergrund, #vordergrund, #buehne { position: absolute; inset: 0; overflow: hidden; }
+#flaeche { background: var(--flaeche); }
+#vordergrund { pointer-events: none; }
+#buehne, #flaeche.bereich { left: var(--links); right: auto; width: var(--breite); }
+
+/* Zähler und Schlusstext liegen übereinander und blenden ineinander über */
+#intro {
+  position: absolute; inset: 0; box-sizing: border-box; padding: 0 2%;
+  display: grid; place-items: center; text-align: center;
+  text-shadow: 0 calc(2 * var(--e)) calc(6 * var(--e)) rgba(0, 0, 0, .85), 0 0 calc(2 * var(--e)) rgba(0, 0, 0, .9);
+}
+.zaehler, .ende { grid-area: 1 / 1; max-width: 100%; transition: opacity .8s ease, transform .8s ease; }
+.zaehler { display: flex; flex-direction: column; align-items: center; }
+.fertig .zaehler { opacity: 0; transform: var(--lage,) scale(.92); }
+#intro:not(.fertig) .ende { opacity: 0; transform: var(--lage,) scale(.92); }
+.timer { display: flex; flex-direction: column; align-items: center; max-width: 100%; }
+
+/* Frei verschoben: Lage (left, top, --lage, max-width) setzt script.js */
+.frei #buehne { left: 0; width: 100%; }
+.frei #intro { display: block; }
+.frei .verschoben { position: absolute; width: max-content; transform: var(--lage); }
+.einzeln .zaehler { display: block; position: absolute; inset: 0; }
+.a-links { text-align: left; }
+.a-rechts { text-align: right; }
+.zaehler.a-links, .a-links .timer, .timer.a-links { align-items: flex-start; }
+.zaehler.a-rechts, .a-rechts .timer, .timer.a-rechts { align-items: flex-end; }
+
+.text {
+  display: flex; align-items: center; justify-content: center; gap: .8em;
+  margin: 0; font-size: var(--schrift-text); line-height: 1.2;
+  font-weight: 700; letter-spacing: .12em; text-transform: uppercase;
+  color: var(--kopf); overflow-wrap: anywhere; text-wrap: balance;
+}
+.text::before, .text::after { content: ""; flex: 0 1 auto; width: calc(90 * var(--e)); height: calc(3 * var(--e)); background: var(--akzent); }
+.text::before { mask-image: linear-gradient(90deg, transparent, #000); }
+.text::after { mask-image: linear-gradient(90deg, #000, transparent); }
+.text.a-links::before, .a-links .text::before, .text.a-rechts::after, .a-rechts .text::after { display: none; }
+.text:empty { display: none; }
+
+.uhr { position: relative; display: grid; place-items: center; font-size: min(var(--schrift), calc(var(--platz) * .95 / var(--zeichen, 2.4))); }
+.ziffern { font-weight: 800; line-height: 1.2; font-variant-numeric: tabular-nums lining-nums; white-space: nowrap; }
+
+.ende { margin: 0; font-size: var(--schrift-ende); font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; text-wrap: balance; }
+.ende:not(:empty)::after {
+  content: ""; display: block;
+  width: calc(420 * var(--e)); max-width: 80%; height: calc(5 * var(--e)); border-radius: calc(3 * var(--e));
+  margin: .4em auto 0;
+  background: linear-gradient(90deg, transparent, var(--akzent), transparent);
+}
+.ende.a-links:not(:empty)::after { margin-left: 0; background: linear-gradient(90deg, var(--akzent), transparent); }
+.ende.a-rechts:not(:empty)::after { margin-right: 0; background: linear-gradient(90deg, transparent, var(--akzent)); }
+
+/* Balken: wird von beiden Seiten zur Mitte hin kürzer */
+.balken { width: calc(var(--schrift) * 3.4); max-width: 100%; height: calc(6 * var(--e)); margin-top: calc(var(--schrift) * .08); }
+.balken i {
+  display: block; height: 100%; border-radius: calc(3 * var(--e));
+  background: linear-gradient(90deg, transparent, var(--akzent) 15%, var(--akzent) 85%, transparent);
+  transform: scaleX(var(--rest));
+}
+.a-links .balken i { transform-origin: left; background: linear-gradient(90deg, var(--akzent) 85%, transparent); }
+.a-rechts .balken i { transform-origin: right; background: linear-gradient(90deg, transparent, var(--akzent) 15%); }
+#intro:not(.timer-balken) .balken { display: none; }
+
+/* Ring: leert sich im Uhrzeigersinn */
+.ring { display: none; }
+.timer-ring .ring { display: block; grid-area: 1 / 1; width: 3.5em; height: 3.5em; transform: rotate(-90deg); overflow: visible; }
+.timer-ring .ziffern { grid-area: 1 / 1; }
+.timer-ring .uhr { font-size: min(calc(var(--schrift) * .72), 18vh, calc(var(--platz) * .26)); margin-top: .3em; }
+.timer-ring .lang .ziffern { font-size: .75em; }
+.ring circle { fill: none; stroke: var(--akzent); stroke-width: 2.6; }
+.ring .spur { opacity: .22; }
+.ring .rest { stroke-dasharray: 1 1; stroke-dashoffset: calc(1 - var(--rest)); filter: drop-shadow(0 0 calc(1.5 * var(--e)) var(--akzent)); }
+
+/* Nur in der Vorschau: freier Platz neben dem Intro */
+#frei div {
+  position: absolute; top: 0; bottom: 0; box-sizing: border-box; display: flex; align-items: center; justify-content: center;
+  border: calc(3 * var(--e)) dashed rgba(255, 255, 255, .55); background: rgba(145, 70, 255, .16);
+  font: 600 calc(34 * var(--e)) "Segoe UI", Arial, sans-serif; color: #fff; text-align: center; text-shadow: 0 calc(2 * var(--e)) calc(6 * var(--e)) #000;
+}
