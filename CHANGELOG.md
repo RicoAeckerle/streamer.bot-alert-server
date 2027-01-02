@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.8.4 – 2027-01-01 (dev)
+## 0.8.4 – 2027-01-01 (beta)
 
 - **Neue Beispiel-Widgets:** Intro (Countdown mit Lied), Credits (Abspann) und Rahmen-Studio (Rahmen für das ganze Bild oder die
   Kamera). Die Lieder kommen auch in die Medien; Nutzungsrechte: `examples/LIZENZ-MUSIK.md`
